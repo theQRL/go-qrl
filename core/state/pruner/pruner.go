@@ -401,7 +401,7 @@ func RecoverPruning(datadir string, db qrldb.Database) error {
 // into the given bloomfilter.
 func extractGenesis(db qrldb.Database, stateBloom *stateBloom) error {
 	genesisHash := rawdb.ReadCanonicalHash(db, 0)
-	if genesisHash == (common.Hash{}) {
+	if genesisHash == (common.Hash512{}) {
 		return errors.New("missing genesis hash")
 	}
 	genesis := rawdb.ReadBlock(db, genesisHash, 0)

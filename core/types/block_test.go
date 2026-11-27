@@ -117,7 +117,7 @@ func roundTripBlockEncoding(t *testing.T, makeTx func(Signer, wallet.Wallet) *Tr
 	tx := makeTx(signer, w)
 
 	header := &Header{
-		ParentHash:      common.Hash{},
+		ParentHash:      common.Hash512{},
 		Coinbase:        common.Address{},
 		Root:            common.HexToHash512("0xe0d841b3f9f2ca592e4075480aeb7d434a94dc45270d855afe432764d83eaec9"),
 		TxHash:          EmptyTxsHash,
@@ -226,7 +226,7 @@ func makeBenchBlock() *Block {
 
 func TestRlpDecodeParentHash(t *testing.T) {
 	// A minimum one
-	want := common.HexToHash("0x112233445566778899001122334455667788990011223344556677889900aabb")
+	want := common.HexToHash512("0x112233445566778899001122334455667788990011223344556677889900aabb")
 	if rlpData, err := rlp.EncodeToBytes(&Header{ParentHash: want}); err != nil {
 		t.Fatal(err)
 	} else {
@@ -274,7 +274,7 @@ func TestRlpDecodeParentHash(t *testing.T) {
 			common.FromHex("0x01"),
 			common.FromHex("0x3031323334"),
 		} {
-			if have, want := HeaderParentHashFromRLP(rlpData), (common.Hash{}); have != want {
+			if have, want := HeaderParentHashFromRLP(rlpData), (common.Hash512{}); have != want {
 				t.Fatalf("invalid %d: have %x, want %x", i, have, want)
 			}
 		}
@@ -308,7 +308,7 @@ func TestMaxBlockSize(t *testing.T) {
 	}
 
 	header := &Header{
-		ParentHash: common.Hash{},
+		ParentHash: common.Hash512{},
 		Number:     big.NewInt(1),
 		GasLimit:   gasLimit,
 		GasUsed:    numTxs * params.TxGas,
@@ -334,8 +334,9 @@ func TestMaxBlockSize(t *testing.T) {
 		t.Errorf("gas used mismatch: got %d, want %d", block.GasUsed(), 19992000)
 	}
 	// Block layout widened for 64-byte addresses (Coinbase, tx To fields,
-	// bloom topic words). Re-run the test and print if that ever changes again.
-	const expectedBlockSize = uint64(6968021)
+	// bloom topic words) and the 64-byte parent hash. Re-run the test and print
+	// if that ever changes again.
+	const expectedBlockSize = uint64(6968054)
 	if blockSize != expectedBlockSize {
 		t.Errorf("block size mismatch: got %d, want %d", blockSize, expectedBlockSize)
 	}

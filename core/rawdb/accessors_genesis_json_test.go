@@ -30,7 +30,7 @@ import (
 func TestGenesisJSONChunks(t *testing.T) {
 	db := NewMemoryDatabase()
 	defer db.Close()
-	block := common.Hash{1}
+	block := common.Hash512{1}
 	if r, err := OpenGenesisJSON(db, block); err != nil || r != nil {
 		t.Fatalf("missing manifest: %v", err)
 	}

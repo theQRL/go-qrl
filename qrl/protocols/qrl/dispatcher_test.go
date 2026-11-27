@@ -36,7 +36,7 @@ func TestDispatchResponseDisconnect(t *testing.T) {
 	app, net := p2p.MsgPipe()
 	defer app.Close()
 
-	peer := NewPeer(QRL2, p2p.NewPeer(qnode.ID{1}, "peer", nil), net, backend.TxPool())
+	peer := NewPeer(QRL1, p2p.NewPeer(qnode.ID{1}, "peer", nil), net, backend.TxPool())
 
 	// Dispatch a request whose response is never picked up. The request goes
 	// out on the wire, so it has to be read on the remote side.

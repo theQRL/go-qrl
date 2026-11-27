@@ -87,7 +87,7 @@ func (chain *chainData) Len() int {
 func dummyPeer(id string) *peerConnection {
 	p := &peerConnection{
 		id:      id,
-		lacking: make(map[common.Hash]struct{}),
+		lacking: make(map[common.Hash512]struct{}),
 	}
 	return p
 }
@@ -107,7 +107,7 @@ func TestBasics(t *testing.T) {
 
 	// Schedule a batch of headers
 	headers := chain.headers()
-	hashes := make([]common.Hash, len(headers))
+	hashes := make([]common.Hash512, len(headers))
 	for i, header := range headers {
 		hashes[i] = header.Hash()
 	}
@@ -201,7 +201,7 @@ func TestEmptyBlocks(t *testing.T) {
 
 	// Schedule a batch of headers
 	headers := emptyChain.headers()
-	hashes := make([]common.Hash, len(headers))
+	hashes := make([]common.Hash512, len(headers))
 	for i, header := range headers {
 		hashes[i] = header.Hash()
 	}
@@ -283,7 +283,7 @@ func XTestDelivery(t *testing.T) {
 		for {
 			//fmt.Printf("getting headers from %d\n", c)
 			headers := world.headers(c)
-			hashes := make([]common.Hash, len(headers))
+			hashes := make([]common.Hash512, len(headers))
 			for i, header := range headers {
 				hashes[i] = header.Hash()
 			}

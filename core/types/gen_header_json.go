@@ -16,7 +16,7 @@ var _ = (*headerMarshaling)(nil)
 // MarshalJSON marshals as JSON.
 func (h Header) MarshalJSON() ([]byte, error) {
 	type Header struct {
-		ParentHash      common.Hash    `json:"parentHash"       gencodec:"required"`
+		ParentHash      common.Hash512 `json:"parentHash"       gencodec:"required"`
 		Coinbase        common.Address `json:"miner"`
 		Root            common.Hash512 `json:"stateRoot"        gencodec:"required"`
 		TxHash          common.Hash512 `json:"transactionsRoot" gencodec:"required"`
@@ -30,7 +30,7 @@ func (h Header) MarshalJSON() ([]byte, error) {
 		Random          common.Hash    `json:"prevRandao"       gencodec:"required"`
 		BaseFee         *hexutil.Big   `json:"baseFeePerGas"    gencodec:"required"`
 		WithdrawalsHash common.Hash512 `json:"withdrawalsRoot"  gencodec:"required"`
-		Hash            common.Hash    `json:"hash"`
+		Hash            common.Hash512 `json:"hash"`
 	}
 	var enc Header
 	enc.ParentHash = h.ParentHash
@@ -54,7 +54,7 @@ func (h Header) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON unmarshals from JSON.
 func (h *Header) UnmarshalJSON(input []byte) error {
 	type Header struct {
-		ParentHash      *common.Hash    `json:"parentHash"       gencodec:"required"`
+		ParentHash      *common.Hash512 `json:"parentHash"       gencodec:"required"`
 		Coinbase        *common.Address `json:"miner"`
 		Root            *common.Hash512 `json:"stateRoot"        gencodec:"required"`
 		TxHash          *common.Hash512 `json:"transactionsRoot" gencodec:"required"`

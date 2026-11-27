@@ -271,7 +271,7 @@ func TestStreamGenesisWriteFailure(t *testing.T) {
 			if _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), work); err == nil {
 				t.Fatal("expected database error")
 			}
-			if rawdb.ReadCanonicalHash(db, 0) != (common.Hash{}) || tdb.Initialized(g.ToBlock().Root()) {
+			if rawdb.ReadCanonicalHash(db, 0) != (common.Hash512{}) || tdb.Initialized(g.ToBlock().Root()) {
 				t.Fatal("failed import published incomplete genesis")
 			}
 			if entries, err := os.ReadDir(work); err != nil || len(entries) != 0 {

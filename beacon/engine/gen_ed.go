@@ -17,7 +17,7 @@ var _ = (*executableDataMarshaling)(nil)
 // MarshalJSON marshals as JSON.
 func (e ExecutableData) MarshalJSON() ([]byte, error) {
 	type ExecutableData struct {
-		ParentHash    common.Hash         `json:"parentHash"    gencodec:"required"`
+		ParentHash    common.Hash512      `json:"parentHash"    gencodec:"required"`
 		FeeRecipient  common.Address      `json:"feeRecipient"  gencodec:"required"`
 		StateRoot     common.Hash512      `json:"stateRoot"     gencodec:"required"`
 		ReceiptsRoot  common.Hash512      `json:"receiptsRoot"  gencodec:"required"`
@@ -29,7 +29,7 @@ func (e ExecutableData) MarshalJSON() ([]byte, error) {
 		Timestamp     hexutil.Uint64      `json:"timestamp"     gencodec:"required"`
 		ExtraData     hexutil.Bytes       `json:"extraData"     gencodec:"required"`
 		BaseFeePerGas *hexutil.Big        `json:"baseFeePerGas" gencodec:"required"`
-		BlockHash     common.Hash         `json:"blockHash"     gencodec:"required"`
+		BlockHash     common.Hash512      `json:"blockHash"     gencodec:"required"`
 		Transactions  []hexutil.Bytes     `json:"transactions"  gencodec:"required"`
 		Withdrawals   []*types.Withdrawal `json:"withdrawals"   gencodec:"required"`
 	}
@@ -60,7 +60,7 @@ func (e ExecutableData) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON unmarshals from JSON.
 func (e *ExecutableData) UnmarshalJSON(input []byte) error {
 	type ExecutableData struct {
-		ParentHash    *common.Hash        `json:"parentHash"    gencodec:"required"`
+		ParentHash    *common.Hash512     `json:"parentHash"    gencodec:"required"`
 		FeeRecipient  *common.Address     `json:"feeRecipient"  gencodec:"required"`
 		StateRoot     *common.Hash512     `json:"stateRoot"     gencodec:"required"`
 		ReceiptsRoot  *common.Hash512     `json:"receiptsRoot"  gencodec:"required"`
@@ -72,7 +72,7 @@ func (e *ExecutableData) UnmarshalJSON(input []byte) error {
 		Timestamp     *hexutil.Uint64     `json:"timestamp"     gencodec:"required"`
 		ExtraData     *hexutil.Bytes      `json:"extraData"     gencodec:"required"`
 		BaseFeePerGas *hexutil.Big        `json:"baseFeePerGas" gencodec:"required"`
-		BlockHash     *common.Hash        `json:"blockHash"     gencodec:"required"`
+		BlockHash     *common.Hash512     `json:"blockHash"     gencodec:"required"`
 		Transactions  []hexutil.Bytes     `json:"transactions"  gencodec:"required"`
 		Withdrawals   []*types.Withdrawal `json:"withdrawals"   gencodec:"required"`
 	}

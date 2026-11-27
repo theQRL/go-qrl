@@ -256,7 +256,7 @@ func BenchmarkNotify(b *testing.B) {
 		activated: true,
 	}
 	msg := &types.Header{
-		ParentHash: common.HexToHash("0x01"),
+		ParentHash: common.HexToHash512("0x01"),
 		Number:     big.NewInt(100),
 	}
 

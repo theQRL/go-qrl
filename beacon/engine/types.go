@@ -47,7 +47,7 @@ type payloadAttributesMarshaling struct {
 
 // ExecutableData is the data necessary to execute an EL payload.
 type ExecutableData struct {
-	ParentHash    common.Hash         `json:"parentHash"    gencodec:"required"`
+	ParentHash    common.Hash512      `json:"parentHash"    gencodec:"required"`
 	FeeRecipient  common.Address      `json:"feeRecipient"  gencodec:"required"`
 	StateRoot     common.Hash512      `json:"stateRoot"     gencodec:"required"`
 	ReceiptsRoot  common.Hash512      `json:"receiptsRoot"  gencodec:"required"`
@@ -59,7 +59,7 @@ type ExecutableData struct {
 	Timestamp     uint64              `json:"timestamp"     gencodec:"required"`
 	ExtraData     []byte              `json:"extraData"     gencodec:"required"`
 	BaseFeePerGas *big.Int            `json:"baseFeePerGas" gencodec:"required"`
-	BlockHash     common.Hash         `json:"blockHash"     gencodec:"required"`
+	BlockHash     common.Hash512      `json:"blockHash"     gencodec:"required"`
 	Transactions  [][]byte            `json:"transactions"  gencodec:"required"`
 	Withdrawals   []*types.Withdrawal `json:"withdrawals"   gencodec:"required"`
 }
@@ -90,9 +90,9 @@ type executionPayloadEnvelopeMarshaling struct {
 }
 
 type PayloadStatusV1 struct {
-	Status          string       `json:"status"`
-	LatestValidHash *common.Hash `json:"latestValidHash"`
-	ValidationError *string      `json:"validationError"`
+	Status          string          `json:"status"`
+	LatestValidHash *common.Hash512 `json:"latestValidHash"`
+	ValidationError *string         `json:"validationError"`
 }
 
 // PayloadID is an identifier of the payload build process
@@ -120,9 +120,9 @@ type ForkChoiceResponse struct {
 }
 
 type ForkchoiceStateV1 struct {
-	HeadBlockHash      common.Hash `json:"headBlockHash"`
-	SafeBlockHash      common.Hash `json:"safeBlockHash"`
-	FinalizedBlockHash common.Hash `json:"finalizedBlockHash"`
+	HeadBlockHash      common.Hash512 `json:"headBlockHash"`
+	SafeBlockHash      common.Hash512 `json:"safeBlockHash"`
+	FinalizedBlockHash common.Hash512 `json:"finalizedBlockHash"`
 }
 
 func encodeTransactions(txs []*types.Transaction) [][]byte {

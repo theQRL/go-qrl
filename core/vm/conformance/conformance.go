@@ -117,7 +117,7 @@ func execute(code, input []byte, gasLimit uint64) (Result, error) {
 	vmctx := vm.BlockContext{
 		CanTransfer: func(vm.StateDB, common.Address, *big.Int) bool { return true },
 		Transfer:    func(vm.StateDB, common.Address, common.Address, *big.Int) {},
-		GetHash:     func(uint64) common.Hash { return common.Hash{} },
+		GetHash:     func(uint64) common.Hash512 { return common.Hash512{} },
 		BlockNumber: big.NewInt(0),
 		Time:        0,
 		GasLimit:    gasLimit,

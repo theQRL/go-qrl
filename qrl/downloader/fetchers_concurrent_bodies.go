@@ -79,7 +79,7 @@ func (q *bodyQueue) request(peer *peerConnection, req *fetchRequest, resCh chan 
 		q.bodyFetchHook(req.Headers)
 	}
 
-	hashes := make([]common.Hash, 0, len(req.Headers))
+	hashes := make([]common.Hash512, 0, len(req.Headers))
 	for _, header := range req.Headers {
 		hashes = append(hashes, header.Hash())
 	}

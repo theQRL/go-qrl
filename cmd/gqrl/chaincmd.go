@@ -348,7 +348,7 @@ func parseDumpConfig(ctx *cli.Context, stack *node.Node) (*state.DumpConfig, qrl
 	if ctx.NArg() == 1 {
 		arg := ctx.Args().First()
 		if hashish(arg) {
-			hash := common.HexToHash(arg)
+			hash := common.HexToHash512(arg)
 			if number := rawdb.ReadHeaderNumber(db, hash); number != nil {
 				header = rawdb.ReadHeader(db, hash, *number)
 			} else {
@@ -359,7 +359,7 @@ func parseDumpConfig(ctx *cli.Context, stack *node.Node) (*state.DumpConfig, qrl
 			if err != nil {
 				return nil, nil, common.Hash512{}, err
 			}
-			if hash := rawdb.ReadCanonicalHash(db, number); hash != (common.Hash{}) {
+			if hash := rawdb.ReadCanonicalHash(db, number); hash != (common.Hash512{}) {
 				header = rawdb.ReadHeader(db, hash, number)
 			} else {
 				return nil, nil, common.Hash512{}, fmt.Errorf("header for block %d not found", number)

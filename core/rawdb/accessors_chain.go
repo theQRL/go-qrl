@@ -34,7 +34,7 @@ import (
 )
 
 // ReadCanonicalHash retrieves the hash assigned to a canonical block number.
-func ReadCanonicalHash(db qrldb.Reader, number uint64) common.Hash {
+func ReadCanonicalHash(db qrldb.Reader, number uint64) common.Hash512 {
 	var data []byte
 	db.ReadAncients(func(reader qrldb.AncientReaderOp) error {
 		data, _ = reader.Ancient(ChainFreezerHashTable, number)
@@ -44,11 +44,11 @@ func ReadCanonicalHash(db qrldb.Reader, number uint64) common.Hash {
 		}
 		return nil
 	})
-	return common.BytesToHash(data)
+	return common.BytesToHash512(data)
 }
 
 // WriteCanonicalHash stores the hash assigned to a canonical block number.
-func WriteCanonicalHash(db qrldb.KeyValueWriter, hash common.Hash, number uint64) {
+func WriteCanonicalHash(db qrldb.KeyValueWriter, hash common.Hash512, number uint64) {
 	if err := db.Put(headerHashKey(number), hash.Bytes()); err != nil {
 		log.Crit("Failed to store number to hash mapping", "err", err)
 	}
@@ -63,16 +63,16 @@ func DeleteCanonicalHash(db qrldb.KeyValueWriter, number uint64) {
 
 // ReadAllHashes retrieves all the hashes assigned to blocks at a certain heights,
 // both canonical and reorged forks included.
-func ReadAllHashes(db qrldb.Iteratee, number uint64) []common.Hash {
+func ReadAllHashes(db qrldb.Iteratee, number uint64) []common.Hash512 {
 	prefix := headerKeyPrefix(number)
 
-	hashes := make([]common.Hash, 0, 1)
+	hashes := make([]common.Hash512, 0, 1)
 	it := db.NewIterator(prefix, nil)
 	defer it.Release()
 
 	for it.Next() {
-		if key := it.Key(); len(key) == len(prefix)+32 {
-			hashes = append(hashes, common.BytesToHash(key[len(key)-32:]))
+		if key := it.Key(); len(key) == len(prefix)+common.Hash512Length {
+			hashes = append(hashes, common.BytesToHash512(key[len(key)-common.Hash512Length:]))
 		}
 	}
 	return hashes
@@ -80,7 +80,7 @@ func ReadAllHashes(db qrldb.Iteratee, number uint64) []common.Hash {
 
 type NumberHash struct {
 	Number uint64
-	Hash   common.Hash
+	Hash   common.Hash512
 }
 
 // ReadAllHashesInRange retrieves all the hashes assigned to blocks at certain
@@ -89,7 +89,7 @@ type NumberHash struct {
 func ReadAllHashesInRange(db qrldb.Iteratee, first, last uint64) []*NumberHash {
 	var (
 		start     = encodeBlockNumber(first)
-		keyLength = len(headerPrefix) + 8 + 32
+		keyLength = len(headerPrefix) + 8 + common.Hash512Length
 		hashes    = make([]*NumberHash, 0, 1+last-first)
 		it        = db.NewIterator(headerPrefix, start)
 	)
@@ -103,7 +103,7 @@ func ReadAllHashesInRange(db qrldb.Iteratee, first, last uint64) []*NumberHash {
 		if num > last {
 			break
 		}
-		hash := common.BytesToHash(key[len(key)-32:])
+		hash := common.BytesToHash512(key[len(key)-common.Hash512Length:])
 		hashes = append(hashes, &NumberHash{num, hash})
 	}
 	return hashes
@@ -112,14 +112,14 @@ func ReadAllHashesInRange(db qrldb.Iteratee, first, last uint64) []*NumberHash {
 // ReadAllCanonicalHashes retrieves all canonical number and hash mappings at the
 // certain chain range. If the accumulated entries reaches the given threshold,
 // abort the iteration and return the semi-finish result.
-func ReadAllCanonicalHashes(db qrldb.Iteratee, from uint64, to uint64, limit int) ([]uint64, []common.Hash) {
+func ReadAllCanonicalHashes(db qrldb.Iteratee, from uint64, to uint64, limit int) ([]uint64, []common.Hash512) {
 	// Short circuit if the limit is 0.
 	if limit == 0 {
 		return nil, nil
 	}
 	var (
 		numbers []uint64
-		hashes  []common.Hash
+		hashes  []common.Hash512
 	)
 	// Construct the key prefix of start point.
 	start, end := headerHashKey(from), headerHashKey(to)
@@ -132,7 +132,7 @@ func ReadAllCanonicalHashes(db qrldb.Iteratee, from uint64, to uint64, limit int
 		}
 		if key := it.Key(); len(key) == len(headerPrefix)+8+1 && bytes.Equal(key[len(key)-1:], headerHashSuffix) {
 			numbers = append(numbers, binary.BigEndian.Uint64(key[len(headerPrefix):len(headerPrefix)+8]))
-			hashes = append(hashes, common.BytesToHash(it.Value()))
+			hashes = append(hashes, common.BytesToHash512(it.Value()))
 			// If the accumulated entries reaches the limit threshold, return.
 			if len(numbers) >= limit {
 				break
@@ -143,7 +143,7 @@ func ReadAllCanonicalHashes(db qrldb.Iteratee, from uint64, to uint64, limit int
 }
 
 // ReadHeaderNumber returns the header number assigned to a hash.
-func ReadHeaderNumber(db qrldb.KeyValueReader, hash common.Hash) *uint64 {
+func ReadHeaderNumber(db qrldb.KeyValueReader, hash common.Hash512) *uint64 {
 	data, _ := db.Get(headerNumberKey(hash))
 	if len(data) != 8 {
 		return nil
@@ -153,7 +153,7 @@ func ReadHeaderNumber(db qrldb.KeyValueReader, hash common.Hash) *uint64 {
 }
 
 // WriteHeaderNumber stores the hash->number mapping.
-func WriteHeaderNumber(db qrldb.KeyValueWriter, hash common.Hash, number uint64) {
+func WriteHeaderNumber(db qrldb.KeyValueWriter, hash common.Hash512, number uint64) {
 	key := headerNumberKey(hash)
 	enc := encodeBlockNumber(number)
 	if err := db.Put(key, enc); err != nil {
@@ -162,71 +162,71 @@ func WriteHeaderNumber(db qrldb.KeyValueWriter, hash common.Hash, number uint64)
 }
 
 // DeleteHeaderNumber removes hash->number mapping.
-func DeleteHeaderNumber(db qrldb.KeyValueWriter, hash common.Hash) {
+func DeleteHeaderNumber(db qrldb.KeyValueWriter, hash common.Hash512) {
 	if err := db.Delete(headerNumberKey(hash)); err != nil {
 		log.Crit("Failed to delete hash to number mapping", "err", err)
 	}
 }
 
 // ReadHeadHeaderHash retrieves the hash of the current canonical head header.
-func ReadHeadHeaderHash(db qrldb.KeyValueReader) common.Hash {
+func ReadHeadHeaderHash(db qrldb.KeyValueReader) common.Hash512 {
 	data, _ := db.Get(headHeaderKey)
 	if len(data) == 0 {
-		return common.Hash{}
+		return common.Hash512{}
 	}
-	return common.BytesToHash(data)
+	return common.BytesToHash512(data)
 }
 
 // WriteHeadHeaderHash stores the hash of the current canonical head header.
-func WriteHeadHeaderHash(db qrldb.KeyValueWriter, hash common.Hash) {
+func WriteHeadHeaderHash(db qrldb.KeyValueWriter, hash common.Hash512) {
 	if err := db.Put(headHeaderKey, hash.Bytes()); err != nil {
 		log.Crit("Failed to store last header's hash", "err", err)
 	}
 }
 
 // ReadHeadBlockHash retrieves the hash of the current canonical head block.
-func ReadHeadBlockHash(db qrldb.KeyValueReader) common.Hash {
+func ReadHeadBlockHash(db qrldb.KeyValueReader) common.Hash512 {
 	data, _ := db.Get(headBlockKey)
 	if len(data) == 0 {
-		return common.Hash{}
+		return common.Hash512{}
 	}
-	return common.BytesToHash(data)
+	return common.BytesToHash512(data)
 }
 
 // WriteHeadBlockHash stores the head block's hash.
-func WriteHeadBlockHash(db qrldb.KeyValueWriter, hash common.Hash) {
+func WriteHeadBlockHash(db qrldb.KeyValueWriter, hash common.Hash512) {
 	if err := db.Put(headBlockKey, hash.Bytes()); err != nil {
 		log.Crit("Failed to store last block's hash", "err", err)
 	}
 }
 
 // ReadHeadFastBlockHash retrieves the hash of the current fast-sync head block.
-func ReadHeadFastBlockHash(db qrldb.KeyValueReader) common.Hash {
+func ReadHeadFastBlockHash(db qrldb.KeyValueReader) common.Hash512 {
 	data, _ := db.Get(headFastBlockKey)
 	if len(data) == 0 {
-		return common.Hash{}
+		return common.Hash512{}
 	}
-	return common.BytesToHash(data)
+	return common.BytesToHash512(data)
 }
 
 // WriteHeadFastBlockHash stores the hash of the current fast-sync head block.
-func WriteHeadFastBlockHash(db qrldb.KeyValueWriter, hash common.Hash) {
+func WriteHeadFastBlockHash(db qrldb.KeyValueWriter, hash common.Hash512) {
 	if err := db.Put(headFastBlockKey, hash.Bytes()); err != nil {
 		log.Crit("Failed to store last fast block's hash", "err", err)
 	}
 }
 
 // ReadFinalizedBlockHash retrieves the hash of the finalized block.
-func ReadFinalizedBlockHash(db qrldb.KeyValueReader) common.Hash {
+func ReadFinalizedBlockHash(db qrldb.KeyValueReader) common.Hash512 {
 	data, _ := db.Get(headFinalizedBlockKey)
 	if len(data) == 0 {
-		return common.Hash{}
+		return common.Hash512{}
 	}
-	return common.BytesToHash(data)
+	return common.BytesToHash512(data)
 }
 
 // WriteFinalizedBlockHash stores the hash of the finalized block.
-func WriteFinalizedBlockHash(db qrldb.KeyValueWriter, hash common.Hash) {
+func WriteFinalizedBlockHash(db qrldb.KeyValueWriter, hash common.Hash512) {
 	if err := db.Put(headFinalizedBlockKey, hash.Bytes()); err != nil {
 		log.Crit("Failed to store last finalized block's hash", "err", err)
 	}
@@ -327,14 +327,14 @@ func ReadHeaderRange(db qrldb.Reader, number uint64, count uint64) []rlp.RawValu
 }
 
 // ReadHeaderRLP retrieves a block header in its raw RLP database encoding.
-func ReadHeaderRLP(db qrldb.Reader, hash common.Hash, number uint64) rlp.RawValue {
+func ReadHeaderRLP(db qrldb.Reader, hash common.Hash512, number uint64) rlp.RawValue {
 	var data []byte
 	db.ReadAncients(func(reader qrldb.AncientReaderOp) error {
 		// First try to look up the data in ancient database. Extra hash
 		// comparison is necessary since ancient database only maintains
 		// the canonical data.
 		data, _ = reader.Ancient(ChainFreezerHeaderTable, number)
-		if len(data) > 0 && crypto.Keccak256Hash(data) == hash {
+		if len(data) > 0 && crypto.Keccak512Hash(data) == hash {
 			return nil
 		}
 		// If not, try reading from leveldb
@@ -345,7 +345,7 @@ func ReadHeaderRLP(db qrldb.Reader, hash common.Hash, number uint64) rlp.RawValu
 }
 
 // HasHeader verifies the existence of a block header corresponding to the hash.
-func HasHeader(db qrldb.Reader, hash common.Hash, number uint64) bool {
+func HasHeader(db qrldb.Reader, hash common.Hash512, number uint64) bool {
 	if isCanon(db, number, hash) {
 		return true
 	}
@@ -356,7 +356,7 @@ func HasHeader(db qrldb.Reader, hash common.Hash, number uint64) bool {
 }
 
 // ReadHeader retrieves the block header corresponding to the hash.
-func ReadHeader(db qrldb.Reader, hash common.Hash, number uint64) *types.Header {
+func ReadHeader(db qrldb.Reader, hash common.Hash512, number uint64) *types.Header {
 	data := ReadHeaderRLP(db, hash, number)
 	if len(data) == 0 {
 		return nil
@@ -391,7 +391,7 @@ func WriteHeader(db qrldb.KeyValueWriter, header *types.Header) {
 }
 
 // DeleteHeader removes all block header data associated with a hash.
-func DeleteHeader(db qrldb.KeyValueWriter, hash common.Hash, number uint64) {
+func DeleteHeader(db qrldb.KeyValueWriter, hash common.Hash512, number uint64) {
 	deleteHeaderWithoutNumber(db, hash, number)
 	if err := db.Delete(headerNumberKey(hash)); err != nil {
 		log.Crit("Failed to delete hash to number mapping", "err", err)
@@ -400,7 +400,7 @@ func DeleteHeader(db qrldb.KeyValueWriter, hash common.Hash, number uint64) {
 
 // deleteHeaderWithoutNumber removes only the block header but does not remove
 // the hash to number mapping.
-func deleteHeaderWithoutNumber(db qrldb.KeyValueWriter, hash common.Hash, number uint64) {
+func deleteHeaderWithoutNumber(db qrldb.KeyValueWriter, hash common.Hash512, number uint64) {
 	if err := db.Delete(headerKey(number, hash)); err != nil {
 		log.Crit("Failed to delete header", "err", err)
 	}
@@ -408,7 +408,7 @@ func deleteHeaderWithoutNumber(db qrldb.KeyValueWriter, hash common.Hash, number
 
 // isCanon is an internal utility method, to check whether the given number/hash
 // is part of the ancient (canon) set.
-func isCanon(reader qrldb.AncientReaderOp, number uint64, hash common.Hash) bool {
+func isCanon(reader qrldb.AncientReaderOp, number uint64, hash common.Hash512) bool {
 	h, err := reader.Ancient(ChainFreezerHashTable, number)
 	if err != nil {
 		return false
@@ -417,7 +417,7 @@ func isCanon(reader qrldb.AncientReaderOp, number uint64, hash common.Hash) bool
 }
 
 // ReadBodyRLP retrieves the block body (transactions) in RLP encoding.
-func ReadBodyRLP(db qrldb.Reader, hash common.Hash, number uint64) rlp.RawValue {
+func ReadBodyRLP(db qrldb.Reader, hash common.Hash512, number uint64) rlp.RawValue {
 	// First try to look up the data in ancient database. Extra hash
 	// comparison is necessary since ancient database only maintains
 	// the canonical data.
@@ -448,21 +448,21 @@ func ReadCanonicalBodyRLP(db qrldb.Reader, number uint64) rlp.RawValue {
 		// Note: ReadCanonicalHash cannot be used here because it also
 		// calls ReadAncients internally.
 		hash, _ := db.Get(headerHashKey(number))
-		data, _ = db.Get(blockBodyKey(number, common.BytesToHash(hash)))
+		data, _ = db.Get(blockBodyKey(number, common.BytesToHash512(hash)))
 		return nil
 	})
 	return data
 }
 
 // WriteBodyRLP stores an RLP encoded block body into the database.
-func WriteBodyRLP(db qrldb.KeyValueWriter, hash common.Hash, number uint64, rlp rlp.RawValue) {
+func WriteBodyRLP(db qrldb.KeyValueWriter, hash common.Hash512, number uint64, rlp rlp.RawValue) {
 	if err := db.Put(blockBodyKey(number, hash), rlp); err != nil {
 		log.Crit("Failed to store block body", "err", err)
 	}
 }
 
 // HasBody verifies the existence of a block body corresponding to the hash.
-func HasBody(db qrldb.Reader, hash common.Hash, number uint64) bool {
+func HasBody(db qrldb.Reader, hash common.Hash512, number uint64) bool {
 	if isCanon(db, number, hash) {
 		return true
 	}
@@ -473,7 +473,7 @@ func HasBody(db qrldb.Reader, hash common.Hash, number uint64) bool {
 }
 
 // ReadBody retrieves the block body corresponding to the hash.
-func ReadBody(db qrldb.Reader, hash common.Hash, number uint64) *types.Body {
+func ReadBody(db qrldb.Reader, hash common.Hash512, number uint64) *types.Body {
 	data := ReadBodyRLP(db, hash, number)
 	if len(data) == 0 {
 		return nil
@@ -487,7 +487,7 @@ func ReadBody(db qrldb.Reader, hash common.Hash, number uint64) *types.Body {
 }
 
 // WriteBody stores a block body into the database.
-func WriteBody(db qrldb.KeyValueWriter, hash common.Hash, number uint64, body *types.Body) {
+func WriteBody(db qrldb.KeyValueWriter, hash common.Hash512, number uint64, body *types.Body) {
 	data, err := rlp.EncodeToBytes(body)
 	if err != nil {
 		log.Crit("Failed to RLP encode body", "err", err)
@@ -496,7 +496,7 @@ func WriteBody(db qrldb.KeyValueWriter, hash common.Hash, number uint64, body *t
 }
 
 // DeleteBody removes all block body data associated with a hash.
-func DeleteBody(db qrldb.KeyValueWriter, hash common.Hash, number uint64) {
+func DeleteBody(db qrldb.KeyValueWriter, hash common.Hash512, number uint64) {
 	if err := db.Delete(blockBodyKey(number, hash)); err != nil {
 		log.Crit("Failed to delete block body", "err", err)
 	}
@@ -504,7 +504,7 @@ func DeleteBody(db qrldb.KeyValueWriter, hash common.Hash, number uint64) {
 
 // HasReceipts verifies the existence of all the transaction receipts belonging
 // to a block.
-func HasReceipts(db qrldb.Reader, hash common.Hash, number uint64) bool {
+func HasReceipts(db qrldb.Reader, hash common.Hash512, number uint64) bool {
 	if isCanon(db, number, hash) {
 		return true
 	}
@@ -515,7 +515,7 @@ func HasReceipts(db qrldb.Reader, hash common.Hash, number uint64) bool {
 }
 
 // ReadReceiptsRLP retrieves all the transaction receipts belonging to a block in RLP encoding.
-func ReadReceiptsRLP(db qrldb.Reader, hash common.Hash, number uint64) rlp.RawValue {
+func ReadReceiptsRLP(db qrldb.Reader, hash common.Hash512, number uint64) rlp.RawValue {
 	var data []byte
 	db.ReadAncients(func(reader qrldb.AncientReaderOp) error {
 		// Check if the data is in ancients
@@ -533,7 +533,7 @@ func ReadReceiptsRLP(db qrldb.Reader, hash common.Hash, number uint64) rlp.RawVa
 // ReadRawReceipts retrieves all the transaction receipts belonging to a block.
 // The receipt metadata fields are not guaranteed to be populated, so they
 // should not be used. Use ReadReceipts instead if the metadata is needed.
-func ReadRawReceipts(db qrldb.Reader, hash common.Hash, number uint64) types.Receipts {
+func ReadRawReceipts(db qrldb.Reader, hash common.Hash512, number uint64) types.Receipts {
 	// Retrieve the flattened receipt slice
 	data := ReadReceiptsRLP(db, hash, number)
 	if len(data) == 0 {
@@ -559,7 +559,7 @@ func ReadRawReceipts(db qrldb.Reader, hash common.Hash, number uint64) types.Rec
 // The current implementation populates these metadata fields by reading the receipts'
 // corresponding block body, so if the block body is not found it will return nil even
 // if the receipt itself is stored.
-func ReadReceipts(db qrldb.Reader, hash common.Hash, number uint64, time uint64, config *params.ChainConfig) types.Receipts {
+func ReadReceipts(db qrldb.Reader, hash common.Hash512, number uint64, time uint64, config *params.ChainConfig) types.Receipts {
 	// We're deriving many fields from the block body, retrieve beside the receipt
 	receipts := ReadRawReceipts(db, hash, number)
 	if receipts == nil {
@@ -586,7 +586,7 @@ func ReadReceipts(db qrldb.Reader, hash common.Hash, number uint64, time uint64,
 }
 
 // WriteReceipts stores all the transaction receipts belonging to a block.
-func WriteReceipts(db qrldb.KeyValueWriter, hash common.Hash, number uint64, receipts types.Receipts) {
+func WriteReceipts(db qrldb.KeyValueWriter, hash common.Hash512, number uint64, receipts types.Receipts) {
 	// Convert the receipts into their storage form and serialize them
 	storageReceipts := make([]*types.ReceiptForStorage, len(receipts))
 	for i, receipt := range receipts {
@@ -603,7 +603,7 @@ func WriteReceipts(db qrldb.KeyValueWriter, hash common.Hash, number uint64, rec
 }
 
 // DeleteReceipts removes all receipt data associated with a block hash.
-func DeleteReceipts(db qrldb.KeyValueWriter, hash common.Hash, number uint64) {
+func DeleteReceipts(db qrldb.KeyValueWriter, hash common.Hash512, number uint64) {
 	if err := db.Delete(blockReceiptsKey(number, hash)); err != nil {
 		log.Crit("Failed to delete block receipts", "err", err)
 	}
@@ -636,7 +636,7 @@ func (r *receiptLogs) DecodeRLP(s *rlp.Stream) error {
 }
 
 // DeriveLogFields fills the logs in receiptLogs with information such as block number, txhash, etc.
-func deriveLogFields(receipts []*receiptLogs, hash common.Hash, number uint64, txs types.Transactions) error {
+func deriveLogFields(receipts []*receiptLogs, hash common.Hash512, number uint64, txs types.Transactions) error {
 	logIndex := uint(0)
 	if len(txs) != len(receipts) {
 		return errors.New("transaction and receipt count mismatch")
@@ -659,7 +659,7 @@ func deriveLogFields(receipts []*receiptLogs, hash common.Hash, number uint64, t
 // ReadLogs retrieves the logs for all transactions in a block. In case
 // receipts is not found, a nil is returned.
 // Note: ReadLogs does not derive unstored log fields.
-func ReadLogs(db qrldb.Reader, hash common.Hash, number uint64) [][]*types.Log {
+func ReadLogs(db qrldb.Reader, hash common.Hash512, number uint64) [][]*types.Log {
 	// Retrieve the flattened receipt slice
 	data := ReadReceiptsRLP(db, hash, number)
 	if len(data) == 0 {
@@ -684,7 +684,7 @@ func ReadLogs(db qrldb.Reader, hash common.Hash, number uint64) [][]*types.Log {
 //
 // Note, due to concurrent download of header and block body the header and thus
 // canonical hash can be stored in the database but the body data not (yet).
-func ReadBlock(db qrldb.Reader, hash common.Hash, number uint64) *types.Block {
+func ReadBlock(db qrldb.Reader, hash common.Hash512, number uint64) *types.Block {
 	header := ReadHeader(db, hash, number)
 	if header == nil {
 		return nil
@@ -741,7 +741,7 @@ func writeAncientBlock(op qrldb.AncientWriteOp, block *types.Block, header *type
 }
 
 // DeleteBlock removes all block data associated with a hash.
-func DeleteBlock(db qrldb.KeyValueWriter, hash common.Hash, number uint64) {
+func DeleteBlock(db qrldb.KeyValueWriter, hash common.Hash512, number uint64) {
 	DeleteReceipts(db, hash, number)
 	DeleteHeader(db, hash, number)
 	DeleteBody(db, hash, number)
@@ -749,7 +749,7 @@ func DeleteBlock(db qrldb.KeyValueWriter, hash common.Hash, number uint64) {
 
 // DeleteBlockWithoutNumber removes all block data associated with a hash, except
 // the hash to number mapping.
-func DeleteBlockWithoutNumber(db qrldb.KeyValueWriter, hash common.Hash, number uint64) {
+func DeleteBlockWithoutNumber(db qrldb.KeyValueWriter, hash common.Hash512, number uint64) {
 	DeleteReceipts(db, hash, number)
 	deleteHeaderWithoutNumber(db, hash, number)
 	DeleteBody(db, hash, number)
@@ -763,7 +763,7 @@ type badBlock struct {
 }
 
 // ReadBadBlock retrieves the bad block with the corresponding block hash.
-func ReadBadBlock(db qrldb.Reader, hash common.Hash) *types.Block {
+func ReadBadBlock(db qrldb.Reader, hash common.Hash512) *types.Block {
 	blob, err := db.Get(badBlockKey)
 	if err != nil {
 		return nil
@@ -883,7 +883,7 @@ func FindCommonAncestor(db qrldb.Reader, a, b *types.Header) *types.Header {
 // ReadHeadHeader returns the current canonical head header.
 func ReadHeadHeader(db qrldb.Reader) *types.Header {
 	headHeaderHash := ReadHeadHeaderHash(db)
-	if headHeaderHash == (common.Hash{}) {
+	if headHeaderHash == (common.Hash512{}) {
 		return nil
 	}
 	headHeaderNumber := ReadHeaderNumber(db, headHeaderHash)
@@ -896,7 +896,7 @@ func ReadHeadHeader(db qrldb.Reader) *types.Header {
 // ReadHeadBlock returns the current canonical head block.
 func ReadHeadBlock(db qrldb.Reader) *types.Block {
 	headBlockHash := ReadHeadBlockHash(db)
-	if headBlockHash == (common.Hash{}) {
+	if headBlockHash == (common.Hash512{}) {
 		return nil
 	}
 	headBlockNumber := ReadHeaderNumber(db, headBlockHash)

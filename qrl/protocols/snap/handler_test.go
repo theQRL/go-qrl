@@ -32,7 +32,7 @@ func TestOversizedMessageDiscarded(t *testing.T) {
 	app, net := p2p.MsgPipe()
 	defer app.Close()
 
-	peer := NewFakePeer(SNAP2, "oversized", net)
+	peer := NewFakePeer(SNAP1, "oversized", net)
 
 	payload := bytes.NewReader(make([]byte, maxMessageSize+1))
 	go app.WriteMsg(p2p.Msg{Code: GetAccountRangeMsg, Size: uint32(payload.Len()), Payload: payload})

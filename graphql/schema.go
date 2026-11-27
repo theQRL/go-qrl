@@ -183,7 +183,7 @@ const schema string = `
         # Number is the number of this block, starting at 0 for the genesis block.
         number: Long!
         # Hash is the block hash of this block.
-        hash: Bytes32!
+        hash: Bytes64!
         # Parent is the parent block of this block.
         parent: Block
         # TransactionsRoot is the keccak512 hash of the root of the trie of transactions in this block.
@@ -323,7 +323,7 @@ const schema string = `
     type Query {
         # Block fetches a QRL block by number or by hash. If neither is
         # supplied, the most recent known block is returned.
-        block(number: Long, hash: Bytes32): Block
+        block(number: Long, hash: Bytes64): Block
         # Blocks returns all the blocks between two numbers, inclusive. If
         # to is not supplied, it defaults to the most recent known block.
         blocks(from: Long, to: Long): [Block!]!

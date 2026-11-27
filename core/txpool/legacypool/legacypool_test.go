@@ -77,7 +77,7 @@ func (bc *testBlockChain) CurrentBlock() *types.Header {
 	}
 }
 
-func (bc *testBlockChain) GetBlock(hash common.Hash, number uint64) *types.Block {
+func (bc *testBlockChain) GetBlock(hash common.Hash512, number uint64) *types.Block {
 	return types.NewBlock(bc.CurrentBlock(), nil, nil, trie.NewStackTrie(nil))
 }
 

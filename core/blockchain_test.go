@@ -91,7 +91,7 @@ func testFork(t *testing.T, blockchain *BlockChain, i, n int, full bool, scheme 
 	defer blockchain2.Stop()
 
 	// Assert the chains have the same header/block at #i
-	var hash1, hash2 common.Hash
+	var hash1, hash2 common.Hash512
 	if full {
 		hash1 = blockchain.GetBlockByNumber(uint64(i)).Hash()
 		hash2 = blockchain2.GetBlockByNumber(uint64(i)).Hash()
@@ -205,7 +205,7 @@ func testInsertPoS(t *testing.T, blockchain *BlockChain, i, n int, full bool, sc
 	defer blockchain2.Stop()
 
 	// Assert the chains have the same header/block at #i
-	var hash1, hash2 common.Hash
+	var hash1, hash2 common.Hash512
 	if full {
 		hash1 = blockchain.GetBlockByNumber(uint64(i)).Hash()
 		hash2 = blockchain2.GetBlockByNumber(uint64(i)).Hash()
@@ -1252,7 +1252,7 @@ func testCanonicalBlockRetrieval(t *testing.T, scheme string) {
 			// try to retrieve a block by its canonical hash and see if the block data can be retrieved.
 			for {
 				ch := rawdb.ReadCanonicalHash(blockchain.db, block.NumberU64())
-				if ch == (common.Hash{}) {
+				if ch == (common.Hash512{}) {
 					continue // busy wait for canonical hash to be written
 				}
 				if ch != block.Hash() {
@@ -2794,7 +2794,7 @@ func testCanonicalHashMarker(t *testing.T, scheme string) {
 		if c.forkA > c.forkB {
 			for i := uint64(c.forkB) + 1; i <= uint64(c.forkA); i++ {
 				hash := chain.GetCanonicalHash(i)
-				if hash != (common.Hash{}) {
+				if hash != (common.Hash512{}) {
 					t.Fatalf("Unexpected canonical hash %d", i)
 				}
 			}

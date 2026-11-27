@@ -71,7 +71,7 @@ func (h *testQRLHandler) Handle(peer *qrl.Peer, packet qrl.Packet) error {
 
 // Tests that peers are correctly accepted (or rejected) based on the advertised
 // fork IDs in the protocol handshake.
-func TestForkIDSplit1(t *testing.T) { testForkIDSplit(t, qrl.QRL2) }
+func TestForkIDSplit1(t *testing.T) { testForkIDSplit(t, qrl.QRL1) }
 
 func testForkIDSplit(t *testing.T, protocol uint) {
 	t.Parallel()
@@ -182,7 +182,7 @@ func testForkIDSplit(t *testing.T, protocol uint) {
 }
 
 // Tests that received transactions are added to the local pool.
-func TestRecvTransactions1(t *testing.T) { testRecvTransactions(t, qrl.QRL2) }
+func TestRecvTransactions1(t *testing.T) { testRecvTransactions(t, qrl.QRL1) }
 
 func testRecvTransactions(t *testing.T, protocol uint) {
 	t.Parallel()
@@ -246,7 +246,7 @@ func testRecvTransactions(t *testing.T, protocol uint) {
 
 // This test checks that a peer is disconnected if it sends a message which
 // contains the same transaction more than once.
-func TestRecvDuplicateTransactions1(t *testing.T) { testRecvDuplicateTransactions(t, qrl.QRL2) }
+func TestRecvDuplicateTransactions1(t *testing.T) { testRecvDuplicateTransactions(t, qrl.QRL1) }
 
 func testRecvDuplicateTransactions(t *testing.T, protocol uint) {
 	t.Parallel()
@@ -354,7 +354,7 @@ func testRecvDuplicateTransactions(t *testing.T, protocol uint) {
 }
 
 // This test checks that pending transactions are sent.
-func TestSendTransactions1(t *testing.T) { testSendTransactions(t, qrl.QRL2) }
+func TestSendTransactions1(t *testing.T) { testSendTransactions(t, qrl.QRL1) }
 
 func testSendTransactions(t *testing.T, protocol uint) {
 	t.Parallel()
@@ -418,7 +418,7 @@ func testSendTransactions(t *testing.T, protocol uint) {
 	seen := make(map[common.Hash]struct{})
 	for len(seen) < len(insert) {
 		switch protocol {
-		case qrl.QRL2:
+		case qrl.QRL1:
 			select {
 			case hashes := <-anns:
 				for _, hash := range hashes {
@@ -428,7 +428,7 @@ func testSendTransactions(t *testing.T, protocol uint) {
 					seen[hash] = struct{}{}
 				}
 			case <-bcasts:
-				t.Errorf("initial tx broadcast received on qrl/2")
+				t.Errorf("initial tx broadcast received on qrl/1")
 			}
 
 		default:
@@ -444,7 +444,7 @@ func testSendTransactions(t *testing.T, protocol uint) {
 
 // Tests that transactions get propagated to all attached peers, either via direct
 // broadcasts or via announcements/retrievals.
-func TestTransactionPropagation1(t *testing.T) { testTransactionPropagation(t, qrl.QRL2) }
+func TestTransactionPropagation1(t *testing.T) { testTransactionPropagation(t, qrl.QRL1) }
 
 func testTransactionPropagation(t *testing.T, protocol uint) {
 	t.Parallel()

@@ -32,7 +32,7 @@ type ChainContext interface {
 	Engine() consensus.Engine
 
 	// GetHeader returns the header corresponding to the hash/number argument pair.
-	GetHeader(common.Hash, uint64) *types.Header
+	GetHeader(common.Hash512, uint64) *types.Header
 }
 
 // NewQRVMBlockContext creates a new context for use in the QRVM.
@@ -74,16 +74,16 @@ func NewQRVMTxContext(msg *Message) vm.TxContext {
 }
 
 // GetHashFn returns a GetHashFunc which retrieves header hashes by number
-func GetHashFn(ref *types.Header, chain ChainContext) func(n uint64) common.Hash {
+func GetHashFn(ref *types.Header, chain ChainContext) func(n uint64) common.Hash512 {
 	// Cache will initially contain [refHash.parent],
 	// Then fill up with [refHash.p, refHash.pp, refHash.ppp, ...]
-	var cache []common.Hash
+	var cache []common.Hash512
 
-	return func(n uint64) common.Hash {
+	return func(n uint64) common.Hash512 {
 		if ref.Number.Uint64() <= n {
 			// This situation can happen if we're doing tracing and using
 			// block overrides.
-			return common.Hash{}
+			return common.Hash512{}
 		}
 		// If there's no hash cache yet, make one
 		if len(cache) == 0 {
@@ -108,7 +108,7 @@ func GetHashFn(ref *types.Header, chain ChainContext) func(n uint64) common.Hash
 				return lastKnownHash
 			}
 		}
-		return common.Hash{}
+		return common.Hash512{}
 	}
 }
 

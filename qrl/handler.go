@@ -85,15 +85,15 @@ type txPool interface {
 // handlerConfig is the collection of initialization parameters to create a full
 // node network handler.
 type handlerConfig struct {
-	NodeID         qnode.ID               // P2P node ID used for tx propagation topology
-	Database       qrldb.Database         // Database for direct sync insertions
-	Chain          *core.BlockChain       // Blockchain to serve data from
-	TxPool         txPool                 // Transaction pool to propagate from
-	Network        uint64                 // Network identifier to advertise
-	Sync           downloader.SyncMode    // Whether to snap or full sync
-	BloomCache     uint64                 // Megabytes to alloc for snap sync bloom
-	EventMux       *event.TypeMux         // Legacy event mux, deprecate for `feed`
-	RequiredBlocks map[uint64]common.Hash // Hard coded map of required block hashes for sync challenges
+	NodeID         qnode.ID                  // P2P node ID used for tx propagation topology
+	Database       qrldb.Database            // Database for direct sync insertions
+	Chain          *core.BlockChain          // Blockchain to serve data from
+	TxPool         txPool                    // Transaction pool to propagate from
+	Network        uint64                    // Network identifier to advertise
+	Sync           downloader.SyncMode       // Whether to snap or full sync
+	BloomCache     uint64                    // Megabytes to alloc for snap sync bloom
+	EventMux       *event.TypeMux            // Legacy event mux, deprecate for `feed`
+	RequiredBlocks map[uint64]common.Hash512 // Hard coded map of required block hashes for sync challenges
 }
 
 type handler struct {
@@ -117,7 +117,7 @@ type handler struct {
 	txsCh    chan core.NewTxsEvent
 	txsSub   event.Subscription
 
-	requiredBlocks map[uint64]common.Hash
+	requiredBlocks map[uint64]common.Hash512
 
 	// channels for fetcher, syncer, txsyncLoop
 	quitSync chan struct{}
@@ -319,7 +319,7 @@ func (h *handler) runQRLPeer(peer *qrl.Peer, handler qrl.Handler) error {
 		if err != nil {
 			return err
 		}
-		go func(number uint64, hash common.Hash, req *qrl.Request) {
+		go func(number uint64, hash common.Hash512, req *qrl.Request) {
 			// Ensure the request gets cancelled in case of error/drop
 			defer req.Close()
 

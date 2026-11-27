@@ -21,7 +21,7 @@ func (l Log) MarshalJSON() ([]byte, error) {
 		BlockNumber hexutil.Uint64    `json:"blockNumber" rlp:"-"`
 		TxHash      common.Hash       `json:"transactionHash" gencodec:"required" rlp:"-"`
 		TxIndex     hexutil.Uint      `json:"transactionIndex" rlp:"-"`
-		BlockHash   common.Hash       `json:"blockHash" rlp:"-"`
+		BlockHash   common.Hash512    `json:"blockHash" rlp:"-"`
 		Index       hexutil.Uint      `json:"logIndex" rlp:"-"`
 		Removed     bool              `json:"removed" rlp:"-"`
 	}
@@ -47,7 +47,7 @@ func (l *Log) UnmarshalJSON(input []byte) error {
 		BlockNumber *hexutil.Uint64   `json:"blockNumber" rlp:"-"`
 		TxHash      *common.Hash      `json:"transactionHash" gencodec:"required" rlp:"-"`
 		TxIndex     *hexutil.Uint     `json:"transactionIndex" rlp:"-"`
-		BlockHash   *common.Hash      `json:"blockHash" rlp:"-"`
+		BlockHash   *common.Hash512   `json:"blockHash" rlp:"-"`
 		Index       *hexutil.Uint     `json:"logIndex" rlp:"-"`
 		Removed     *bool             `json:"removed" rlp:"-"`
 	}

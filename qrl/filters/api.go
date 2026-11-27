@@ -65,7 +65,7 @@ const (
 type filter struct {
 	typ      Type
 	deadline *time.Timer // filter is inactive when deadline triggers
-	hashes   []common.Hash
+	hashes   []common.Hash512
 	fullTx   bool
 	txs      []*types.Transaction
 	crit     FilterCriteria
@@ -220,7 +220,7 @@ func (api *FilterAPI) NewBlockFilter() rpc.ID {
 	)
 
 	api.filtersMu.Lock()
-	api.filters[headerSub.ID] = &filter{typ: BlocksSubscription, deadline: time.NewTimer(api.timeout), hashes: make([]common.Hash, 0), s: headerSub}
+	api.filters[headerSub.ID] = &filter{typ: BlocksSubscription, deadline: time.NewTimer(api.timeout), hashes: make([]common.Hash512, 0), s: headerSub}
 	api.filtersMu.Unlock()
 
 	go func() {
@@ -454,7 +454,8 @@ func (api *FilterAPI) GetFilterLogs(ctx context.Context, id rpc.ID) ([]*types.Lo
 // GetFilterChanges returns the logs for the filter with the given id since
 // last time it was called. This can be used for polling.
 //
-// For pending transaction and block filters the result is []common.Hash.
+// For pending transaction filters the result is []common.Hash, for block filters
+// it is []common.Hash512.
 // (pending)Log filters return []Log.
 func (api *FilterAPI) GetFilterChanges(id rpc.ID) (any, error) {
 	api.filtersMu.Lock()
@@ -504,9 +505,9 @@ func (api *FilterAPI) GetFilterChanges(id rpc.ID) (any, error) {
 
 // returnHashes is a helper that will return an empty hash array case the given hash array is nil,
 // otherwise the given hashes array is returned.
-func returnHashes(hashes []common.Hash) []common.Hash {
+func returnHashes(hashes []common.Hash512) []common.Hash512 {
 	if hashes == nil {
-		return []common.Hash{}
+		return []common.Hash512{}
 	}
 	return hashes
 }
@@ -523,7 +524,7 @@ func returnLogs(logs []*types.Log) []*types.Log {
 // UnmarshalJSON sets *args fields with given data.
 func (args *FilterCriteria) UnmarshalJSON(data []byte) error {
 	type input struct {
-		BlockHash *common.Hash     `json:"blockHash"`
+		BlockHash *common.Hash512  `json:"blockHash"`
 		FromBlock *rpc.BlockNumber `json:"fromBlock"`
 		ToBlock   *rpc.BlockNumber `json:"toBlock"`
 		Addresses any              `json:"address"`

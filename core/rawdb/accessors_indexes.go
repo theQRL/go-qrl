@@ -81,19 +81,19 @@ func DeleteTxLookupEntries(db qrldb.KeyValueWriter, hashes []common.Hash) {
 
 // ReadTransaction retrieves a specific transaction from the database, along with
 // its added positional metadata.
-func ReadTransaction(db qrldb.Reader, hash common.Hash) (*types.Transaction, common.Hash, uint64, uint64) {
+func ReadTransaction(db qrldb.Reader, hash common.Hash) (*types.Transaction, common.Hash512, uint64, uint64) {
 	blockNumber := ReadTxLookupEntry(db, hash)
 	if blockNumber == nil {
-		return nil, common.Hash{}, 0, 0
+		return nil, common.Hash512{}, 0, 0
 	}
 	blockHash := ReadCanonicalHash(db, *blockNumber)
-	if blockHash == (common.Hash{}) {
-		return nil, common.Hash{}, 0, 0
+	if blockHash == (common.Hash512{}) {
+		return nil, common.Hash512{}, 0, 0
 	}
 	body := ReadBody(db, blockHash, *blockNumber)
 	if body == nil {
 		log.Error("Transaction referenced missing", "number", *blockNumber, "hash", blockHash)
-		return nil, common.Hash{}, 0, 0
+		return nil, common.Hash512{}, 0, 0
 	}
 	for txIndex, tx := range body.Transactions {
 		if tx.Hash() == hash {
@@ -101,24 +101,24 @@ func ReadTransaction(db qrldb.Reader, hash common.Hash) (*types.Transaction, com
 		}
 	}
 	log.Error("Transaction not found", "number", *blockNumber, "hash", blockHash, "txhash", hash)
-	return nil, common.Hash{}, 0, 0
+	return nil, common.Hash512{}, 0, 0
 }
 
 // ReadReceipt retrieves a specific transaction receipt from the database, along with
 // its added positional metadata.
-func ReadReceipt(db qrldb.Reader, hash common.Hash, config *params.ChainConfig) (*types.Receipt, common.Hash, uint64, uint64) {
+func ReadReceipt(db qrldb.Reader, hash common.Hash, config *params.ChainConfig) (*types.Receipt, common.Hash512, uint64, uint64) {
 	// Retrieve the context of the receipt based on the transaction hash
 	blockNumber := ReadTxLookupEntry(db, hash)
 	if blockNumber == nil {
-		return nil, common.Hash{}, 0, 0
+		return nil, common.Hash512{}, 0, 0
 	}
 	blockHash := ReadCanonicalHash(db, *blockNumber)
-	if blockHash == (common.Hash{}) {
-		return nil, common.Hash{}, 0, 0
+	if blockHash == (common.Hash512{}) {
+		return nil, common.Hash512{}, 0, 0
 	}
 	blockHeader := ReadHeader(db, blockHash, *blockNumber)
 	if blockHeader == nil {
-		return nil, common.Hash{}, 0, 0
+		return nil, common.Hash512{}, 0, 0
 	}
 	// Read all the receipts from the block and return the one with the matching hash
 	receipts := ReadReceipts(db, blockHash, *blockNumber, blockHeader.Time, config)
@@ -128,18 +128,18 @@ func ReadReceipt(db qrldb.Reader, hash common.Hash, config *params.ChainConfig) 
 		}
 	}
 	log.Error("Receipt not found", "number", *blockNumber, "hash", blockHash, "txhash", hash)
-	return nil, common.Hash{}, 0, 0
+	return nil, common.Hash512{}, 0, 0
 }
 
 // ReadBloomBits retrieves the compressed bloom bit vector belonging to the given
 // section and bit index from the.
-func ReadBloomBits(db qrldb.KeyValueReader, bit uint, section uint64, head common.Hash) ([]byte, error) {
+func ReadBloomBits(db qrldb.KeyValueReader, bit uint, section uint64, head common.Hash512) ([]byte, error) {
 	return db.Get(bloomBitsKey(bit, section, head))
 }
 
 // WriteBloomBits stores the compressed bloom bits vector belonging to the given
 // section and bit index.
-func WriteBloomBits(db qrldb.KeyValueWriter, bit uint, section uint64, head common.Hash, bits []byte) {
+func WriteBloomBits(db qrldb.KeyValueWriter, bit uint, section uint64, head common.Hash512, bits []byte) {
 	if err := db.Put(bloomBitsKey(bit, section, head), bits); err != nil {
 		log.Crit("Failed to store bloom bits", "err", err)
 	}
@@ -148,7 +148,7 @@ func WriteBloomBits(db qrldb.KeyValueWriter, bit uint, section uint64, head comm
 // DeleteBloombits removes all compressed bloom bits vector belonging to the
 // given section range and bit index.
 func DeleteBloombits(db qrldb.Database, bit uint, from uint64, to uint64) {
-	start, end := bloomBitsKey(bit, from, common.Hash{}), bloomBitsKey(bit, to, common.Hash{})
+	start, end := bloomBitsKey(bit, from, common.Hash512{}), bloomBitsKey(bit, to, common.Hash512{})
 	it := db.NewIterator(nil, start)
 	defer it.Release()
 
@@ -156,7 +156,7 @@ func DeleteBloombits(db qrldb.Database, bit uint, from uint64, to uint64) {
 		if bytes.Compare(it.Key(), end) >= 0 {
 			break
 		}
-		if len(it.Key()) != len(bloomBitsPrefix)+2+8+32 {
+		if len(it.Key()) != len(bloomBitsPrefix)+2+8+common.Hash512Length {
 			continue
 		}
 		db.Delete(it.Key())

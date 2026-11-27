@@ -457,7 +457,7 @@ func (t *Transaction) Logs(ctx context.Context) (*[]*Log, error) {
 
 // getLogs returns log objects for the given tx.
 // Assumes block hash is resolved.
-func (t *Transaction) getLogs(ctx context.Context, hash common.Hash) (*[]*Log, error) {
+func (t *Transaction) getLogs(ctx context.Context, hash common.Hash512) (*[]*Log, error) {
 	var (
 		filter    = t.r.filterSystem.NewBlockFilter(hash, nil, nil)
 		logs, err = filter.Logs(ctx)
@@ -560,7 +560,7 @@ type Block struct {
 	numberOrHash *rpc.BlockNumberOrHash // Field resolvers assume numberOrHash is always present
 	mu           sync.Mutex
 	// mu protects following resources
-	hash     common.Hash // Must be resolved during initialization
+	hash     common.Hash512 // Must be resolved during initialization
 	header   *types.Header
 	block    *types.Block
 	receipts []*types.Receipt
@@ -598,7 +598,7 @@ func (b *Block) resolveHeader(ctx context.Context) (*types.Header, error) {
 	if b.header != nil {
 		return b.header, nil
 	}
-	if b.numberOrHash == nil && b.hash == (common.Hash{}) {
+	if b.numberOrHash == nil && b.hash == (common.Hash512{}) {
 		return nil, errBlockInvariant
 	}
 	var err error
@@ -609,7 +609,7 @@ func (b *Block) resolveHeader(ctx context.Context) (*types.Header, error) {
 	if b.header == nil {
 		return nil, nil
 	}
-	if b.hash == (common.Hash{}) {
+	if b.hash == (common.Hash512{}) {
 		b.hash = b.header.Hash()
 	}
 	return b.header, nil
@@ -640,7 +640,7 @@ func (b *Block) Number(ctx context.Context) (hexutil.Uint64, error) {
 	return hexutil.Uint64(header.Number.Uint64()), nil
 }
 
-func (b *Block) Hash(ctx context.Context) (common.Hash, error) {
+func (b *Block) Hash(ctx context.Context) (common.Hash512, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.hash, nil
@@ -1076,7 +1076,7 @@ type Resolver struct {
 
 func (r *Resolver) Block(ctx context.Context, args struct {
 	Number *Long
-	Hash   *common.Hash
+	Hash   *common.Hash512
 }) (*Block, error) {
 	if args.Number != nil && args.Hash != nil {
 		return nil, errors.New("only one of number or hash must be specified")

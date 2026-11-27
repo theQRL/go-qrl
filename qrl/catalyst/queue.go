@@ -110,7 +110,7 @@ func (q *payloadQueue) has(id engine.PayloadID) bool {
 // headerQueueItem represents an hash->header tuple to store until it's retrieved
 // or evicted.
 type headerQueueItem struct {
-	hash   common.Hash
+	hash   common.Hash512
 	header *types.Header
 }
 
@@ -130,7 +130,7 @@ func newHeaderQueue() *headerQueue {
 }
 
 // put inserts a new header into the queue at the given hash.
-func (q *headerQueue) put(hash common.Hash, data *types.Header) {
+func (q *headerQueue) put(hash common.Hash512, data *types.Header) {
 	q.lock.Lock()
 	defer q.lock.Unlock()
 
@@ -142,7 +142,7 @@ func (q *headerQueue) put(hash common.Hash, data *types.Header) {
 }
 
 // get retrieves a previously stored header item or nil if it does not exist.
-func (q *headerQueue) get(hash common.Hash) *types.Header {
+func (q *headerQueue) get(hash common.Hash512) *types.Header {
 	q.lock.RLock()
 	defer q.lock.RUnlock()
 

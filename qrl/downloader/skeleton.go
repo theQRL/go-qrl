@@ -99,9 +99,9 @@ func init() {
 // second one first. This combined buffer model is used to avoid having to move
 // data on disk when two subchains are joined together.
 type subchain struct {
-	Head uint64      // Block number of the newest header in the subchain
-	Tail uint64      // Block number of the oldest header in the subchain
-	Next common.Hash // Block hash of the next oldest header in the subchain
+	Head uint64         // Block number of the newest header in the subchain
+	Tail uint64         // Block number of the oldest header in the subchain
+	Next common.Hash512 // Block hash of the next oldest header in the subchain
 }
 
 // skeletonProgress is a database entry to allow suspending and resuming a chain

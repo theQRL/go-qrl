@@ -29,7 +29,7 @@ type RemovedLogsEvent struct{ Logs []*types.Log }
 
 type ChainEvent struct {
 	Block *types.Block
-	Hash  common.Hash
+	Hash  common.Hash512
 	Logs  []*types.Log
 }
 

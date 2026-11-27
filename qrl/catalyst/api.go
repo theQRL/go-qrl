@@ -106,9 +106,9 @@ type ConsensusAPI struct {
 	//     problematic, so we will only track the head chain segment of a bad
 	//     chain to allow discarding progressing bad chains and side chains,
 	//     without tracking too much bad data.
-	invalidBlocksHits map[common.Hash]int           // Ephemeral cache to track invalid blocks and their hit count
-	invalidTipsets    map[common.Hash]*types.Header // Ephemeral cache to track invalid tipsets and their bad ancestor
-	invalidLock       sync.Mutex                    // Protects the invalid maps from concurrent access
+	invalidBlocksHits map[common.Hash512]int           // Ephemeral cache to track invalid blocks and their hit count
+	invalidTipsets    map[common.Hash512]*types.Header // Ephemeral cache to track invalid tipsets and their bad ancestor
+	invalidLock       sync.Mutex                       // Protects the invalid maps from concurrent access
 
 	// Gqrl can appear to be stuck or do strange things if the beacon client is
 	// offline or is sending us strange data. Stash some update stats away so
@@ -135,8 +135,8 @@ func newConsensusAPIWithoutHeartbeat(qrl *qrl.QRL) *ConsensusAPI {
 		qrl:               qrl,
 		remoteBlocks:      newHeaderQueue(),
 		localBlocks:       newPayloadQueue(),
-		invalidBlocksHits: make(map[common.Hash]int),
-		invalidTipsets:    make(map[common.Hash]*types.Header),
+		invalidBlocksHits: make(map[common.Hash512]int),
+		invalidTipsets:    make(map[common.Hash512]*types.Header),
 	}
 	qrl.Downloader().SetBadBlockCallback(api.setInvalidAncestor)
 	return api
@@ -167,7 +167,7 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 	defer api.forkchoiceLock.Unlock()
 
 	log.Trace("Engine API request received", "method", "ForkchoiceUpdated", "head", update.HeadBlockHash, "finalized", update.FinalizedBlockHash, "safe", update.SafeBlockHash)
-	if update.HeadBlockHash == (common.Hash{}) {
+	if update.HeadBlockHash == (common.Hash512{}) {
 		log.Warn("Forkchoice requested update to zero hash")
 		return engine.STATUS_INVALID, nil // TODO(karalabe): Why does someone send us this?
 	}
@@ -206,7 +206,7 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 
 		// Header advertised via a past newPayload request. Start syncing to it.
 		context := []any{"number", header.Number, "hash", header.Hash()}
-		if update.FinalizedBlockHash != (common.Hash{}) {
+		if update.FinalizedBlockHash != (common.Hash512{}) {
 			if finalized == nil {
 				context = append(context, []any{"finalized", "unknown"}...)
 			} else {
@@ -245,7 +245,7 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 
 	// If the beacon client also advertised a finalized block, mark the local
 	// chain final.
-	if update.FinalizedBlockHash != (common.Hash{}) {
+	if update.FinalizedBlockHash != (common.Hash512{}) {
 		// If the finalized block is not in our canonical tree, something is wrong
 		finalBlock := api.qrl.BlockChain().GetBlockByHash(update.FinalizedBlockHash)
 		if finalBlock == nil {
@@ -259,7 +259,7 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 		api.qrl.BlockChain().SetFinalized(finalBlock.Header())
 	}
 	// Check if the safe block hash is in our canonical tree, if not something is wrong
-	if update.SafeBlockHash != (common.Hash{}) {
+	if update.SafeBlockHash != (common.Hash512{}) {
 		safeBlock := api.qrl.BlockChain().GetBlockByHash(update.SafeBlockHash)
 		if safeBlock == nil {
 			log.Warn("Safe block not available in database")
@@ -485,7 +485,7 @@ func (api *ConsensusAPI) setInvalidAncestor(invalid *types.Header, origin *types
 
 // checkInvalidAncestor checks whether the specified chain end links to a known
 // bad ancestor. If yes, it constructs the payload failure response to return.
-func (api *ConsensusAPI) checkInvalidAncestor(check common.Hash, head common.Hash) *engine.PayloadStatusV1 {
+func (api *ConsensusAPI) checkInvalidAncestor(check common.Hash512, head common.Hash512) *engine.PayloadStatusV1 {
 	api.invalidLock.Lock()
 	defer api.invalidLock.Unlock()
 
@@ -532,7 +532,7 @@ func (api *ConsensusAPI) checkInvalidAncestor(check common.Hash, head common.Has
 
 // invalid returns a response "INVALID" with the latest valid hash supplied by latest.
 func (api *ConsensusAPI) invalid(err error, latestValid *types.Header) engine.PayloadStatusV1 {
-	var currentHash *common.Hash
+	var currentHash *common.Hash512
 	if latestValid != nil {
 		h := latestValid.Hash()
 		currentHash = &h
@@ -591,7 +591,7 @@ func (api *ConsensusAPI) ExchangeCapabilities([]string) []string {
 
 // GetPayloadBodiesByHashV1 implements engine_getPayloadBodiesByHashV1 which allows for retrieval of a list
 // of block bodies by the engine api.
-func (api *ConsensusAPI) GetPayloadBodiesByHashV1(hashes []common.Hash) []*engine.ExecutionPayloadBodyV1 {
+func (api *ConsensusAPI) GetPayloadBodiesByHashV1(hashes []common.Hash512) []*engine.ExecutionPayloadBodyV1 {
 	bodies := make([]*engine.ExecutionPayloadBodyV1, len(hashes))
 	for i, hash := range hashes {
 		block := api.qrl.BlockChain().GetBlockByHash(hash)

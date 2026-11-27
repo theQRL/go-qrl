@@ -58,10 +58,10 @@ func TestHeaderStorage(t *testing.T) {
 	if entry := ReadHeaderRLP(db, header.Hash(), header.Number.Uint64()); entry == nil {
 		t.Fatalf("Stored header RLP not found")
 	} else {
-		hasher := sha3.NewLegacyKeccak256()
+		hasher := sha3.NewLegacyKeccak512()
 		hasher.Write(entry)
 
-		if hash := common.BytesToHash(hasher.Sum(nil)); hash != header.Hash() {
+		if hash := common.BytesToHash512(hasher.Sum(nil)); hash != header.Hash() {
 			t.Fatalf("Retrieved RLP header mismatch: have %v, want %v", entry, header)
 		}
 	}
@@ -79,9 +79,9 @@ func TestBodyStorage(t *testing.T) {
 	// Create a test body to move around the database and make sure it's really new
 	body := &types.Body{}
 
-	hasher := sha3.NewLegacyKeccak256()
+	hasher := sha3.NewLegacyKeccak512()
 	rlp.Encode(hasher, body)
-	hash := common.BytesToHash(hasher.Sum(nil))
+	hash := common.BytesToHash512(hasher.Sum(nil))
 
 	if entry := ReadBody(db, hash, 0); entry != nil {
 		t.Fatalf("Non existent body returned: %v", entry)
@@ -96,10 +96,10 @@ func TestBodyStorage(t *testing.T) {
 	if entry := ReadBodyRLP(db, hash, 0); entry == nil {
 		t.Fatalf("Stored body RLP not found")
 	} else {
-		hasher := sha3.NewLegacyKeccak256()
+		hasher := sha3.NewLegacyKeccak512()
 		hasher.Write(entry)
 
-		if calc := common.BytesToHash(hasher.Sum(nil)); calc != hash {
+		if calc := common.BytesToHash512(hasher.Sum(nil)); calc != hash {
 			t.Fatalf("Retrieved RLP body mismatch: have %v, want %v", entry, body)
 		}
 	}
@@ -283,20 +283,20 @@ func TestCanonicalMappingStorage(t *testing.T) {
 	db := NewMemoryDatabase()
 
 	// Create a test canonical number and assigned hash to move around
-	hash, number := common.Hash{0: 0xff}, uint64(314)
-	if entry := ReadCanonicalHash(db, number); entry != (common.Hash{}) {
+	hash, number := common.Hash512{0: 0xff}, uint64(314)
+	if entry := ReadCanonicalHash(db, number); entry != (common.Hash512{}) {
 		t.Fatalf("Non existent canonical mapping returned: %v", entry)
 	}
 	// Write and verify the TD in the database
 	WriteCanonicalHash(db, hash, number)
-	if entry := ReadCanonicalHash(db, number); entry == (common.Hash{}) {
+	if entry := ReadCanonicalHash(db, number); entry == (common.Hash512{}) {
 		t.Fatalf("Stored canonical mapping not found")
 	} else if entry != hash {
 		t.Fatalf("Retrieved canonical mapping mismatch: have %v, want %v", entry, hash)
 	}
 	// Delete the TD and verify the execution
 	DeleteCanonicalHash(db, number)
-	if entry := ReadCanonicalHash(db, number); entry != (common.Hash{}) {
+	if entry := ReadCanonicalHash(db, number); entry != (common.Hash512{}) {
 		t.Fatalf("Deleted canonical mapping returned: %v", entry)
 	}
 }
@@ -310,13 +310,13 @@ func TestHeadStorage(t *testing.T) {
 	blockFast := types.NewBlockWithHeader(&types.Header{Extra: []byte("test block fast")})
 
 	// Check that no head entries are in a pristine database
-	if entry := ReadHeadHeaderHash(db); entry != (common.Hash{}) {
+	if entry := ReadHeadHeaderHash(db); entry != (common.Hash512{}) {
 		t.Fatalf("Non head header entry returned: %v", entry)
 	}
-	if entry := ReadHeadBlockHash(db); entry != (common.Hash{}) {
+	if entry := ReadHeadBlockHash(db); entry != (common.Hash512{}) {
 		t.Fatalf("Non head block entry returned: %v", entry)
 	}
-	if entry := ReadHeadFastBlockHash(db); entry != (common.Hash{}) {
+	if entry := ReadHeadFastBlockHash(db); entry != (common.Hash512{}) {
 		t.Fatalf("Non fast head block entry returned: %v", entry)
 	}
 	// Assign separate entries for the head header and block
@@ -393,7 +393,7 @@ func TestBlockReceiptStorage(t *testing.T) {
 	receipts := []*types.Receipt{receipt1, receipt2}
 
 	// Check that no receipt entries are in a pristine database
-	hash := common.BytesToHash([]byte{0x03, 0x14})
+	hash := common.BytesToHash512([]byte{0x03, 0x14})
 	if rs := ReadReceipts(db, hash, 0, 0, params.TestChainConfig); len(rs) != 0 {
 		t.Fatalf("non existent receipts returned: %v", rs)
 	}
@@ -492,7 +492,7 @@ func TestAncientStorage(t *testing.T) {
 	}
 
 	// Use a fake hash for data retrieval, nothing should be returned.
-	fakeHash := common.BytesToHash([]byte{0x01, 0x02, 0x03})
+	fakeHash := common.BytesToHash512([]byte{0x01, 0x02, 0x03})
 	if blob := ReadHeaderRLP(db, fakeHash, number); len(blob) != 0 {
 		t.Fatalf("invalid header returned")
 	}
@@ -525,7 +525,7 @@ func TestCanonicalHashIteration(t *testing.T) {
 	}
 	// Fill database with testing data.
 	for i := uint64(1); i <= 8; i++ {
-		WriteCanonicalHash(db, common.Hash{}, i)
+		WriteCanonicalHash(db, common.Hash512{}, i)
 	}
 	for i, c := range cases {
 		numbers, _ := ReadAllCanonicalHashes(db, c.from, c.to, c.limit)
@@ -674,7 +674,7 @@ type fullLogRLP struct {
 	BlockNumber uint64
 	TxHash      common.Hash
 	TxIndex     uint
-	BlockHash   common.Hash
+	BlockHash   common.Hash512
 	Index       uint
 }
 
@@ -745,7 +745,7 @@ func TestReadLogs(t *testing.T) {
 	receipt2.Bloom = types.CreateBloom(types.Receipts{receipt2})
 	receipts := []*types.Receipt{receipt1, receipt2}
 
-	hash := common.BytesToHash([]byte{0x03, 0x14})
+	hash := common.BytesToHash512([]byte{0x03, 0x14})
 	// Check that no receipt entries are in a pristine database
 	if rs := ReadReceipts(db, hash, 0, 0, params.TestChainConfig); len(rs) != 0 {
 		t.Fatalf("non existent receipts returned: %v", rs)
@@ -837,7 +837,7 @@ func TestDeriveLogFields(t *testing.T) {
 
 	// Derive log metadata fields
 	number := big.NewInt(1)
-	hash := common.BytesToHash([]byte{0x03, 0x14})
+	hash := common.BytesToHash512([]byte{0x03, 0x14})
 	if err := deriveLogFields(receipts, hash, number.Uint64(), txs); err != nil {
 		t.Fatal(err)
 	}
@@ -903,7 +903,7 @@ func TestHeadersRLPStorage(t *testing.T) {
 	defer db.Close()
 	// Create blocks
 	var chain []*types.Block
-	var pHash common.Hash
+	var pHash common.Hash512
 	for i := range 100 {
 		block := types.NewBlockWithHeader(&types.Header{
 			Number:          big.NewInt(int64(i)),

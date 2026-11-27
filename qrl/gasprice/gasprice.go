@@ -54,7 +54,7 @@ type Config struct {
 type OracleBackend interface {
 	HeaderByNumber(ctx context.Context, number rpc.BlockNumber) (*types.Header, error)
 	BlockByNumber(ctx context.Context, number rpc.BlockNumber) (*types.Block, error)
-	GetReceipts(ctx context.Context, hash common.Hash) (types.Receipts, error)
+	GetReceipts(ctx context.Context, hash common.Hash512) (types.Receipts, error)
 	Pending() (*types.Block, types.Receipts, *state.StateDB)
 	ChainConfig() *params.ChainConfig
 	SubscribeChainHeadEvent(ch chan<- core.ChainHeadEvent) event.Subscription
@@ -64,7 +64,7 @@ type OracleBackend interface {
 // blocks.
 type Oracle struct {
 	backend     OracleBackend
-	lastHead    common.Hash
+	lastHead    common.Hash512
 	lastPrice   *big.Int
 	maxPrice    *big.Int
 	ignorePrice *big.Int
@@ -120,7 +120,7 @@ func NewOracle(backend OracleBackend, params Config) *Oracle {
 	headEvent := make(chan core.ChainHeadEvent, 1)
 	backend.SubscribeChainHeadEvent(headEvent)
 	go func() {
-		var lastHead common.Hash
+		var lastHead common.Hash512
 		for ev := range headEvent {
 			if ev.Block.ParentHash() != lastHead {
 				cache.Purge()

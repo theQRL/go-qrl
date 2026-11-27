@@ -35,8 +35,8 @@ type Filter struct {
 	addresses []common.Address
 	topics    [][]common.LogTopic
 
-	block      *common.Hash // Block hash if filtering a single block
-	begin, end int64        // Range interval if filtering multiple blocks
+	block      *common.Hash512 // Block hash if filtering a single block
+	begin, end int64           // Range interval if filtering multiple blocks
 	rangeLimit uint64
 
 	matcher *bloombits.Matcher
@@ -78,7 +78,7 @@ func (sys *FilterSystem) NewRangeFilter(begin, end int64, addresses []common.Add
 
 // NewBlockFilter creates a new filter which directly inspects the contents of
 // a block to figure out whether it is interesting or not.
-func (sys *FilterSystem) NewBlockFilter(block common.Hash, addresses []common.Address, topics [][]common.LogTopic) *Filter {
+func (sys *FilterSystem) NewBlockFilter(block common.Hash512, addresses []common.Address, topics [][]common.LogTopic) *Filter {
 	// Create a generic filter and convert it into a block filter
 	filter := newFilter(sys, addresses, topics)
 	filter.block = &block

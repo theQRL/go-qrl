@@ -108,7 +108,7 @@ func (b *QRLAPIBackend) HeaderByNumberOrHash(ctx context.Context, blockNrOrHash 
 	return nil, errors.New("invalid arguments; neither block nor hash specified")
 }
 
-func (b *QRLAPIBackend) HeaderByHash(ctx context.Context, hash common.Hash) (*types.Header, error) {
+func (b *QRLAPIBackend) HeaderByHash(ctx context.Context, hash common.Hash512) (*types.Header, error) {
 	return b.qrl.blockchain.GetHeaderByHash(hash), nil
 }
 
@@ -143,13 +143,13 @@ func (b *QRLAPIBackend) BlockByNumber(ctx context.Context, number rpc.BlockNumbe
 	return b.qrl.blockchain.GetBlockByNumber(uint64(number)), nil
 }
 
-func (b *QRLAPIBackend) BlockByHash(ctx context.Context, hash common.Hash) (*types.Block, error) {
+func (b *QRLAPIBackend) BlockByHash(ctx context.Context, hash common.Hash512) (*types.Block, error) {
 	return b.qrl.blockchain.GetBlockByHash(hash), nil
 }
 
 // GetBody returns body of a block. It does not resolve special block numbers.
-func (b *QRLAPIBackend) GetBody(ctx context.Context, hash common.Hash, number rpc.BlockNumber) (*types.Body, error) {
-	if number < 0 || hash == (common.Hash{}) {
+func (b *QRLAPIBackend) GetBody(ctx context.Context, hash common.Hash512, number rpc.BlockNumber) (*types.Body, error) {
+	if number < 0 || hash == (common.Hash512{}) {
 		return nil, errors.New("invalid arguments; expect hash and no special block numbers")
 	}
 	if body := b.qrl.blockchain.GetBody(hash); body != nil {
@@ -231,11 +231,11 @@ func (b *QRLAPIBackend) StateAndHeaderByNumberOrHash(ctx context.Context, blockN
 	return nil, nil, errors.New("invalid arguments; neither block nor hash specified")
 }
 
-func (b *QRLAPIBackend) GetReceipts(ctx context.Context, hash common.Hash) (types.Receipts, error) {
+func (b *QRLAPIBackend) GetReceipts(ctx context.Context, hash common.Hash512) (types.Receipts, error) {
 	return b.qrl.blockchain.GetReceiptsByHash(hash), nil
 }
 
-func (b *QRLAPIBackend) GetLogs(ctx context.Context, hash common.Hash, number uint64) ([][]*types.Log, error) {
+func (b *QRLAPIBackend) GetLogs(ctx context.Context, hash common.Hash512, number uint64) ([][]*types.Log, error) {
 	return rawdb.ReadLogs(b.qrl.chainDb, hash, number), nil
 }
 
@@ -290,7 +290,7 @@ func (b *QRLAPIBackend) GetPoolTransaction(hash common.Hash) *types.Transaction 
 	return b.qrl.txPool.Get(hash)
 }
 
-func (b *QRLAPIBackend) GetTransaction(ctx context.Context, txHash common.Hash) (*types.Transaction, common.Hash, uint64, uint64, error) {
+func (b *QRLAPIBackend) GetTransaction(ctx context.Context, txHash common.Hash) (*types.Transaction, common.Hash512, uint64, uint64, error) {
 	tx, blockHash, blockNumber, index := rawdb.ReadTransaction(b.qrl.ChainDb(), txHash)
 	return tx, blockHash, blockNumber, index, nil
 }

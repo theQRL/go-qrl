@@ -402,7 +402,7 @@ func (s *Suite) TestGetReceipts(t *utesting.T) {
 	defer conn.Close()
 
 	// Find some blocks containing receipts.
-	var hashes = make([]common.Hash, 0, 3)
+	var hashes = make([]common.Hash512, 0, 3)
 	for i := range s.chain.Len() {
 		block := s.chain.GetBlock(i)
 		if len(block.Transactions()) > 0 {

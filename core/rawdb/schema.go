@@ -140,7 +140,7 @@ func headerKeyPrefix(number uint64) []byte {
 }
 
 // headerKey = headerPrefix + num (uint64 big endian) + hash
-func headerKey(number uint64, hash common.Hash) []byte {
+func headerKey(number uint64, hash common.Hash512) []byte {
 	return append(append(headerPrefix, encodeBlockNumber(number)...), hash.Bytes()...)
 }
 
@@ -150,17 +150,17 @@ func headerHashKey(number uint64) []byte {
 }
 
 // headerNumberKey = headerNumberPrefix + hash
-func headerNumberKey(hash common.Hash) []byte {
+func headerNumberKey(hash common.Hash512) []byte {
 	return append(headerNumberPrefix, hash.Bytes()...)
 }
 
 // blockBodyKey = blockBodyPrefix + num (uint64 big endian) + hash
-func blockBodyKey(number uint64, hash common.Hash) []byte {
+func blockBodyKey(number uint64, hash common.Hash512) []byte {
 	return append(append(blockBodyPrefix, encodeBlockNumber(number)...), hash.Bytes()...)
 }
 
 // blockReceiptsKey = blockReceiptsPrefix + num (uint64 big endian) + hash
-func blockReceiptsKey(number uint64, hash common.Hash) []byte {
+func blockReceiptsKey(number uint64, hash common.Hash512) []byte {
 	return append(append(blockReceiptsPrefix, encodeBlockNumber(number)...), hash.Bytes()...)
 }
 
@@ -189,7 +189,7 @@ func storageSnapshotsKey(accountHash common.Hash512) []byte {
 }
 
 // bloomBitsKey = bloomBitsPrefix + bit (uint16 big endian) + section (uint64 big endian) + hash
-func bloomBitsKey(bit uint, section uint64, hash common.Hash) []byte {
+func bloomBitsKey(bit uint, section uint64, hash common.Hash512) []byte {
 	key := append(append(bloomBitsPrefix, make([]byte, 10)...), hash.Bytes()...)
 
 	binary.BigEndian.PutUint16(key[1:], uint16(bit))
@@ -223,12 +223,12 @@ func IsCodeKey(key []byte) (bool, []byte) {
 }
 
 // configKey = configPrefix + hash
-func configKey(hash common.Hash) []byte {
+func configKey(hash common.Hash512) []byte {
 	return append(configPrefix, hash.Bytes()...)
 }
 
 // genesisStateSpecKey = genesisPrefix + hash
-func genesisStateSpecKey(hash common.Hash) []byte {
+func genesisStateSpecKey(hash common.Hash512) []byte {
 	return append(genesisPrefix, hash.Bytes()...)
 }
 

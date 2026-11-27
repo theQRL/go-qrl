@@ -21,8 +21,8 @@ func (b btHeader) MarshalJSON() ([]byte, error) {
 		Coinbase         common.Address
 		MixHash          common.Hash
 		Number           *math.HexOrDecimal256
-		Hash             common.Hash
-		ParentHash       common.Hash
+		Hash             common.Hash512
+		ParentHash       common.Hash512
 		ReceiptTrie      common.Hash512
 		StateRoot        common.Hash512
 		TransactionsTrie common.Hash512
@@ -59,8 +59,8 @@ func (b *btHeader) UnmarshalJSON(input []byte) error {
 		Coinbase         *common.Address
 		MixHash          *common.Hash
 		Number           *math.HexOrDecimal256
-		Hash             *common.Hash
-		ParentHash       *common.Hash
+		Hash             *common.Hash512
+		ParentHash       *common.Hash512
 		ReceiptTrie      *common.Hash512
 		StateRoot        *common.Hash512
 		TransactionsTrie *common.Hash512

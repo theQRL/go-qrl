@@ -34,7 +34,7 @@ import (
 // Note, this must not be used in live code. If the forkchcoice endpoint where
 // to use this instead of giving us the payload first, then essentially nobody
 // in the network would have the block yet that we'd attempt to retrieve.
-func (d *Downloader) BeaconDevSync(mode SyncMode, hash common.Hash, stop chan struct{}) error {
+func (d *Downloader) BeaconDevSync(mode SyncMode, hash common.Hash512, stop chan struct{}) error {
 	// Be very loud that this code should not be used in a live node
 	log.Warn("----------------------------------")
 	log.Warn("Beacon syncing with hash as target", "hash", hash)
@@ -59,7 +59,7 @@ func (d *Downloader) BeaconDevSync(mode SyncMode, hash common.Hash, stop chan st
 }
 
 // GetHeader tries to retrieve the header with a given hash from a random peer.
-func (d *Downloader) GetHeader(hash common.Hash) (*types.Header, error) {
+func (d *Downloader) GetHeader(hash common.Hash512) (*types.Header, error) {
 	// Pick a random peer to sync from and keep retrying if none are yet
 	// available due to fresh startup
 	d.peers.lock.RLock()

@@ -1351,7 +1351,7 @@ func setRequiredBlocks(ctx *cli.Context, cfg *qrlconfig.Config) {
 	if requiredBlocks == "" {
 		return
 	}
-	cfg.RequiredBlocks = make(map[uint64]common.Hash)
+	cfg.RequiredBlocks = make(map[uint64]common.Hash512)
 	for entry := range strings.SplitSeq(requiredBlocks, ",") {
 		parts := strings.Split(entry, "=")
 		if len(parts) != 2 {
@@ -1361,7 +1361,7 @@ func setRequiredBlocks(ctx *cli.Context, cfg *qrlconfig.Config) {
 		if err != nil {
 			Fatalf("Invalid required block number %s: %v", parts[0], err)
 		}
-		var hash common.Hash
+		var hash common.Hash512
 		if err = hash.UnmarshalText([]byte(parts[1])); err != nil {
 			Fatalf("Invalid required block hash %s: %v", parts[1], err)
 		}
@@ -1620,7 +1620,7 @@ func SetQRLConfig(ctx *cli.Context, stack *node.Node, cfg *qrlconfig.Config) {
 		cfg.Genesis = core.DeveloperGenesisBlock(ctx.Uint64(DeveloperGasLimitFlag.Name), developer.Address)
 		if ctx.IsSet(DataDirFlag.Name) {
 			chaindb := tryMakeReadOnlyDatabase(ctx, stack)
-			if rawdb.ReadCanonicalHash(chaindb, 0) != (common.Hash{}) {
+			if rawdb.ReadCanonicalHash(chaindb, 0) != (common.Hash512{}) {
 				cfg.Genesis = nil // fallback to db content
 			}
 			chaindb.Close()
@@ -1637,7 +1637,7 @@ func SetQRLConfig(ctx *cli.Context, stack *node.Node, cfg *qrlconfig.Config) {
 
 // SetDNSDiscoveryDefaults configures DNS discovery with the given URL if
 // no URLs are set.
-func SetDNSDiscoveryDefaults(cfg *qrlconfig.Config, genesis common.Hash) {
+func SetDNSDiscoveryDefaults(cfg *qrlconfig.Config, genesis common.Hash512) {
 	if cfg.QRLDiscoveryURLs != nil {
 		return // already set through flags/config
 	}
@@ -1688,7 +1688,7 @@ func RegisterFilterAPI(stack *node.Node, backend qrlapi.Backend, qrlcfg *qrlconf
 }
 
 // RegisterFullSyncTester adds the full-sync tester service into node.
-func RegisterFullSyncTester(stack *node.Node, qrl *qrl.QRL, target common.Hash) {
+func RegisterFullSyncTester(stack *node.Node, qrl *qrl.QRL, target common.Hash512) {
 	catalyst.RegisterFullSyncTester(stack, qrl, target)
 	log.Info("Registered full-sync tester", "hash", target)
 }

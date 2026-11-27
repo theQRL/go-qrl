@@ -116,7 +116,7 @@ func (f *chainFreezer) freeze(db qrldb.KeyValueStore) {
 		}
 		// Retrieve the freezing threshold.
 		hash := ReadHeadBlockHash(nfdb)
-		if hash == (common.Hash{}) {
+		if hash == (common.Hash512{}) {
 			log.Debug("Current full block hash unavailable") // new chain, empty database
 			backoff = true
 			continue
@@ -183,7 +183,7 @@ func (f *chainFreezer) freeze(db qrldb.KeyValueStore) {
 		batch.Reset()
 
 		// Wipe out side chains also and track dangling side chains
-		var dangling []common.Hash
+		var dangling []common.Hash512
 		frozen = f.frozen.Load() // Needs reload after during freezeRange
 		for number := first; number < frozen; number++ {
 			// Always keep the genesis block in active database
@@ -204,7 +204,7 @@ func (f *chainFreezer) freeze(db qrldb.KeyValueStore) {
 		if frozen > 0 {
 			tip := frozen
 			for len(dangling) > 0 {
-				drop := make(map[common.Hash]struct{})
+				drop := make(map[common.Hash512]struct{})
 				for _, hash := range dangling {
 					log.Debug("Dangling parent from Freezer", "number", tip-1, "hash", hash)
 					drop[hash] = struct{}{}
@@ -250,14 +250,14 @@ func (f *chainFreezer) freeze(db qrldb.KeyValueStore) {
 	}
 }
 
-func (f *chainFreezer) freezeRange(nfdb *nofreezedb, number, limit uint64) (hashes []common.Hash, err error) {
-	hashes = make([]common.Hash, 0, limit-number)
+func (f *chainFreezer) freezeRange(nfdb *nofreezedb, number, limit uint64) (hashes []common.Hash512, err error) {
+	hashes = make([]common.Hash512, 0, limit-number)
 
 	_, err = f.ModifyAncients(func(op qrldb.AncientWriteOp) error {
 		for ; number <= limit; number++ {
 			// Retrieve all the components of the canonical block.
 			hash := ReadCanonicalHash(nfdb, number)
-			if hash == (common.Hash{}) {
+			if hash == (common.Hash512{}) {
 				return fmt.Errorf("canonical hash missing, can't freeze block %d", number)
 			}
 			header := ReadHeaderRLP(nfdb, hash, number)

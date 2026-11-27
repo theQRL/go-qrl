@@ -27,7 +27,7 @@ import (
 )
 
 // Tests that handshake failures are detected and reported correctly.
-func TestHandshake1(t *testing.T) { testHandshake(t, QRL2) }
+func TestHandshake1(t *testing.T) { testHandshake(t, QRL1) }
 
 func testHandshake(t *testing.T, protocol uint) {
 	t.Parallel()
@@ -59,7 +59,7 @@ func testHandshake(t *testing.T, protocol uint) {
 			want: errNetworkIDMismatch,
 		},
 		{
-			code: StatusMsg, data: StatusPacket{uint32(protocol), 1, head.Hash(), common.Hash{3}, forkID},
+			code: StatusMsg, data: StatusPacket{uint32(protocol), 1, head.Hash(), common.Hash512{3}, forkID},
 			want: errGenesisMismatch,
 		},
 		{

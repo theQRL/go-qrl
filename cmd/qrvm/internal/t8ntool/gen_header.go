@@ -18,7 +18,7 @@ var _ = (*headerMarshaling)(nil)
 // MarshalJSON marshals as JSON.
 func (h header) MarshalJSON() ([]byte, error) {
 	type header struct {
-		ParentHash      common.Hash           `json:"parentHash"`
+		ParentHash      common.Hash512        `json:"parentHash"`
 		Coinbase        *common.Address       `json:"miner"`
 		Root            common.Hash512        `json:"stateRoot"        gencodec:"required"`
 		TxHash          *common.Hash512       `json:"transactionsRoot"`
@@ -54,7 +54,7 @@ func (h header) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON unmarshals from JSON.
 func (h *header) UnmarshalJSON(input []byte) error {
 	type header struct {
-		ParentHash      *common.Hash          `json:"parentHash"`
+		ParentHash      *common.Hash512       `json:"parentHash"`
 		Coinbase        *common.Address       `json:"miner"`
 		Root            *common.Hash512       `json:"stateRoot"        gencodec:"required"`
 		TxHash          *common.Hash512       `json:"transactionsRoot"`

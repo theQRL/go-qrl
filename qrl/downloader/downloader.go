@@ -78,7 +78,7 @@ type badBlockFn func(invalid *types.Header, origin *types.Header)
 // hashes to avoid constant rehashing.
 type headerTask struct {
 	headers []*types.Header
-	hashes  []common.Hash
+	hashes  []common.Hash512
 }
 
 type Downloader struct {
@@ -142,10 +142,10 @@ type Downloader struct {
 // BlockChain encapsulates functions required to sync a (full or snap) blockchain.
 type BlockChain interface {
 	// HasHeader verifies a header's presence in the local chain.
-	HasHeader(common.Hash, uint64) bool
+	HasHeader(common.Hash512, uint64) bool
 
 	// GetHeaderByHash retrieves a header from the local chain.
-	GetHeaderByHash(common.Hash) *types.Header
+	GetHeaderByHash(common.Hash512) *types.Header
 
 	// CurrentHeader retrieves the head header from the local chain.
 	CurrentHeader() *types.Header
@@ -157,13 +157,13 @@ type BlockChain interface {
 	SetHead(uint64) error
 
 	// HasBlock verifies a block's presence in the local chain.
-	HasBlock(common.Hash, uint64) bool
+	HasBlock(common.Hash512, uint64) bool
 
 	// HasFastBlock verifies a snap block's presence in the local chain.
-	HasFastBlock(common.Hash, uint64) bool
+	HasFastBlock(common.Hash512, uint64) bool
 
 	// GetBlockByHash retrieves a block from the local chain.
-	GetBlockByHash(common.Hash) *types.Block
+	GetBlockByHash(common.Hash512) *types.Block
 
 	// CurrentBlock retrieves the head block from the local chain.
 	CurrentBlock() *types.Header
@@ -172,7 +172,7 @@ type BlockChain interface {
 	CurrentSnapBlock() *types.Header
 
 	// SnapSyncCommitHead directly commits the head block to a certain entity.
-	SnapSyncCommitHead(common.Hash) error
+	SnapSyncCommitHead(common.Hash512) error
 
 	// InsertChain inserts a batch of blocks into the local chain.
 	InsertChain(types.Blocks) (int, error)

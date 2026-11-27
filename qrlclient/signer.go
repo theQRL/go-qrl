@@ -29,12 +29,12 @@ import (
 // request in TransactionSender.
 type senderFromServer struct {
 	addr      common.Address
-	blockhash common.Hash
+	blockhash common.Hash512
 }
 
 var errNotCached = errors.New("sender not cached")
 
-func setSenderFromServer(tx *types.Transaction, addr common.Address, block common.Hash) {
+func setSenderFromServer(tx *types.Transaction, addr common.Address, block common.Hash512) {
 	// Use types.Sender for side-effect to store our signer into the cache.
 	types.Sender(&senderFromServer{addr, block}, tx)
 }

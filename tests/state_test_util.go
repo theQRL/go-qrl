@@ -444,6 +444,6 @@ func rlpHash(x any) (h common.Hash) {
 	return h
 }
 
-func vmTestBlockHash(n uint64) common.Hash {
-	return common.BytesToHash(crypto.Keccak256([]byte(big.NewInt(int64(n)).String())))
+func vmTestBlockHash(n uint64) common.Hash512 {
+	return crypto.Keccak512Hash([]byte(big.NewInt(int64(n)).String()))
 }

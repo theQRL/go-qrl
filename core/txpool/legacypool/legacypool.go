@@ -115,7 +115,7 @@ type BlockChain interface {
 	CurrentBlock() *types.Header
 
 	// GetBlock retrieves a specific block, used during pool resets.
-	GetBlock(hash common.Hash, number uint64) *types.Block
+	GetBlock(hash common.Hash512, number uint64) *types.Block
 
 	// StateAt returns a state database for a given root hash (generally the head).
 	StateAt(root common.Hash512) (*state.StateDB, error)

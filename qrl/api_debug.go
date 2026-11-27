@@ -97,7 +97,7 @@ func (api *DebugAPI) Preimage(ctx context.Context, hash common.Hash512) (hexutil
 
 // BadBlockArgs represents the entries in the list returned when bad blocks are queried.
 type BadBlockArgs struct {
-	Hash  common.Hash    `json:"hash"`
+	Hash  common.Hash512 `json:"hash"`
 	Block map[string]any `json:"block"`
 	RLP   string         `json:"rlp"`
 }
@@ -298,7 +298,7 @@ func (api *DebugAPI) GetModifiedAccountsByNumber(startNum uint64, endNum *uint64
 // code hash, or storage hash.
 //
 // With one parameter, returns the list of accounts modified in the specified block.
-func (api *DebugAPI) GetModifiedAccountsByHash(startHash common.Hash, endHash *common.Hash) ([]common.Address, error) {
+func (api *DebugAPI) GetModifiedAccountsByHash(startHash common.Hash512, endHash *common.Hash512) ([]common.Address, error) {
 	var startBlock, endBlock *types.Block
 	startBlock = api.qrl.blockchain.GetBlockByHash(startHash)
 	if startBlock == nil {

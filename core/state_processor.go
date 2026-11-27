@@ -92,7 +92,7 @@ func (p *StateProcessor) Process(block *types.Block, statedb *state.StateDB, cfg
 	return receipts, allLogs, *usedGas, nil
 }
 
-func applyTransaction(msg *Message, gp *GasPool, statedb *state.StateDB, blockNumber *big.Int, blockHash common.Hash, tx *types.Transaction, usedGas *uint64, qrvm *vm.QRVM) (*types.Receipt, error) {
+func applyTransaction(msg *Message, gp *GasPool, statedb *state.StateDB, blockNumber *big.Int, blockHash common.Hash512, tx *types.Transaction, usedGas *uint64, qrvm *vm.QRVM) (*types.Receipt, error) {
 	// Create a new context to be used in the QRVM environment.
 	txContext := NewQRVMTxContext(msg)
 	qrvm.Reset(txContext, statedb)

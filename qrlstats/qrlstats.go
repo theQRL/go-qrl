@@ -570,8 +570,8 @@ func (s *Service) reportLatency(conn *connWrapper) error {
 // blockStats is the information to report about individual blocks.
 type blockStats struct {
 	Number     *big.Int       `json:"number"`
-	Hash       common.Hash    `json:"hash"`
-	ParentHash common.Hash    `json:"parentHash"`
+	Hash       common.Hash512 `json:"hash"`
+	ParentHash common.Hash512 `json:"parentHash"`
 	Timestamp  *big.Int       `json:"timestamp"`
 	Miner      common.Address `json:"miner"`
 	GasUsed    uint64         `json:"gasUsed"`

@@ -53,13 +53,13 @@ func (t *BlockTest) UnmarshalJSON(in []byte) error {
 }
 
 type btJSON struct {
-	Blocks     []btBlock             `json:"blocks"`
-	Genesis    btHeader              `json:"genesisBlockHeader"`
-	Pre        core.GenesisAlloc     `json:"pre"`
-	Post       core.GenesisAlloc     `json:"postState"`
-	BestBlock  common.UnprefixedHash `json:"lastblockhash"`
-	Network    string                `json:"network"`
-	SealEngine string                `json:"sealEngine"`
+	Blocks     []btBlock                `json:"blocks"`
+	Genesis    btHeader                 `json:"genesisBlockHeader"`
+	Pre        core.GenesisAlloc        `json:"pre"`
+	Post       core.GenesisAlloc        `json:"postState"`
+	BestBlock  common.UnprefixedHash512 `json:"lastblockhash"`
+	Network    string                   `json:"network"`
+	SealEngine string                   `json:"sealEngine"`
 }
 
 type btBlock struct {
@@ -75,8 +75,8 @@ type btHeader struct {
 	Coinbase         common.Address
 	MixHash          common.Hash
 	Number           *big.Int
-	Hash             common.Hash
-	ParentHash       common.Hash
+	Hash             common.Hash512
+	ParentHash       common.Hash512
 	ReceiptTrie      common.Hash512
 	StateRoot        common.Hash512
 	TransactionsTrie common.Hash512
@@ -148,7 +148,7 @@ func (t *BlockTest) Run(snapshotter bool, scheme string, tracer vm.QRVMLogger) e
 		return err
 	}
 	cmlast := chain.CurrentBlock().Hash()
-	if common.Hash(t.json.BestBlock) != cmlast {
+	if common.Hash512(t.json.BestBlock) != cmlast {
 		return fmt.Errorf("last block hash validation mismatch: want: %x, have: %x", t.json.BestBlock, cmlast)
 	}
 	newDB, err := chain.State()
@@ -303,7 +303,7 @@ func (t *BlockTest) validatePostState(statedb *state.StateDB) error {
 
 func (t *BlockTest) validateImportedHeaders(cm *core.BlockChain, validBlocks []btBlock) error {
 	// to get constant lookup when verifying block headers by hash (some tests have many blocks)
-	bmap := make(map[common.Hash]btBlock, len(t.json.Blocks))
+	bmap := make(map[common.Hash512]btBlock, len(t.json.Blocks))
 	for _, b := range validBlocks {
 		bmap[b.BlockHeader.Hash] = b
 	}

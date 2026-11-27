@@ -147,7 +147,7 @@ func unmarshalRlpHeaders(rlpdata []rlp.RawValue) []*types.Header {
 // RequestHeadersByHash constructs a GetBlockHeaders function based on a hashed
 // origin; associated with a particular peer in the download tester. The returned
 // function can be used to retrieve batches of headers from the particular peer.
-func (dlp *downloadTesterPeer) RequestHeadersByHash(origin common.Hash, amount int, skip int, reverse bool, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
+func (dlp *downloadTesterPeer) RequestHeadersByHash(origin common.Hash512, amount int, skip int, reverse bool, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
 	// Service the header query via the live handler code
 	rlpHeaders := qrlproto.ServiceGetBlockHeadersQuery(dlp.chain, &qrlproto.GetBlockHeadersRequest{
 		Origin: qrlproto.HashOrNumber{
@@ -158,7 +158,7 @@ func (dlp *downloadTesterPeer) RequestHeadersByHash(origin common.Hash, amount i
 		Reverse: reverse,
 	}, nil)
 	headers := unmarshalRlpHeaders(rlpHeaders)
-	hashes := make([]common.Hash, len(headers))
+	hashes := make([]common.Hash512, len(headers))
 	for i, header := range headers {
 		hashes[i] = header.Hash()
 	}
@@ -193,7 +193,7 @@ func (dlp *downloadTesterPeer) RequestHeadersByNumber(origin uint64, amount int,
 		Reverse: reverse,
 	}, nil)
 	headers := unmarshalRlpHeaders(rlpHeaders)
-	hashes := make([]common.Hash, len(headers))
+	hashes := make([]common.Hash512, len(headers))
 	for i, header := range headers {
 		hashes[i] = header.Hash()
 	}
@@ -217,7 +217,7 @@ func (dlp *downloadTesterPeer) RequestHeadersByNumber(origin uint64, amount int,
 // RequestBodies constructs a getBlockBodies method associated with a particular
 // peer in the download tester. The returned function can be used to retrieve
 // batches of block bodies from the particularly requested peer.
-func (dlp *downloadTesterPeer) RequestBodies(hashes []common.Hash, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
+func (dlp *downloadTesterPeer) RequestBodies(hashes []common.Hash512, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
 	blobs := qrlproto.ServiceGetBlockBodiesQuery(dlp.chain, hashes)
 
 	bodies := make([]*qrlproto.BlockBody, len(blobs))
@@ -260,7 +260,7 @@ func (dlp *downloadTesterPeer) RequestBodies(hashes []common.Hash, sink chan *qr
 // RequestReceipts constructs a getReceipts method associated with a particular
 // peer in the download tester. The returned function can be used to retrieve
 // batches of block receipts from the particularly requested peer.
-func (dlp *downloadTesterPeer) RequestReceipts(hashes []common.Hash, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
+func (dlp *downloadTesterPeer) RequestReceipts(hashes []common.Hash512, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
 	blobs := qrlproto.ServiceGetReceiptsQuery(dlp.chain, hashes)
 
 	receipts := make([][]*types.Receipt, len(blobs))
@@ -394,8 +394,8 @@ func assertOwnChain(t *testing.T, tester *downloadTester, length int) {
 	}
 }
 
-func TestCanonicalSynchronisation1Full(t *testing.T) { testCanonSync(t, qrlproto.QRL2, FullSync) }
-func TestCanonicalSynchronisation1Snap(t *testing.T) { testCanonSync(t, qrlproto.QRL2, SnapSync) }
+func TestCanonicalSynchronisation1Full(t *testing.T) { testCanonSync(t, qrlproto.QRL1, FullSync) }
+func TestCanonicalSynchronisation1Snap(t *testing.T) { testCanonSync(t, qrlproto.QRL1, SnapSync) }
 
 func testCanonSync(t *testing.T, protocol uint, mode SyncMode) {
 	success := make(chan struct{})
@@ -422,9 +422,9 @@ func testCanonSync(t *testing.T, protocol uint, mode SyncMode) {
 
 // Tests that if a large batch of blocks are being downloaded, it is throttled
 // until the cached blocks are retrieved.
-func TestThrottling1Full(t *testing.T) { testThrottling(t, qrlproto.QRL2, FullSync) }
+func TestThrottling1Full(t *testing.T) { testThrottling(t, qrlproto.QRL1, FullSync) }
 
-func TestThrottling1Snap(t *testing.T) { testThrottling(t, qrlproto.QRL2, SnapSync) }
+func TestThrottling1Snap(t *testing.T) { testThrottling(t, qrlproto.QRL1, SnapSync) }
 
 func testThrottling(t *testing.T, protocol uint, mode SyncMode) {
 	tester := newTester(t)
@@ -501,8 +501,8 @@ func testThrottling(t *testing.T, protocol uint, mode SyncMode) {
 }
 
 // Tests that a canceled download wipes all previously accumulated state.
-func TestCancel1Full(t *testing.T) { testCancel(t, qrlproto.QRL2, FullSync) }
-func TestCancel1Snap(t *testing.T) { testCancel(t, qrlproto.QRL2, SnapSync) }
+func TestCancel1Full(t *testing.T) { testCancel(t, qrlproto.QRL1, FullSync) }
+func TestCancel1Snap(t *testing.T) { testCancel(t, qrlproto.QRL1, SnapSync) }
 
 func testCancel(t *testing.T, protocol uint, mode SyncMode) {
 	complete := make(chan struct{})
@@ -534,10 +534,10 @@ func testCancel(t *testing.T, protocol uint, mode SyncMode) {
 // Tests that synchronisations behave well in multi-version protocol environments
 // and not wreak havoc on other nodes in the network.
 func TestMultiProtoSynchronisation1Full(t *testing.T) {
-	testMultiProtoSync(t, qrlproto.QRL2, FullSync)
+	testMultiProtoSync(t, qrlproto.QRL1, FullSync)
 }
 func TestMultiProtoSynchronisation1Snap(t *testing.T) {
-	testMultiProtoSync(t, qrlproto.QRL2, SnapSync)
+	testMultiProtoSync(t, qrlproto.QRL1, SnapSync)
 }
 
 func testMultiProtoSync(t *testing.T, protocol uint, mode SyncMode) {
@@ -552,7 +552,7 @@ func testMultiProtoSync(t *testing.T, protocol uint, mode SyncMode) {
 	chain := testChainBase.shorten(blockCacheMaxItems - 15)
 
 	// Create peers of every type
-	tester.newPeer("peer 1", qrlproto.QRL2, chain.blocks[1:])
+	tester.newPeer("peer 1", qrlproto.QRL1, chain.blocks[1:])
 
 	if err := tester.downloader.BeaconSync(mode, chain.blocks[len(chain.blocks)-1].Header(), nil); err != nil {
 		t.Fatalf("failed to start beacon sync: #{err}")
@@ -576,8 +576,8 @@ func testMultiProtoSync(t *testing.T, protocol uint, mode SyncMode) {
 
 // Tests that if a block is empty (e.g. header only), no body request should be
 // made, and instead the header should be assembled into a whole block in itself.
-func TestEmptyShortCircuit1Full(t *testing.T) { testEmptyShortCircuit(t, qrlproto.QRL2, FullSync) }
-func TestEmptyShortCircuit1Snap(t *testing.T) { testEmptyShortCircuit(t, qrlproto.QRL2, SnapSync) }
+func TestEmptyShortCircuit1Full(t *testing.T) { testEmptyShortCircuit(t, qrlproto.QRL1, FullSync) }
+func TestEmptyShortCircuit1Snap(t *testing.T) { testEmptyShortCircuit(t, qrlproto.QRL1, SnapSync) }
 
 func testEmptyShortCircuit(t *testing.T, protocol uint, mode SyncMode) {
 	success := make(chan struct{})
@@ -645,8 +645,8 @@ func checkProgress(t *testing.T, d *Downloader, stage string, want qrl.SyncProgr
 
 // Tests that peers below a pre-configured checkpoint block are prevented from
 // being fast-synced from, avoiding potential cheap eclipse attacks.
-func TestBeaconSync1Full(t *testing.T) { testBeaconSync(t, qrlproto.QRL2, FullSync) }
-func TestBeaconSync1Snap(t *testing.T) { testBeaconSync(t, qrlproto.QRL2, SnapSync) }
+func TestBeaconSync1Full(t *testing.T) { testBeaconSync(t, qrlproto.QRL1, FullSync) }
+func TestBeaconSync1Snap(t *testing.T) { testBeaconSync(t, qrlproto.QRL1, SnapSync) }
 
 func testBeaconSync(t *testing.T, protocol uint, mode SyncMode) {
 	var cases = []struct {
@@ -691,8 +691,8 @@ func testBeaconSync(t *testing.T, protocol uint, mode SyncMode) {
 
 // Tests that synchronisation progress (origin block number, current block number
 // and highest block number) is tracked and updated correctly.
-func TestSyncProgress1Full(t *testing.T) { testSyncProgress(t, qrlproto.QRL2, FullSync) }
-func TestSyncProgress1Snap(t *testing.T) { testSyncProgress(t, qrlproto.QRL2, SnapSync) }
+func TestSyncProgress1Full(t *testing.T) { testSyncProgress(t, qrlproto.QRL1, FullSync) }
+func TestSyncProgress1Snap(t *testing.T) { testSyncProgress(t, qrlproto.QRL1, SnapSync) }
 
 func testSyncProgress(t *testing.T, protocol uint, mode SyncMode) {
 	success := make(chan struct{})

@@ -97,7 +97,7 @@ type Config struct {
 	// RequiredBlocks is a set of block number -> hash mappings which must be in the
 	// canonical chain of all remote peers. Setting the option makes gqrl verify the
 	// presence of these blocks for every new peer connection.
-	RequiredBlocks map[uint64]common.Hash `toml:"-"`
+	RequiredBlocks map[uint64]common.Hash512 `toml:"-"`
 
 	// Database options
 	SkipBcVersionCheck bool `toml:"-"`

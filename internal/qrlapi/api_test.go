@@ -79,7 +79,7 @@ func testTransactionMarshal(t *testing.T, tests []txData, config *params.ChainCo
 		}
 
 		// rpcTransaction
-		rpcTx := newRPCTransaction(tx, common.Hash{}, 0, 0, nil, config)
+		rpcTx := newRPCTransaction(tx, common.Hash512{}, 0, 0, nil, config)
 		if data, err := json.Marshal(rpcTx); err != nil {
 			t.Fatalf("test %d: marshalling failed; %v", i, err)
 		} else if err = tx2.UnmarshalJSON(data); err != nil {
@@ -232,7 +232,7 @@ func TestRPCTransactionPreservesExtraParams(t *testing.T) {
 		t.Fatalf("re-wrap with extra params: %v", err)
 	}
 
-	rpcTx := newRPCTransaction(tampered, common.Hash{}, 0, 0, nil, config)
+	rpcTx := newRPCTransaction(tampered, common.Hash512{}, 0, 0, nil, config)
 	if got := []byte(rpcTx.ExtraParams); !reflect.DeepEqual(got, paramsB) {
 		t.Fatalf("extraParams mismatch: got %x want %x", got, paramsB)
 	}
@@ -433,7 +433,7 @@ func (b testBackend) HeaderByNumber(ctx context.Context, number rpc.BlockNumber)
 	}
 	return b.chain.GetHeaderByNumber(uint64(number)), nil
 }
-func (b testBackend) HeaderByHash(ctx context.Context, hash common.Hash) (*types.Header, error) {
+func (b testBackend) HeaderByHash(ctx context.Context, hash common.Hash512) (*types.Header, error) {
 	return b.chain.GetHeaderByHash(hash), nil
 }
 func (b testBackend) HeaderByNumberOrHash(ctx context.Context, blockNrOrHash rpc.BlockNumberOrHash) (*types.Header, error) {
@@ -457,7 +457,7 @@ func (b testBackend) BlockByNumber(ctx context.Context, number rpc.BlockNumber) 
 	}
 	return b.chain.GetBlockByNumber(uint64(number)), nil
 }
-func (b testBackend) BlockByHash(ctx context.Context, hash common.Hash) (*types.Block, error) {
+func (b testBackend) BlockByHash(ctx context.Context, hash common.Hash512) (*types.Block, error) {
 	return b.chain.GetBlockByHash(hash), nil
 }
 func (b testBackend) BlockByNumberOrHash(ctx context.Context, blockNrOrHash rpc.BlockNumberOrHash) (*types.Block, error) {
@@ -469,7 +469,7 @@ func (b testBackend) BlockByNumberOrHash(ctx context.Context, blockNrOrHash rpc.
 	}
 	panic("unknown type rpc.BlockNumberOrHash")
 }
-func (b testBackend) GetBody(ctx context.Context, hash common.Hash, number rpc.BlockNumber) (*types.Body, error) {
+func (b testBackend) GetBody(ctx context.Context, hash common.Hash512, number rpc.BlockNumber) (*types.Body, error) {
 	return b.chain.GetBlock(hash, uint64(number.Int64())).Body(), nil
 }
 func (b testBackend) StateAndHeaderByNumber(ctx context.Context, number rpc.BlockNumber) (*state.StateDB, *types.Header, error) {
@@ -493,7 +493,7 @@ func (b testBackend) StateAndHeaderByNumberOrHash(ctx context.Context, blockNrOr
 	panic("only implemented for number")
 }
 func (b testBackend) Pending() (*types.Block, types.Receipts, *state.StateDB) { panic("implement me") }
-func (b testBackend) GetReceipts(ctx context.Context, hash common.Hash) (types.Receipts, error) {
+func (b testBackend) GetReceipts(ctx context.Context, hash common.Hash512) (types.Receipts, error) {
 	header, err := b.HeaderByHash(ctx, hash)
 	if header == nil || err != nil {
 		return nil, err
@@ -522,7 +522,7 @@ func (b testBackend) SubscribeChainHeadEvent(ch chan<- core.ChainHeadEvent) even
 func (b testBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
 	return b.txpool.Add([]*types.Transaction{signedTx}, true, false)[0]
 }
-func (b testBackend) GetTransaction(ctx context.Context, txHash common.Hash) (*types.Transaction, common.Hash, uint64, uint64, error) {
+func (b testBackend) GetTransaction(ctx context.Context, txHash common.Hash) (*types.Transaction, common.Hash512, uint64, uint64, error) {
 	tx, blockHash, blockNumber, index := rawdb.ReadTransaction(b.db, txHash)
 	return tx, blockHash, blockNumber, index, nil
 }
@@ -556,7 +556,7 @@ func (b testBackend) SubscribeNewTxsEvent(events chan<- core.NewTxsEvent) event.
 }
 func (b testBackend) ChainConfig() *params.ChainConfig { return b.chain.Config() }
 func (b testBackend) Engine() consensus.Engine         { return b.chain.Engine() }
-func (b testBackend) GetLogs(ctx context.Context, blockHash common.Hash, number uint64) ([][]*types.Log, error) {
+func (b testBackend) GetLogs(ctx context.Context, blockHash common.Hash512, number uint64) ([][]*types.Log, error) {
 	panic("implement me")
 }
 func (b testBackend) SubscribeRemovedLogsEvent(ch chan<- core.RemovedLogsEvent) event.Subscription {
@@ -948,7 +948,7 @@ func TestRPCGetBlockOrHeader(t *testing.T) {
 	})
 	backend.setPendingBlock(pending)
 	api := NewBlockChainAPI(backend)
-	blockHashes := make([]common.Hash, genBlocks+1)
+	blockHashes := make([]common.Hash512, genBlocks+1)
 	for i := 0; i <= genBlocks; i++ {
 		header, err := backend.HeaderByNumber(t.Context(), rpc.BlockNumber(i))
 		if err != nil {
@@ -960,7 +960,7 @@ func TestRPCGetBlockOrHeader(t *testing.T) {
 
 	var testSuite = []struct {
 		blockNumber rpc.BlockNumber
-		blockHash   *common.Hash
+		blockHash   *common.Hash512
 		fullTx      bool
 		reqHeader   bool
 		file        string
@@ -1066,7 +1066,7 @@ func TestRPCGetBlockOrHeader(t *testing.T) {
 		},
 		// 17. empty hash
 		{
-			blockHash: &common.Hash{},
+			blockHash: &common.Hash512{},
 			reqHeader: true,
 			file:      "hash-empty",
 		},
@@ -1099,7 +1099,7 @@ func TestRPCGetBlockOrHeader(t *testing.T) {
 		},
 		// 23. empty hash + body
 		{
-			blockHash: &common.Hash{},
+			blockHash: &common.Hash512{},
 			fullTx:    true,
 			file:      "hash-empty-fullTx",
 		},
@@ -1391,7 +1391,7 @@ func TestRPCGetBlockReceipts(t *testing.T) {
 		backend, _ = setupReceiptBackend(t, genBlocks)
 		api        = NewBlockChainAPI(backend)
 	)
-	blockHashes := make([]common.Hash, genBlocks+1)
+	blockHashes := make([]common.Hash512, genBlocks+1)
 	for i := 0; i <= genBlocks; i++ {
 		header, err := backend.HeaderByNumber(t.Context(), rpc.BlockNumber(i))
 		if err != nil {
@@ -1446,12 +1446,12 @@ func TestRPCGetBlockReceipts(t *testing.T) {
 		},
 		// 8. block is empty
 		{
-			test: rpc.BlockNumberOrHashWithHash(common.Hash{}, false),
+			test: rpc.BlockNumberOrHashWithHash(common.Hash512{}, false),
 			file: "hash-empty",
 		},
 		// 9. block is not found
 		{
-			test: rpc.BlockNumberOrHashWithHash(common.HexToHash("deadbeef"), false),
+			test: rpc.BlockNumberOrHashWithHash(common.HexToHash512("deadbeef"), false),
 			file: "hash-notfound",
 		},
 		// 10. block is not found

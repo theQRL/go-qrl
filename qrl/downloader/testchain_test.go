@@ -148,7 +148,7 @@ func (tc *testChain) generate(n int, seed byte, parent *types.Block) {
 }
 
 var (
-	testBlockchains     = make(map[common.Hash]*testBlockchain)
+	testBlockchains     = make(map[common.Hash512]*testBlockchain)
 	testBlockchainsLock sync.Mutex
 )
 

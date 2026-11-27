@@ -89,7 +89,7 @@ type Env struct {
     ParentGasUsed     uint64             `json:"parentGasUsed"`
     ParentGasLimit    uint64             `json:"parentGasLimit"`
     ParentTimestamp   uint64             `json:"parentTimestamp"`
-    BlockHashes       map[uint64]common.Hash `json:"blockHashes"`
+    BlockHashes       map[uint64]common.Hash512 `json:"blockHashes"`
 }
 type Withdrawal struct {
     Index          uint64         `json:"index"`
@@ -216,7 +216,7 @@ Two resulting files:
       "contractAddress": "Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
       "gasUsed": "0x5208",
       "effectiveGasPrice": "0x1",
-      "blockHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "blockHash": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
       "transactionIndex": "0x0"
     }
   ],
@@ -267,7 +267,7 @@ Output:
         "transactionHash": "0x0557bacce3375c98d806609b8d5043072f0b6a8bae45ae5a67a00d3a1a18d673",
         "contractAddress": "Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
         "gasUsed": "0x5208",
-        "blockHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "blockHash": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
         "transactionIndex": "0x0"
       }
     ],
@@ -431,7 +431,7 @@ The `header` object is a consensus header.
 
 ```go=
 type Header struct {
-        ParentHash      common.Hash     `json:"parentHash"`
+        ParentHash      common.Hash512  `json:"parentHash"`
         Coinbase        *common.Address `json:"miner"`
         Root            common.Hash512     `json:"stateRoot"        gencodec:"required"`
         TxHash          *common.Hash512    `json:"transactionsRoot"`
@@ -462,7 +462,7 @@ The `output` object contains two values, the block RLP and the block hash.
 ```go=
 type BlockInfo struct {
     Rlp  []byte      `json:"rlp"`
-    Hash common.Hash `json:"hash"`
+    Hash common.Hash512 `json:"hash"`
 }
 ```
 
@@ -474,13 +474,14 @@ hex-encoded byte values where applicable. Numeric and generic hex encodings may
 follow the [`execution-apis`](https://github.com/ethereum/execution-apis)
 conventions where they still apply, but VM64 fixed-width fields must use QRL
 widths: Q-prefixed 64-byte addresses; 64-byte topics, storage keys, storage
-values, code hashes and trie roots; and 32-byte block and transaction identifiers.
+values, code hashes, trie roots and block hashes; and 32-byte transaction
+identifiers.
 
 ## 512-bit state format
 
 This protocol format starts at fresh genesis. Existing chain databases and state
 roots must be rebuilt; it does not implement an in-place migration or fork.
-The database version is 9, and compatible peers negotiate `qrl/2` and `snap/2`.
+The database version is 1, and compatible peers negotiate `qrl/1` and `snap/1`.
 
 `SLOAD`, `SSTORE`, `TLOAD` and `TSTORE` use all 512 bits of their slot operand.
 Keys differing above bit 255 address distinct slots and have independent access
@@ -504,8 +505,14 @@ commitments are Keccak-512 of the node's RLP; embedded nodes must be shorter tha
 trie format. Code commitments, `EXTCODEHASH`, and `CREATE2`'s init-code digest
 also use Keccak-512. CREATE2 charges 12 hash gas per 64-byte init-code word.
 
-Block and transaction identifiers and signing digests retain their current
-formats. This change strengthens state hashing; it is not a claim that every
+A block hash is the Keccak-512 digest of the header RLP, and `parentHash` is 64
+bytes. `BLOCKHASH` returns the full 64-byte hash. The engine API fields
+`blockHash`, `parentHash`, `latestValidHash` and the fork-choice hashes, JSON-RPC
+block hash parameters and results, and block hashes in `qrl/1` messages are all
+64 bytes. `prevRandao` stays 32 bytes.
+
+Transaction identifiers and signing digests retain their current formats. This
+change strengthens state and block hashing; it is not a claim that every
 cryptographic component in the protocol has the same quantum security level.
 
 ## Testing

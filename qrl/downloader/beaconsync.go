@@ -337,7 +337,7 @@ func (d *Downloader) fetchHeaders(from uint64) error {
 		// Retrieve a batch of headers and feed it to the header processor
 		var (
 			headers = make([]*types.Header, 0, maxHeadersProcess)
-			hashes  = make([]common.Hash, 0, maxHeadersProcess)
+			hashes  = make([]common.Hash512, 0, maxHeadersProcess)
 		)
 		for i := 0; i < maxHeadersProcess && from <= head.Number.Uint64(); i++ {
 			header := d.skeleton.Header(from)

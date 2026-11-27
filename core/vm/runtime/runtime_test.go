@@ -198,7 +198,7 @@ func BenchmarkQRVM_CREATE2_1200(bench *testing.B) {
 	benchmarkQRVM_Create(bench, "5b5862124f806000a0f5600152600056")
 }
 
-func fakeHeader(n uint64, parentHash common.Hash) *types.Header {
+func fakeHeader(n uint64, parentHash common.Hash512) *types.Header {
 	coinbase := common.MustParseAddress("Q000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000deadbeef")
 	header := types.Header{
 		Coinbase:   coinbase,
@@ -221,13 +221,13 @@ func (d *dummyChain) Engine() consensus.Engine {
 }
 
 // GetHeader returns the hash corresponding to their hash.
-func (d *dummyChain) GetHeader(h common.Hash, n uint64) *types.Header {
+func (d *dummyChain) GetHeader(h common.Hash512, n uint64) *types.Header {
 	d.counter++
-	parentHash := common.Hash{}
-	s := common.LeftPadBytes(big.NewInt(int64(n-1)).Bytes(), 32)
+	parentHash := common.Hash512{}
+	s := common.LeftPadBytes(big.NewInt(int64(n-1)).Bytes(), common.Hash512Length)
 	copy(parentHash[:], s)
 
-	//parentHash := common.Hash{byte(n - 1)}
+	//parentHash := common.Hash512{byte(n - 1)}
 	//fmt.Printf("GetHeader(%x, %d) => header with parent %x\n", h, n, parentHash)
 	return fakeHeader(n, parentHash)
 }
@@ -237,27 +237,26 @@ func (d *dummyChain) GetHeader(h common.Hash, n uint64) *types.Header {
 func TestBlockhash(t *testing.T) {
 	// Current head
 	n := uint64(1000)
-	parentHash := common.Hash{}
-	s := common.LeftPadBytes(big.NewInt(int64(n-1)).Bytes(), 32)
+	parentHash := common.Hash512{}
+	s := common.LeftPadBytes(big.NewInt(int64(n-1)).Bytes(), common.Hash512Length)
 	copy(parentHash[:], s)
 	header := fakeHeader(n, parentHash)
 
 	// Hand-rolled bytecode (replaces the prior Solidity fixture which depended
 	// on DUP/SWAP/LOG opcodes that shifted after the 512-bit VM migration).
 	//
-	// Emits three 32-byte return values packed into 96 bytes:
-	//   [0:32]  = blockhash(1000)  → zero       (request at head)
-	//   [32:64] = blockhash(999)   → parent     (served from cache, no GetHeader)
-	//   [64:96] = blockhash(744)   → oldest in-range hash (exactly 255 GetHeader calls)
+	// Emits three 64-byte return values packed into 192 bytes:
+	//   [0:64]    = blockhash(1000)  → zero       (request at head)
+	//   [64:128]  = blockhash(999)   → parent     (served from cache, no GetHeader)
+	//   [128:192] = blockhash(744)   → oldest in-range hash (exactly 255 GetHeader calls)
 	//
-	// For each slot, BLOCKHASH pushes the 32-byte hash in the low half of the
-	// 512-bit stack word; SHL by 256 moves it into the high half so MSTORE's
-	// 64-byte write lands the hash in the top 32 bytes at the requested offset.
+	// BLOCKHASH pushes the full 64-byte hash, which fills the 512-bit stack
+	// word, so each MSTORE writes one whole hash at the requested offset.
 	data := common.Hex2Bytes(
-		"6103e8406101001b600052" + // BLOCKHASH(1000); (h<<256); MSTORE(0)
-			"6103e7406101001b602052" + // BLOCKHASH(999);  (h<<256); MSTORE(32)
-			"6102e8406101001b604052" + // BLOCKHASH(744);  (h<<256); MSTORE(64)
-			"60606000f3") //               RETURN(0, 96)
+		"6103e840600052" + // BLOCKHASH(1000); MSTORE(0)
+			"6103e740604052" + // BLOCKHASH(999);  MSTORE(64)
+			"6102e840608052" + // BLOCKHASH(744);  MSTORE(128)
+			"60c06000f3") //       RETURN(0, 192)
 	input := []byte(nil)
 	chain := &dummyChain{}
 	ret, _, err := Execute(data, input, &Config{
@@ -267,21 +266,21 @@ func TestBlockhash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
-	if len(ret) != 96 {
-		t.Fatalf("expected returndata to be 96 bytes, got %d", len(ret))
+	if len(ret) != 192 {
+		t.Fatalf("expected returndata to be 192 bytes, got %d", len(ret))
 	}
 
-	zero := new(big.Int).SetBytes(ret[0:32])
-	first := new(big.Int).SetBytes(ret[32:64])
-	last := new(big.Int).SetBytes(ret[64:96])
+	zero := new(big.Int).SetBytes(ret[0:64])
+	first := new(big.Int).SetBytes(ret[64:128])
+	last := new(big.Int).SetBytes(ret[128:192])
 	if zero.BitLen() != 0 {
-		t.Fatalf("expected zeroes, got %x", ret[0:32])
+		t.Fatalf("expected zeroes, got %x", ret[0:64])
 	}
-	if first.Uint64() != 999 {
-		t.Fatalf("second block should be 999, got %d (%x)", first, ret[32:64])
+	if first.Cmp(big.NewInt(999)) != 0 {
+		t.Fatalf("second block should be 999, got %d (%x)", first, ret[64:128])
 	}
-	if last.Uint64() != 744 {
-		t.Fatalf("last block should be 744, got %d (%x)", last, ret[64:96])
+	if last.Cmp(big.NewInt(744)) != 0 {
+		t.Fatalf("last block should be 744, got %d (%x)", last, ret[128:192])
 	}
 	if exp, got := 255, chain.counter; exp != got {
 		t.Errorf("suboptimal; too much chain iteration, expected %d, got %d", exp, got)

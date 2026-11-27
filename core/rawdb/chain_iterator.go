@@ -42,21 +42,21 @@ func InitDatabaseFromFreezer(db qrldb.Database) {
 		batch  = db.NewBatch()
 		start  = time.Now()
 		logged = start.Add(-7 * time.Second) // Unindex during import is fast, don't double log
-		hash   common.Hash
+		hash   common.Hash512
 	)
 	for i := uint64(0); i < frozen; {
-		// We read 100K hashes at a time, for a total of 3.2M
+		// We read 100K hashes at a time, for a total of 6.4M
 		count := uint64(100_000)
 		if i+count > frozen {
 			count = frozen - i
 		}
-		data, err := db.AncientRange(ChainFreezerHashTable, i, count, 32*count)
+		data, err := db.AncientRange(ChainFreezerHashTable, i, count, common.Hash512Length*count)
 		if err != nil {
 			log.Crit("Failed to init database from freezer", "err", err)
 		}
 		for j, h := range data {
 			number := i + uint64(j)
-			hash = common.BytesToHash(h)
+			hash = common.BytesToHash512(h)
 			WriteHeaderNumber(batch, hash, number)
 			// If enough data was accumulated in memory or we're at the last block, dump to disk
 			if batch.ValueSize() > qrldb.IdealBatchSize {

@@ -32,7 +32,7 @@ import (
 
 //go:generate go run github.com/fjl/gencodec -type header -field-override headerMarshaling -out gen_header.go
 type header struct {
-	ParentHash      common.Hash     `json:"parentHash"`
+	ParentHash      common.Hash512  `json:"parentHash"`
 	Coinbase        *common.Address `json:"miner"`
 	Root            common.Hash512  `json:"stateRoot"        gencodec:"required"`
 	TxHash          *common.Hash512 `json:"transactionsRoot"`
@@ -167,8 +167,8 @@ func readInput(ctx *cli.Context) (*bbInput, error) {
 func dispatchBlock(ctx *cli.Context, baseDir string, block *types.Block) error {
 	raw, _ := rlp.EncodeToBytes(block)
 	type blockInfo struct {
-		Rlp  hexutil.Bytes `json:"rlp"`
-		Hash common.Hash   `json:"hash"`
+		Rlp  hexutil.Bytes  `json:"rlp"`
+		Hash common.Hash512 `json:"hash"`
 	}
 	enc := blockInfo{
 		Rlp:  raw,

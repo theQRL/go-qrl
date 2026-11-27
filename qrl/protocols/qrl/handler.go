@@ -129,9 +129,9 @@ func MakeProtocols(backend Backend, network uint64, dnsdisc qnode.Iterator) []p2
 // known about the host peer.
 type NodeInfo struct {
 	Network uint64              `json:"network"` // QRL network ID (1=Mainnet)
-	Genesis common.Hash         `json:"genesis"` // SHA3 hash of the host's genesis block
+	Genesis common.Hash512      `json:"genesis"` // SHA3 hash of the host's genesis block
 	Config  *params.ChainConfig `json:"config"`  // Chain configuration for the fork rules
-	Head    common.Hash         `json:"head"`    // Hex hash of the host's best owned block
+	Head    common.Hash512      `json:"head"`    // Hex hash of the host's best owned block
 }
 
 // nodeInfo retrieves some `qrl` protocol metadata about the running host node.

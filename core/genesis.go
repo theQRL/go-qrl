@@ -59,10 +59,10 @@ type Genesis struct {
 
 	// These fields are used for consensus tests. Please don't use them
 	// in actual genesis blocks.
-	Number     uint64      `json:"number"`
-	GasUsed    uint64      `json:"gasUsed"`
-	ParentHash common.Hash `json:"parentHash"`
-	BaseFee    *big.Int    `json:"baseFeePerGas"`
+	Number     uint64         `json:"number"`
+	GasUsed    uint64         `json:"gasUsed"`
+	ParentHash common.Hash512 `json:"parentHash"`
+	BaseFee    *big.Int       `json:"baseFeePerGas"`
 
 	// Used only during a streamed import; Alloc remains nil in that path.
 	stream *streamedGenesis
@@ -71,7 +71,7 @@ type Genesis struct {
 func ReadGenesis(db qrldb.Database) (*Genesis, error) {
 	var genesis Genesis
 	stored := rawdb.ReadCanonicalHash(db, 0)
-	if (stored == common.Hash{}) {
+	if (stored == common.Hash512{}) {
 		return nil, fmt.Errorf("invalid genesis hash in database: %x", stored)
 	}
 	source, err := rawdb.OpenGenesisJSON(db, stored)
@@ -156,7 +156,7 @@ func (ga *GenesisAlloc) deriveHash() (common.Hash512, error) {
 // flush is very similar with deriveHash, but the main difference is
 // all the generated states will be persisted into the given database.
 // Also, the genesis state specification will be flushed as well.
-func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *trie.Database, blockhash common.Hash) error {
+func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *trie.Database, blockhash common.Hash512) error {
 	statedb, err := state.New(types.EmptyRootHash, state.NewDatabaseWithNodeDB(db, triedb), nil)
 	if err != nil {
 		return err
@@ -192,7 +192,7 @@ func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *trie.Database, blockhas
 
 // CommitGenesisState loads the stored genesis state with the given block
 // hash and commits it into the provided trie database.
-func CommitGenesisState(db qrldb.Database, triedb *trie.Database, blockhash common.Hash) error {
+func CommitGenesisState(db qrldb.Database, triedb *trie.Database, blockhash common.Hash512) error {
 	source, err := rawdb.OpenGenesisJSON(db, blockhash)
 	if err != nil {
 		return err
@@ -311,7 +311,7 @@ func (v storageValue64JSON) MarshalText() ([]byte, error) {
 // GenesisMismatchError is raised when trying to overwrite an existing
 // genesis block with an incompatible one.
 type GenesisMismatchError struct {
-	Stored, New common.Hash
+	Stored, New common.Hash512
 }
 
 func (e *GenesisMismatchError) Error() string {
@@ -331,32 +331,35 @@ func (e *GenesisMismatchError) Error() string {
 // error is a *params.ConfigCompatError and the new, unwritten config is returned.
 //
 // The returned chain configuration is never nil.
-func SetupGenesisBlock(db qrldb.Database, triedb *trie.Database, genesis *Genesis) (*params.ChainConfig, common.Hash, error) {
+func SetupGenesisBlock(db qrldb.Database, triedb *trie.Database, genesis *Genesis) (*params.ChainConfig, common.Hash512, error) {
 	return SetupGenesisBlockWithOverride(db, triedb, genesis)
 }
 
-// CheckStateFormat rejects databases from before the fresh-genesis 512-bit
-// state format. They cannot be upgraded by changing the database version tag.
+// CheckStateFormat rejects databases that are not in the fresh-genesis 512-bit
+// state and block hash format. Database versions restarted at 1 with that
+// format, so a version above BlockChainVersion is either left over from the
+// earlier numbering or was written by a newer release. Neither can be upgraded
+// by changing the database version tag.
 func CheckStateFormat(db qrldb.Database) error {
-	if version := rawdb.ReadDatabaseVersion(db); version != nil && *version < 9 {
-		return fmt.Errorf("database version %d uses the old state format; 512-bit state requires a fresh genesis and chain database", *version)
+	if version := rawdb.ReadDatabaseVersion(db); version != nil && *version > BlockChainVersion {
+		return fmt.Errorf("database version %d is not supported, want at most %d; 512-bit state and block hashes require a fresh genesis and chain database", *version, BlockChainVersion)
 	}
-	if genesis := rawdb.ReadCanonicalHash(db, 0); genesis != (common.Hash{}) && rawdb.ReadHeader(db, genesis, 0) == nil {
-		return errors.New("genesis header is incompatible or corrupt; 512-bit state requires a fresh genesis and chain database")
+	if genesis := rawdb.ReadCanonicalHash(db, 0); genesis != (common.Hash512{}) && rawdb.ReadHeader(db, genesis, 0) == nil {
+		return errors.New("genesis header is incompatible or corrupt; 512-bit state and block hashes require a fresh genesis and chain database")
 	}
 	return nil
 }
 
-func SetupGenesisBlockWithOverride(db qrldb.Database, triedb *trie.Database, genesis *Genesis) (*params.ChainConfig, common.Hash, error) {
+func SetupGenesisBlockWithOverride(db qrldb.Database, triedb *trie.Database, genesis *Genesis) (*params.ChainConfig, common.Hash512, error) {
 	if genesis != nil && genesis.Config == nil {
-		return params.AllBeaconProtocolChanges, common.Hash{}, errGenesisNoConfig
+		return params.AllBeaconProtocolChanges, common.Hash512{}, errGenesisNoConfig
 	}
 	if err := CheckStateFormat(db); err != nil {
-		return params.AllBeaconProtocolChanges, common.Hash{}, err
+		return params.AllBeaconProtocolChanges, common.Hash512{}, err
 	}
 	// Just commit the new block if there is no stored genesis block.
 	stored := rawdb.ReadCanonicalHash(db, 0)
-	if (stored == common.Hash{}) {
+	if (stored == common.Hash512{}) {
 		if genesis == nil {
 			log.Info("Writing default main-net genesis block")
 			genesis = DefaultGenesisBlock()
@@ -365,7 +368,7 @@ func SetupGenesisBlockWithOverride(db qrldb.Database, triedb *trie.Database, gen
 		}
 		block, err := genesis.Commit(db, triedb)
 		if err != nil {
-			return genesis.Config, common.Hash{}, err
+			return genesis.Config, common.Hash512{}, err
 		}
 		return genesis.Config, block.Hash(), nil
 	}
@@ -399,7 +402,7 @@ func SetupGenesisBlockWithOverride(db qrldb.Database, triedb *trie.Database, gen
 	// Get the existing chain configuration.
 	newcfg := genesis.configOrDefault(stored)
 	if err := newcfg.CheckConfigForkOrder(); err != nil {
-		return newcfg, common.Hash{}, err
+		return newcfg, common.Hash512{}, err
 	}
 	storedcfg := rawdb.ReadChainConfig(db, stored)
 	if storedcfg == nil {
@@ -440,7 +443,7 @@ func LoadChainConfig(db qrldb.Database, genesis *Genesis) (*params.ChainConfig, 
 	// in case the database is empty. Notably, we only care about the
 	// chain config corresponds to the canonical chain.
 	stored := rawdb.ReadCanonicalHash(db, 0)
-	if stored != (common.Hash{}) {
+	if stored != (common.Hash512{}) {
 		storedcfg := rawdb.ReadChainConfig(db, stored)
 		if storedcfg != nil {
 			return storedcfg, nil
@@ -456,7 +459,7 @@ func LoadChainConfig(db qrldb.Database, genesis *Genesis) (*params.ChainConfig, 
 		// config is missing(initialize the empty leveldb with an
 		// external ancient chain segment), ensure the provided genesis
 		// is matched.
-		if stored != (common.Hash{}) && genesis.ToBlock().Hash() != stored {
+		if stored != (common.Hash512{}) && genesis.ToBlock().Hash() != stored {
 			return nil, &GenesisMismatchError{stored, genesis.ToBlock().Hash()}
 		}
 		return genesis.Config, nil
@@ -466,7 +469,7 @@ func LoadChainConfig(db qrldb.Database, genesis *Genesis) (*params.ChainConfig, 
 	return params.MainnetChainConfig, nil
 }
 
-func (g *Genesis) configOrDefault(ghash common.Hash) *params.ChainConfig {
+func (g *Genesis) configOrDefault(ghash common.Hash512) *params.ChainConfig {
 	switch {
 	case g != nil:
 		return g.Config

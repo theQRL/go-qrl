@@ -41,7 +41,7 @@ func init() {
 // flatCallFrame is a standalone callframe.
 type flatCallFrame struct {
 	Action              flatCallAction  `json:"action"`
-	BlockHash           *common.Hash    `json:"blockHash"`
+	BlockHash           *common.Hash512 `json:"blockHash"`
 	BlockNumber         uint64          `json:"blockNumber"`
 	Error               string          `json:"error,omitempty"`
 	Result              *flatCallResult `json:"result,omitempty"`
@@ -324,7 +324,7 @@ func fillCallFrameFromContext(callFrame *flatCallFrame, ctx *tracers.Context) {
 	if ctx == nil {
 		return
 	}
-	if ctx.BlockHash != (common.Hash{}) {
+	if ctx.BlockHash != (common.Hash512{}) {
 		callFrame.BlockHash = &ctx.BlockHash
 	}
 	if ctx.BlockNumber != nil {

@@ -344,7 +344,7 @@ func newMockLog(topics []common.LogTopic, txHash common.Hash) types.Log {
 		BlockNumber: uint64(26),
 		TxHash:      txHash,
 		TxIndex:     111,
-		BlockHash:   common.BytesToHash([]byte{1, 2, 3, 4, 5}),
+		BlockHash:   common.BytesToHash512([]byte{1, 2, 3, 4, 5}),
 		Index:       7,
 		Removed:     false,
 	}

@@ -122,7 +122,7 @@ func (b *testBackend) Handle(*Peer, Packet) error {
 }
 
 // Tests that block headers can be retrieved from a remote chain based on user queries.
-func TestGetBlockHeaders1(t *testing.T) { testGetBlockHeaders(t, QRL2) }
+func TestGetBlockHeaders1(t *testing.T) { testGetBlockHeaders(t, QRL1) }
 
 func testGetBlockHeaders(t *testing.T, protocol uint) {
 	t.Parallel()
@@ -134,11 +134,11 @@ func testGetBlockHeaders(t *testing.T, protocol uint) {
 	defer peer.close()
 
 	// Create a "random" unknown hash for testing
-	var unknown common.Hash
+	var unknown common.Hash512
 	for i := range unknown {
 		unknown[i] = byte(i)
 	}
-	getHashes := func(from, limit uint64) (hashes []common.Hash) {
+	getHashes := func(from, limit uint64) (hashes []common.Hash512) {
 		for i := range limit {
 			hashes = append(hashes, backend.chain.GetCanonicalHash(from-1-i))
 		}
@@ -148,29 +148,29 @@ func testGetBlockHeaders(t *testing.T, protocol uint) {
 	limit := uint64(maxHeadersServe)
 	tests := []struct {
 		query  *GetBlockHeadersRequest // The query to execute for header retrieval
-		expect []common.Hash           // The hashes of the block whose headers are expected
+		expect []common.Hash512        // The hashes of the block whose headers are expected
 	}{
 		// A single random block should be retrievable by hash
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Hash: backend.chain.GetBlockByNumber(limit / 2).Hash()}, Amount: 1},
-			[]common.Hash{backend.chain.GetBlockByNumber(limit / 2).Hash()},
+			[]common.Hash512{backend.chain.GetBlockByNumber(limit / 2).Hash()},
 		},
 		// A single random block should be retrievable by number
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: limit / 2}, Amount: 1},
-			[]common.Hash{backend.chain.GetBlockByNumber(limit / 2).Hash()},
+			[]common.Hash512{backend.chain.GetBlockByNumber(limit / 2).Hash()},
 		},
 		// Multiple headers should be retrievable in both directions
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: limit / 2}, Amount: 3},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(limit / 2).Hash(),
 				backend.chain.GetBlockByNumber(limit/2 + 1).Hash(),
 				backend.chain.GetBlockByNumber(limit/2 + 2).Hash(),
 			},
 		}, {
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: limit / 2}, Amount: 3, Reverse: true},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(limit / 2).Hash(),
 				backend.chain.GetBlockByNumber(limit/2 - 1).Hash(),
 				backend.chain.GetBlockByNumber(limit/2 - 2).Hash(),
@@ -179,14 +179,14 @@ func testGetBlockHeaders(t *testing.T, protocol uint) {
 		// Multiple headers with skip lists should be retrievable
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: limit / 2}, Skip: 3, Amount: 3},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(limit / 2).Hash(),
 				backend.chain.GetBlockByNumber(limit/2 + 4).Hash(),
 				backend.chain.GetBlockByNumber(limit/2 + 8).Hash(),
 			},
 		}, {
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: limit / 2}, Skip: 3, Amount: 3, Reverse: true},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(limit / 2).Hash(),
 				backend.chain.GetBlockByNumber(limit/2 - 4).Hash(),
 				backend.chain.GetBlockByNumber(limit/2 - 8).Hash(),
@@ -195,15 +195,15 @@ func testGetBlockHeaders(t *testing.T, protocol uint) {
 		// The chain endpoints should be retrievable
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: 0}, Amount: 1},
-			[]common.Hash{backend.chain.GetBlockByNumber(0).Hash()},
+			[]common.Hash512{backend.chain.GetBlockByNumber(0).Hash()},
 		},
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: backend.chain.CurrentBlock().Number.Uint64()}, Amount: 1},
-			[]common.Hash{backend.chain.CurrentBlock().Hash()},
+			[]common.Hash512{backend.chain.CurrentBlock().Hash()},
 		},
 		{ // If the peer requests a bit into the future, we deliver what we have
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: backend.chain.CurrentBlock().Number.Uint64()}, Amount: 10},
-			[]common.Hash{backend.chain.CurrentBlock().Hash()},
+			[]common.Hash512{backend.chain.CurrentBlock().Hash()},
 		},
 		// Ensure protocol limits are honored
 		{
@@ -213,13 +213,13 @@ func testGetBlockHeaders(t *testing.T, protocol uint) {
 		// Check that requesting more than available is handled gracefully
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: backend.chain.CurrentBlock().Number.Uint64() - 4}, Skip: 3, Amount: 3},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(backend.chain.CurrentBlock().Number.Uint64() - 4).Hash(),
 				backend.chain.GetBlockByNumber(backend.chain.CurrentBlock().Number.Uint64()).Hash(),
 			},
 		}, {
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: 4}, Skip: 3, Amount: 3, Reverse: true},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(4).Hash(),
 				backend.chain.GetBlockByNumber(0).Hash(),
 			},
@@ -227,13 +227,13 @@ func testGetBlockHeaders(t *testing.T, protocol uint) {
 		// Check that requesting more than available is handled gracefully, even if mid skip
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: backend.chain.CurrentBlock().Number.Uint64() - 4}, Skip: 2, Amount: 3},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(backend.chain.CurrentBlock().Number.Uint64() - 4).Hash(),
 				backend.chain.GetBlockByNumber(backend.chain.CurrentBlock().Number.Uint64() - 1).Hash(),
 			},
 		}, {
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: 4}, Skip: 2, Amount: 3, Reverse: true},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(4).Hash(),
 				backend.chain.GetBlockByNumber(1).Hash(),
 			},
@@ -241,7 +241,7 @@ func testGetBlockHeaders(t *testing.T, protocol uint) {
 		// Check a corner case where requesting more can iterate past the endpoints
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: 2}, Amount: 5, Reverse: true},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(2).Hash(),
 				backend.chain.GetBlockByNumber(1).Hash(),
 				backend.chain.GetBlockByNumber(0).Hash(),
@@ -250,45 +250,45 @@ func testGetBlockHeaders(t *testing.T, protocol uint) {
 		// Check a corner case where skipping overflow loops back into the chain start
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Hash: backend.chain.GetBlockByNumber(3).Hash()}, Amount: 2, Reverse: false, Skip: math.MaxUint64 - 1},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(3).Hash(),
 			},
 		},
 		// Check a corner case where skipping overflow loops back to the same header
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Hash: backend.chain.GetBlockByNumber(1).Hash()}, Amount: 2, Reverse: false, Skip: math.MaxUint64},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(1).Hash(),
 			},
 		},
 		// Check number-based traversal stops on forward overflow instead of wrapping
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: 3}, Amount: 2, Reverse: false, Skip: math.MaxUint64 - 1},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(3).Hash(),
 			},
 		},
 		// Check number-based traversal stops on forward zero-progress instead of repeating
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: 3}, Amount: 2, Reverse: false, Skip: math.MaxUint64},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(3).Hash(),
 			},
 		},
 		// Check number-based traversal stops on reverse zero-progress instead of repeating
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: 3}, Amount: 2, Reverse: true, Skip: math.MaxUint64},
-			[]common.Hash{
+			[]common.Hash512{
 				backend.chain.GetBlockByNumber(3).Hash(),
 			},
 		},
 		// Check that non existing headers aren't returned
 		{
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Hash: unknown}, Amount: 1},
-			[]common.Hash{},
+			[]common.Hash512{},
 		}, {
 			&GetBlockHeadersRequest{Origin: HashOrNumber{Number: backend.chain.CurrentBlock().Number.Uint64() + 1}, Amount: 1},
-			[]common.Hash{},
+			[]common.Hash512{},
 		},
 	}
 	// Run each of the tests and verify the results against the chain
@@ -310,7 +310,7 @@ func testGetBlockHeaders(t *testing.T, protocol uint) {
 			t.Errorf("test %d: headers mismatch: %v", i, err)
 		}
 		// If the test used number origins, repeat with hashes as the too
-		if tt.query.Origin.Hash == (common.Hash{}) {
+		if tt.query.Origin.Hash == (common.Hash512{}) {
 			if origin := backend.chain.GetBlockByNumber(tt.query.Origin.Number); origin != nil {
 				tt.query.Origin.Hash, tt.query.Origin.Number = origin.Hash(), 0
 
@@ -328,7 +328,7 @@ func testGetBlockHeaders(t *testing.T, protocol uint) {
 }
 
 // Tests that block contents can be retrieved from a remote chain based on their hashes.
-func TestGetBlockBodies1(t *testing.T) { testGetBlockBodies(t, QRL2) }
+func TestGetBlockBodies1(t *testing.T) { testGetBlockBodies(t, QRL1) }
 
 func testGetBlockBodies(t *testing.T, protocol uint) {
 	t.Parallel()
@@ -352,21 +352,21 @@ func testGetBlockBodies(t *testing.T, protocol uint) {
 	// Create a batch of tests for various scenarios
 	limit := maxBodiesServe
 	tests := []struct {
-		random    int           // Number of blocks to fetch randomly from the chain
-		explicit  []common.Hash // Explicitly requested blocks
-		available []bool        // Availability of explicitly requested blocks
-		expected  int           // Total number of existing blocks to expect
+		random    int              // Number of blocks to fetch randomly from the chain
+		explicit  []common.Hash512 // Explicitly requested blocks
+		available []bool           // Availability of explicitly requested blocks
+		expected  int              // Total number of existing blocks to expect
 	}{
 		{1, nil, nil, 1},             // A single random block should be retrievable
 		{10, nil, nil, 10},           // Multiple random blocks should be retrievable
 		{limit, nil, nil, limit},     // The maximum possible blocks should be retrievable
 		{limit + 1, nil, nil, limit}, // No more than the possible block count should be returned
-		{0, []common.Hash{backend.chain.Genesis().Hash()}, []bool{true}, 1},      // The genesis block should be retrievable
-		{0, []common.Hash{backend.chain.CurrentBlock().Hash()}, []bool{true}, 1}, // The chains head block should be retrievable
-		{0, []common.Hash{{}}, []bool{false}, 0},                                 // A non existent block should not be returned
+		{0, []common.Hash512{backend.chain.Genesis().Hash()}, []bool{true}, 1},      // The genesis block should be retrievable
+		{0, []common.Hash512{backend.chain.CurrentBlock().Hash()}, []bool{true}, 1}, // The chains head block should be retrievable
+		{0, []common.Hash512{{}}, []bool{false}, 0},                                 // A non existent block should not be returned
 
 		// Existing and non-existing blocks interleaved should not cause problems
-		{0, []common.Hash{
+		{0, []common.Hash512{
 			{},
 			backend.chain.GetBlockByNumber(1).Hash(),
 			{},
@@ -380,7 +380,7 @@ func testGetBlockBodies(t *testing.T, protocol uint) {
 	for i, tt := range tests {
 		// Collect the hashes to request, and the response to expect
 		var (
-			hashes []common.Hash
+			hashes []common.Hash512
 			bodies []*BlockBody
 			seen   = make(map[int64]bool)
 		)
@@ -425,7 +425,7 @@ func testGetBlockBodies(t *testing.T, protocol uint) {
 // (filled with transactions consuming the entire gas limit). This verifies
 // that the handler correctly respects softResponseLimit with large blocks.
 func TestGetBlockBodiesMaxBlockSize1(t *testing.T) {
-	testGetBlockBodiesMaxBlockSize(t, QRL2)
+	testGetBlockBodiesMaxBlockSize(t, QRL1)
 }
 
 func newTestBackendMaxBlocks(blocks int, gen func(int, *core.BlockGen)) *testBackend {
@@ -493,7 +493,7 @@ func testGetBlockBodiesMaxBlockSize(t *testing.T, protocol uint) {
 	defer peer.close()
 
 	// Collect all block hashes and expected bodies
-	var allHashes []common.Hash
+	var allHashes []common.Hash512
 	var allBodies []*BlockBody
 	for i := uint64(1); i <= uint64(numBlocks); i++ {
 		block := backend.chain.GetBlockByNumber(i)
@@ -556,7 +556,7 @@ func testGetBlockBodiesMaxBlockSize(t *testing.T, protocol uint) {
 // With ~6.9 MB per block, the softResponseLimit (2 MB) should cap the
 // response to fewer bodies than requested.
 func TestGetBlockBodiesMaxServeMaxSize1(t *testing.T) {
-	testGetBlockBodiesMaxServeMaxSize(t, QRL2)
+	testGetBlockBodiesMaxServeMaxSize(t, QRL1)
 }
 
 func testGetBlockBodiesMaxServeMaxSize(t *testing.T, protocol uint) {
@@ -593,7 +593,7 @@ func testGetBlockBodiesMaxServeMaxSize(t *testing.T, protocol uint) {
 	defer peer.close()
 
 	// Collect all block hashes
-	var allHashes []common.Hash
+	var allHashes []common.Hash512
 	for i := uint64(1); i <= uint64(numBlocks); i++ {
 		block := backend.chain.GetBlockByNumber(i)
 		allHashes = append(allHashes, block.Hash())
@@ -644,7 +644,7 @@ func testGetBlockBodiesMaxServeMaxSize(t *testing.T, protocol uint) {
 }
 
 // Tests that the transaction receipts can be retrieved based on hashes.
-func TestGetBlockReceipts1(t *testing.T) { testGetBlockReceipts(t, QRL2) }
+func TestGetBlockReceipts1(t *testing.T) { testGetBlockReceipts(t, QRL1) }
 
 func testGetBlockReceipts(t *testing.T, protocol uint) {
 	t.Parallel()
@@ -711,7 +711,7 @@ func testGetBlockReceipts(t *testing.T, protocol uint) {
 
 	// Collect the hashes to request, and the response to expect
 	var (
-		hashes   []common.Hash
+		hashes   []common.Hash512
 		receipts [][]*types.Receipt
 	)
 	for i := uint64(0); i <= backend.chain.CurrentBlock().Number.Uint64(); i++ {
@@ -783,7 +783,7 @@ func TestOversizedMessageDiscarded(t *testing.T) {
 	app, net := p2p.MsgPipe()
 	defer app.Close()
 
-	peer := NewPeer(QRL2, p2p.NewPeer(qnode.ID{1}, "peer", nil), net, backend.TxPool())
+	peer := NewPeer(QRL1, p2p.NewPeer(qnode.ID{1}, "peer", nil), net, backend.TxPool())
 	defer peer.Close()
 
 	payload := bytes.NewReader(make([]byte, maxMessageSize+1))

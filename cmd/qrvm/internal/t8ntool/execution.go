@@ -58,18 +58,18 @@ type ExecutionResult struct {
 
 //go:generate go run github.com/fjl/gencodec -type stEnv -field-override stEnvMarshaling -out gen_stenv.go
 type stEnv struct {
-	Coinbase        common.Address                      `json:"currentCoinbase"   gencodec:"required"`
-	Random          *big.Int                            `json:"currentRandom"`
-	ParentBaseFee   *big.Int                            `json:"parentBaseFee,omitempty"`
-	ParentGasUsed   uint64                              `json:"parentGasUsed,omitempty"`
-	ParentGasLimit  uint64                              `json:"parentGasLimit,omitempty"`
-	GasLimit        uint64                              `json:"currentGasLimit"   gencodec:"required"`
-	Number          uint64                              `json:"currentNumber"     gencodec:"required"`
-	Timestamp       uint64                              `json:"currentTimestamp"  gencodec:"required"`
-	ParentTimestamp uint64                              `json:"parentTimestamp,omitempty"`
-	BlockHashes     map[math.HexOrDecimal64]common.Hash `json:"blockHashes,omitempty"`
-	Withdrawals     []*types.Withdrawal                 `json:"withdrawals,omitempty"`
-	BaseFee         *big.Int                            `json:"currentBaseFee,omitempty"`
+	Coinbase        common.Address                         `json:"currentCoinbase"   gencodec:"required"`
+	Random          *big.Int                               `json:"currentRandom"`
+	ParentBaseFee   *big.Int                               `json:"parentBaseFee,omitempty"`
+	ParentGasUsed   uint64                                 `json:"parentGasUsed,omitempty"`
+	ParentGasLimit  uint64                                 `json:"parentGasLimit,omitempty"`
+	GasLimit        uint64                                 `json:"currentGasLimit"   gencodec:"required"`
+	Number          uint64                                 `json:"currentNumber"     gencodec:"required"`
+	Timestamp       uint64                                 `json:"currentTimestamp"  gencodec:"required"`
+	ParentTimestamp uint64                                 `json:"parentTimestamp,omitempty"`
+	BlockHashes     map[math.HexOrDecimal64]common.Hash512 `json:"blockHashes,omitempty"`
+	Withdrawals     []*types.Withdrawal                    `json:"withdrawals,omitempty"`
+	BaseFee         *big.Int                               `json:"currentBaseFee,omitempty"`
 }
 
 type stEnvMarshaling struct {
@@ -97,10 +97,10 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig,
 	// Capture errors for BLOCKHASH operation, if we haven't been supplied the
 	// required blockhashes
 	var hashError error
-	getHash := func(num uint64) common.Hash {
+	getHash := func(num uint64) common.Hash512 {
 		if pre.Env.BlockHashes == nil {
 			hashError = fmt.Errorf("getHash(%d) invoked, no blockhashes provided", num)
-			return common.Hash{}
+			return common.Hash512{}
 		}
 		h, ok := pre.Env.BlockHashes[math.HexOrDecimal64(num)]
 		if !ok {
@@ -112,7 +112,7 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig,
 		statedb     = MakePreState(rawdb.NewMemoryDatabase(), pre.Pre)
 		signer      = types.NewZondSigner(chainConfig.ChainID)
 		gaspool     = new(core.GasPool)
-		blockHash   = common.Hash{0x13, 0x37}
+		blockHash   = common.Hash512{0x13, 0x37}
 		rejectedTxs []*rejectedTx
 		includedTxs types.Transactions
 		gasUsed     = uint64(0)

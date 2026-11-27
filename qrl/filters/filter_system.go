@@ -59,10 +59,10 @@ func (cfg Config) withDefaults() Config {
 type Backend interface {
 	ChainDb() qrldb.Database
 	HeaderByNumber(ctx context.Context, blockNr rpc.BlockNumber) (*types.Header, error)
-	HeaderByHash(ctx context.Context, blockHash common.Hash) (*types.Header, error)
-	GetBody(ctx context.Context, hash common.Hash, number rpc.BlockNumber) (*types.Body, error)
-	GetReceipts(ctx context.Context, blockHash common.Hash) (types.Receipts, error)
-	GetLogs(ctx context.Context, blockHash common.Hash, number uint64) ([][]*types.Log, error)
+	HeaderByHash(ctx context.Context, blockHash common.Hash512) (*types.Header, error)
+	GetBody(ctx context.Context, hash common.Hash512, number rpc.BlockNumber) (*types.Body, error)
+	GetReceipts(ctx context.Context, blockHash common.Hash512) (types.Receipts, error)
+	GetLogs(ctx context.Context, blockHash common.Hash512, number uint64) ([][]*types.Log, error)
 
 	CurrentHeader() *types.Header
 	ChainConfig() *params.ChainConfig
@@ -78,7 +78,7 @@ type Backend interface {
 // FilterSystem holds resources shared by all filters.
 type FilterSystem struct {
 	backend   Backend
-	logsCache *lru.Cache[common.Hash, *logCacheElem]
+	logsCache *lru.Cache[common.Hash512, *logCacheElem]
 	cfg       *Config
 }
 
@@ -87,7 +87,7 @@ func NewFilterSystem(backend Backend, config Config) *FilterSystem {
 	config = config.withDefaults()
 	return &FilterSystem{
 		backend:   backend,
-		logsCache: lru.NewCache[common.Hash, *logCacheElem](config.LogCacheSize),
+		logsCache: lru.NewCache[common.Hash512, *logCacheElem](config.LogCacheSize),
 		cfg:       &config,
 	}
 }
@@ -98,7 +98,7 @@ type logCacheElem struct {
 }
 
 // cachedLogElem loads block logs from the backend and caches the result.
-func (sys *FilterSystem) cachedLogElem(ctx context.Context, blockHash common.Hash, number uint64) (*logCacheElem, error) {
+func (sys *FilterSystem) cachedLogElem(ctx context.Context, blockHash common.Hash512, number uint64) (*logCacheElem, error) {
 	cached, ok := sys.logsCache.Get(blockHash)
 	if ok {
 		return cached, nil
@@ -130,7 +130,7 @@ func (sys *FilterSystem) cachedLogElem(ctx context.Context, blockHash common.Has
 	return elem, nil
 }
 
-func (sys *FilterSystem) cachedGetBody(ctx context.Context, elem *logCacheElem, hash common.Hash, number uint64) (*types.Body, error) {
+func (sys *FilterSystem) cachedGetBody(ctx context.Context, elem *logCacheElem, hash common.Hash512, number uint64) (*types.Body, error) {
 	if body := elem.body.Load(); body != nil {
 		return body, nil
 	}

@@ -34,7 +34,7 @@ import (
 
 // Header represents a block header in the QRL blockchain.
 type Header struct {
-	ParentHash      common.Hash    `json:"parentHash"       gencodec:"required"`
+	ParentHash      common.Hash512 `json:"parentHash"       gencodec:"required"`
 	Coinbase        common.Address `json:"miner"`
 	Root            common.Hash512 `json:"stateRoot"        gencodec:"required"`
 	TxHash          common.Hash512 `json:"transactionsRoot" gencodec:"required"`
@@ -58,13 +58,13 @@ type headerMarshaling struct {
 	Time     hexutil.Uint64
 	Extra    hexutil.Bytes
 	BaseFee  *hexutil.Big
-	Hash     common.Hash `json:"hash"` // adds call to Hash() in MarshalJSON
+	Hash     common.Hash512 `json:"hash"` // adds call to Hash() in MarshalJSON
 }
 
-// Hash returns the block hash of the header, which is simply the keccak256 hash of its
+// Hash returns the block hash of the header, which is simply the keccak512 hash of its
 // RLP encoding.
-func (h *Header) Hash() common.Hash {
-	return rlpHash(h)
+func (h *Header) Hash() common.Hash512 {
+	return rlpHash512(h)
 }
 
 var headerSize = common.StorageSize(reflect.TypeFor[Header]().Size())
@@ -120,7 +120,7 @@ type Block struct {
 	withdrawals  Withdrawals
 
 	// caches
-	hash atomic.Pointer[common.Hash]
+	hash atomic.Pointer[common.Hash512]
 	size atomic.Uint64
 }
 
@@ -248,7 +248,7 @@ func (b *Block) Random() common.Hash         { return b.header.Random }
 func (b *Block) Bloom() Bloom                { return b.header.Bloom }
 func (b *Block) Coinbase() common.Address    { return b.header.Coinbase }
 func (b *Block) Root() common.Hash512        { return b.header.Root }
-func (b *Block) ParentHash() common.Hash     { return b.header.ParentHash }
+func (b *Block) ParentHash() common.Hash512  { return b.header.ParentHash }
 func (b *Block) TxHash() common.Hash512      { return b.header.TxHash }
 func (b *Block) ReceiptHash() common.Hash512 { return b.header.ReceiptHash }
 func (b *Block) Extra() []byte               { return common.CopyBytes(b.header.Extra) }
@@ -297,9 +297,9 @@ func (b *Block) WithBody(body Body) *Block {
 	return block
 }
 
-// Hash returns the keccak256 hash of b's header.
+// Hash returns the keccak512 hash of b's header.
 // The hash is computed on the first call and cached thereafter.
-func (b *Block) Hash() common.Hash {
+func (b *Block) Hash() common.Hash512 {
 	if hash := b.hash.Load(); hash != nil {
 		return *hash
 	}
@@ -312,18 +312,18 @@ type Blocks []*Block
 
 // HeaderParentHashFromRLP returns the parentHash of an RLP-encoded
 // header. If 'header' is invalid, the zero hash is returned.
-func HeaderParentHashFromRLP(header []byte) common.Hash {
+func HeaderParentHashFromRLP(header []byte) common.Hash512 {
 	// parentHash is the first list element.
 	listContent, _, err := rlp.SplitList(header)
 	if err != nil {
-		return common.Hash{}
+		return common.Hash512{}
 	}
 	parentHash, _, err := rlp.SplitString(listContent)
 	if err != nil {
-		return common.Hash{}
+		return common.Hash512{}
 	}
-	if len(parentHash) != 32 {
-		return common.Hash{}
+	if len(parentHash) != common.Hash512Length {
+		return common.Hash512{}
 	}
-	return common.BytesToHash(parentHash)
+	return common.BytesToHash512(parentHash)
 }

@@ -174,7 +174,7 @@ func (c *SimulatedBeacon) sealBlock(withdrawals []*types.Withdrawal, timestamp u
 	}
 	payload := envelope.ExecutionPayload
 
-	var finalizedHash common.Hash
+	var finalizedHash common.Hash512
 	if payload.Number%devEpochLength == 0 {
 		finalizedHash = payload.BlockHash
 	} else {
@@ -217,7 +217,7 @@ func (c *SimulatedBeacon) loop() {
 
 // finalizedBlockHash returns the block hash of the finalized block corresponding
 // to the given number or nil if doesn't exist in the chain.
-func (c *SimulatedBeacon) finalizedBlockHash(number uint64) *common.Hash {
+func (c *SimulatedBeacon) finalizedBlockHash(number uint64) *common.Hash512 {
 	var finalizedNumber uint64
 	if number%devEpochLength == 0 {
 		finalizedNumber = number
@@ -233,7 +233,7 @@ func (c *SimulatedBeacon) finalizedBlockHash(number uint64) *common.Hash {
 }
 
 // setCurrentState sets the current forkchoice state
-func (c *SimulatedBeacon) setCurrentState(headHash, finalizedHash common.Hash) {
+func (c *SimulatedBeacon) setCurrentState(headHash, finalizedHash common.Hash512) {
 	c.curForkchoiceState = engine.ForkchoiceStateV1{
 		HeadBlockHash:      headHash,
 		SafeBlockHash:      headHash,
@@ -242,7 +242,7 @@ func (c *SimulatedBeacon) setCurrentState(headHash, finalizedHash common.Hash) {
 }
 
 // Commit seals a block on demand.
-func (c *SimulatedBeacon) Commit() common.Hash {
+func (c *SimulatedBeacon) Commit() common.Hash512 {
 	withdrawals := c.withdrawals.gatherPending(10)
 	if err := c.sealBlock(withdrawals, uint64(time.Now().Unix())); err != nil {
 		log.Warn("Error performing sealing work", "err", err)
@@ -261,7 +261,7 @@ func (c *SimulatedBeacon) Rollback() {
 }
 
 // Fork sets the head to the provided hash.
-func (c *SimulatedBeacon) Fork(parentHash common.Hash) error {
+func (c *SimulatedBeacon) Fork(parentHash common.Hash512) error {
 	// Ensure no pending transactions.
 	c.qrl.TxPool().Sync()
 	if len(c.qrl.TxPool().Pending(txpool.PendingFilter{})) != 0 {

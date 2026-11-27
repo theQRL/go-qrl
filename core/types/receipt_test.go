@@ -96,7 +96,7 @@ var (
 
 	blockNumber = big.NewInt(1)
 	blockTime   = uint64(2)
-	blockHash   = common.BytesToHash([]byte{0x03, 0x14})
+	blockHash   = common.BytesToHash512([]byte{0x03, 0x14})
 	// contractAddr is CreateAddress(zeroSender, nonce=1) — derived from the
 	// first (unsigned) transaction in txs. Recomputed for 64-byte QRL
 	// addresses from the full Keccak-512 output.
@@ -381,7 +381,7 @@ func clearComputedFieldsOnReceipts(receipts []*Receipt) []*Receipt {
 func clearComputedFieldsOnReceipt(receipt *Receipt) *Receipt {
 	cpy := *receipt
 	cpy.TxHash = common.Hash{0xff, 0xff, 0x11}
-	cpy.BlockHash = common.Hash{0xff, 0xff, 0x22}
+	cpy.BlockHash = common.Hash512{0xff, 0xff, 0x22}
 	cpy.BlockNumber = big.NewInt(math.MaxUint32)
 	cpy.TransactionIndex = math.MaxUint32
 	cpy.ContractAddress = common.Address{0xff, 0xff, 0x33}
@@ -396,7 +396,7 @@ func clearComputedFieldsOnLogs(logs []*Log) []*Log {
 	for i, log := range logs {
 		cpy := *log
 		cpy.BlockNumber = math.MaxUint32
-		cpy.BlockHash = common.Hash{}
+		cpy.BlockHash = common.Hash512{}
 		cpy.TxHash = common.Hash{}
 		cpy.TxIndex = math.MaxUint32
 		cpy.Index = math.MaxUint32

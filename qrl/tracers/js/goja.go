@@ -152,7 +152,7 @@ func newJsTracer(code string, ctx *tracers.Context, cfg json.RawMessage) (tracer
 	if ctx == nil {
 		ctx = new(tracers.Context)
 	}
-	if ctx.BlockHash != (common.Hash{}) {
+	if ctx.BlockHash != (common.Hash512{}) {
 		t.ctx["blockHash"] = vm.ToValue(ctx.BlockHash.Bytes())
 		if ctx.TxHash != (common.Hash{}) {
 			t.ctx["txIndex"] = vm.ToValue(ctx.TxIndex)

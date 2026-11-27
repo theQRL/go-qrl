@@ -59,7 +59,7 @@ func TestToFilterArg(t *testing.T) {
 	addresses := []common.Address{
 		address,
 	}
-	blockHash := common.HexToHash(
+	blockHash := common.HexToHash512(
 		"0xeb94bb7d78b73657a9d7a99792413f50c0a45c51fc62bdcb08a53f18e9a2b4eb",
 	)
 
