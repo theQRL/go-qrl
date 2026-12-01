@@ -301,7 +301,7 @@ Example where blockhashes are provided:
 ```
 
 ```
-cat trace-0-0x72fadbef39cd251a437eea619cfeda752271a5faaaa2147df012e112159ffb81.jsonl | grep BLOCKHASH -C2
+cat trace-0-*.jsonl | grep BLOCKHASH -C2
 ```
 ```
 {"pc":0,"op":96,"gas":"0x5f58ef8","gasCost":"0x3","memSize":0,"stack":[],"depth":1,"refund":0,"opName":"PUSH1"}

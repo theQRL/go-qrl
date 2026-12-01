@@ -321,6 +321,11 @@ func applyBaseFeeChecks(env *stEnv, chainConfig *params.ChainConfig) error {
 	if env.ParentBaseFee == nil || env.Number == 0 {
 		return NewError(ErrorConfig, errors.New("missing 'parentBaseFee' in env section"))
 	}
+	// Sanity check, to not `panic` in CalcBaseFee: it divides by the parent gas
+	// target, unless the parent used exactly that much gas.
+	if elasticity := chainConfig.ElasticityMultiplier(); env.ParentGasUsed != 0 && env.ParentGasLimit < elasticity {
+		return NewError(ErrorConfig, fmt.Errorf("'parentGasUsed' needs a 'parentGasLimit' of at least %d in env section", elasticity))
+	}
 	env.BaseFee = eip1559.CalcBaseFee(chainConfig, &types.Header{
 		Number:   new(big.Int).SetUint64(env.Number - 1),
 		BaseFee:  env.ParentBaseFee,

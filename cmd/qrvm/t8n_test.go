@@ -244,6 +244,14 @@ var t8nTestCases = []t8nTestCase{
 		output: t8nOutput{alloc: true, result: true},
 		expOut: "exp.json",
 	},
+	{ // A parent that used gas must have a gas limit, to compute the base fee from
+		base: "./testdata/25",
+		input: t8nInput{
+			"alloc.json", "txs.json", "env-missingparentgaslimit.json", "Zond",
+		},
+		output:      t8nOutput{alloc: false, result: false},
+		expExitCode: t8ntool.ErrorConfig,
+	},
 	{
 		base: "./testdata/26",
 		input: t8nInput{
