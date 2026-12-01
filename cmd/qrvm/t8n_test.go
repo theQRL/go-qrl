@@ -165,10 +165,26 @@ var t8nTestCases = []t8nTestCase{
 		output: t8nOutput{alloc: true, result: true},
 		expOut: "exp.json",
 	},
+	{ // The signed form of the transactions gives the same result
+		base: "./testdata/1",
+		input: t8nInput{
+			"alloc.json", "signed_txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
 	{
 		base: "./testdata/3",
 		input: t8nInput{
 			"alloc.json", "txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
+	{ // The signed form of the transactions gives the same result
+		base: "./testdata/3",
+		input: t8nInput{
+			"alloc.json", "signed_txs.json", "env.json", "Zond",
 		},
 		output: t8nOutput{alloc: true, result: true},
 		expOut: "exp.json",
@@ -196,6 +212,14 @@ var t8nTestCases = []t8nTestCase{
 		output: t8nOutput{alloc: true, result: true},
 		expOut: "exp.json",
 	},
+	{ // The signed form of the transactions gives the same result
+		base: "./testdata/24",
+		input: t8nInput{
+			"alloc.json", "signed_txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
 	{ // Post-merge/Zond env must include currentRandom
 		base: "./testdata/24",
 		input: t8nInput{
@@ -208,6 +232,14 @@ var t8nTestCases = []t8nTestCase{
 		base: "./testdata/25",
 		input: t8nInput{
 			"alloc.json", "txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
+	{ // The signed form of the transactions gives the same result
+		base: "./testdata/25",
+		input: t8nInput{
+			"alloc.json", "signed_txs.json", "env.json", "Zond",
 		},
 		output: t8nOutput{alloc: true, result: true},
 		expOut: "exp.json",
