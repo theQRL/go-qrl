@@ -35,7 +35,7 @@ import (
 	"github.com/theQRL/go-qrl/event"
 )
 
-var testSigData = make([]byte, 32)
+var testSigData = make([]byte, 64)
 
 func TestKeyStore(t *testing.T) {
 	t.Parallel()

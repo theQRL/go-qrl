@@ -241,11 +241,11 @@ type ReceiptsRLPPacket struct {
 type NewPooledTransactionHashesPacket struct {
 	Types  []byte
 	Sizes  []uint32
-	Hashes []common.Hash
+	Hashes []common.Hash512
 }
 
 // GetPooledTransactionsRequest represents a transaction query.
-type GetPooledTransactionsRequest []common.Hash
+type GetPooledTransactionsRequest []common.Hash512
 
 // GetPooledTransactionsPacket represents a transaction query with request ID wrapping.
 type GetPooledTransactionsPacket struct {

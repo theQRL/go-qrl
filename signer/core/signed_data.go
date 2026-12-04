@@ -132,7 +132,7 @@ func (api *SignerAPI) determineSignatureFormat(ctx context.Context, contentType 
 		}
 	default: // also case TextPlain.Mime:
 		// Calculates a QRL ML-DSA-87 signature for:
-		// hash = keccak256("\x19QRL Signed Message:\n${message length}${message}")
+		// hash = keccak512("\x19QRL Signed Message:\n${message length}${message}")
 		// We expect input to be a hex-encoded string
 		textData, err := fromHex(data)
 		if err != nil {
@@ -155,14 +155,14 @@ func (api *SignerAPI) determineSignatureFormat(ctx context.Context, contentType 
 
 // SignTextValidator signs the given message which can be further recovered
 // with the given validator.
-// hash = keccak256("\x19\x00"${address}${data}).
+// hash = keccak512("\x19\x00"${address}${data}).
 func SignTextValidator(validatorData apitypes.ValidatorData) (hexutil.Bytes, string) {
 	msg := fmt.Sprintf("\x19\x00%s%s", string(validatorData.Address.Bytes()), string(validatorData.Message))
-	return crypto.Keccak256([]byte(msg)), msg
+	return crypto.Keccak512([]byte(msg)), msg
 }
 
 // SignTypedData signs QRL typed structured data.
-// hash = keccak256("\x19${byteVersion}${domainSeparator}${hashStruct(message)}")
+// hash = keccak512("\x19${byteVersion}${domainSeparator}${hashStruct(message)}")
 // It returns
 // - the signature,
 // - and/or any error

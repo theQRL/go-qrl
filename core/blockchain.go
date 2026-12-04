@@ -105,7 +105,8 @@ const (
 	//
 	// - Version 1
 	//   Initial version of the chain database. State keys, trie roots, node
-	//   references, code hashes and block hashes are 512 bits wide.
+	//   references, code hashes, block hashes and transaction hashes are 512
+	//   bits wide.
 	BlockChainVersion uint64 = 1
 )
 
@@ -1839,8 +1840,8 @@ func (bc *BlockChain) reorg(oldHead *types.Header, newHead *types.Block) error {
 		oldChain    types.Blocks
 		commonBlock *types.Block
 
-		deletedTxs []common.Hash
-		addedTxs   []common.Hash
+		deletedTxs []common.Hash512
+		addedTxs   []common.Hash512
 	)
 	oldBlock := bc.GetBlock(oldHead.Hash(), oldHead.Number.Uint64())
 	if oldBlock == nil {

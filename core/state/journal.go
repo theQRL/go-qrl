@@ -118,7 +118,7 @@ type (
 		prev uint64
 	}
 	addLogChange struct {
-		txhash common.Hash
+		txhash common.Hash512
 	}
 	addPreimageChange struct {
 		hash common.Hash512

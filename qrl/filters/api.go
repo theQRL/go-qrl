@@ -454,7 +454,7 @@ func (api *FilterAPI) GetFilterLogs(ctx context.Context, id rpc.ID) ([]*types.Lo
 // GetFilterChanges returns the logs for the filter with the given id since
 // last time it was called. This can be used for polling.
 //
-// For pending transaction filters the result is []common.Hash, for block filters
+// For pending transaction filters the result is []common.Hash512, for block filters
 // it is []common.Hash512.
 // (pending)Log filters return []Log.
 func (api *FilterAPI) GetFilterChanges(id rpc.ID) (any, error) {
@@ -486,7 +486,7 @@ func (api *FilterAPI) GetFilterChanges(id rpc.ID) (any, error) {
 				f.txs = nil
 				return txs, nil
 			} else {
-				hashes := make([]common.Hash, 0, len(f.txs))
+				hashes := make([]common.Hash512, 0, len(f.txs))
 				for _, tx := range f.txs {
 					hashes = append(hashes, tx.Hash())
 				}

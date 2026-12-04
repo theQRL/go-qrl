@@ -48,7 +48,7 @@ func TestSimulatedBackend(t *testing.T) {
 	defer sim.Close()
 
 	// should return an error if the tx is not found
-	txHash := common.HexToHash("2")
+	txHash := common.HexToHash512("2")
 	_, isPending, err := sim.TransactionByHash(t.Context(), txHash)
 
 	if isPending {

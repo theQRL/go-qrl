@@ -230,7 +230,7 @@ func TestGraphQLBlockSerializationEIP2718(t *testing.T) {
 		BaseFee: big.NewInt(params.InitialBaseFee),
 	}
 	signer := types.NewZondSigner(genesis.Config.ChainID)
-	var txHashes []common.Hash
+	var txHashes []common.Hash512
 	newGQLService(t, stack, genesis, 1, func(i int, gen *core.BlockGen) {
 		gen.SetCoinbase(common.Address{1})
 		tx, _ := types.SignNewTx(wallet, signer, &types.DynamicFeeTx{

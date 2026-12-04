@@ -26,7 +26,7 @@ import (
 func TestTextHash(t *testing.T) {
 	t.Parallel()
 	hash := TextHash([]byte("Hello Joe"))
-	want := hexutil.MustDecode("0x1e5ec1e5c116994bf377af15a5997a992650145ca8d5b00eb77d4c8aa5f245c4")
+	want := hexutil.MustDecode("0xba5af807518e7d56997825adf34999a3903bbb487a56e4ca7782a36886680071e97b008ae3ada3f225aad2febffb361a37776fc182060053bf93d820713314fe")
 	if !bytes.Equal(hash, want) {
 		t.Fatalf("wrong hash: %x", hash)
 	}

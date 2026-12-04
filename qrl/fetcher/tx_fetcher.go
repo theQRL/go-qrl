@@ -111,9 +111,9 @@ var errTerminated = errors.New("terminated")
 // txAnnounce is the notification of the availability of a batch
 // of new transactions in the network.
 type txAnnounce struct {
-	origin string        // Identifier of the peer originating the notification
-	hashes []common.Hash // Batch of transaction hashes being announced
-	metas  []txMetadata  // Batch of metadata associated with the hashes
+	origin string           // Identifier of the peer originating the notification
+	hashes []common.Hash512 // Batch of transaction hashes being announced
+	metas  []txMetadata     // Batch of metadata associated with the hashes
 }
 
 // txMetadata provides the extra data transmitted along with the announcement
@@ -133,18 +133,18 @@ type txMetadataWithSeq struct {
 // txRequest represents an in-flight transaction retrieval request destined to
 // a specific peers.
 type txRequest struct {
-	hashes []common.Hash            // Transactions having been requested
-	stolen map[common.Hash]struct{} // Deliveries by someone else (don't re-request)
-	time   mclock.AbsTime           // Timestamp of the request
+	hashes []common.Hash512            // Transactions having been requested
+	stolen map[common.Hash512]struct{} // Deliveries by someone else (don't re-request)
+	time   mclock.AbsTime              // Timestamp of the request
 }
 
 // txDelivery is the notification that a batch of transactions have been added
 // to the pool and should be untracked.
 type txDelivery struct {
-	origin string        // Identifier of the peer originating the notification
-	hashes []common.Hash // Batch of transaction hashes having been delivered
-	metas  []txMetadata  // Batch of metadata associated with the delivered hashes
-	direct bool          // Whether this is a direct reply or a broadcast
+	origin string           // Identifier of the peer originating the notification
+	hashes []common.Hash512 // Batch of transaction hashes having been delivered
+	metas  []txMetadata     // Batch of metadata associated with the delivered hashes
+	direct bool             // Whether this is a direct reply or a broadcast
 }
 
 // txDrop is the notification that a peer has disconnected.
@@ -175,32 +175,32 @@ type TxFetcher struct {
 	drop    chan *txDrop
 	quit    chan struct{}
 
-	txSeq       uint64                             // Unique transaction sequence number
-	underpriced *lru.Cache[common.Hash, time.Time] // Transactions discarded as too cheap (don't re-fetch)
+	txSeq       uint64                                // Unique transaction sequence number
+	underpriced *lru.Cache[common.Hash512, time.Time] // Transactions discarded as too cheap (don't re-fetch)
 
 	// Stage 1: Waiting lists for newly discovered transactions that might be
 	// broadcast without needing explicit request/reply round trips.
-	waitlist  map[common.Hash]map[string]struct{}           // Transactions waiting for an potential broadcast
-	waittime  map[common.Hash]mclock.AbsTime                // Timestamps when transactions were added to the waitlist
-	waitslots map[string]map[common.Hash]*txMetadataWithSeq // Waiting announcements grouped by peer (DoS protection)
+	waitlist  map[common.Hash512]map[string]struct{}           // Transactions waiting for an potential broadcast
+	waittime  map[common.Hash512]mclock.AbsTime                // Timestamps when transactions were added to the waitlist
+	waitslots map[string]map[common.Hash512]*txMetadataWithSeq // Waiting announcements grouped by peer (DoS protection)
 
 	// Stage 2: Queue of transactions that waiting to be allocated to some peer
 	// to be retrieved directly.
-	announces map[string]map[common.Hash]*txMetadataWithSeq // Set of announced transactions, grouped by origin peer
-	announced map[common.Hash]map[string]struct{}           // Set of download locations, grouped by transaction hash
+	announces map[string]map[common.Hash512]*txMetadataWithSeq // Set of announced transactions, grouped by origin peer
+	announced map[common.Hash512]map[string]struct{}           // Set of download locations, grouped by transaction hash
 
 	// Stage 3: Set of transactions currently being retrieved, some which may be
 	// fulfilled and some rescheduled. Note, this step shares 'announces' from the
 	// previous stage to avoid having to duplicate (need it for DoS checks).
-	fetching   map[common.Hash]string              // Transaction set currently being retrieved
-	requests   map[string]*txRequest               // In-flight transaction retrievals
-	alternates map[common.Hash]map[string]struct{} // In-flight transaction alternate origins if retrieval fails
+	fetching   map[common.Hash512]string              // Transaction set currently being retrieved
+	requests   map[string]*txRequest                  // In-flight transaction retrievals
+	alternates map[common.Hash512]map[string]struct{} // In-flight transaction alternate origins if retrieval fails
 
 	// Callbacks
-	hasTx    func(common.Hash) bool             // Retrieves a tx from the local txpool
-	addTxs   func([]*types.Transaction) []error // Insert a batch of transactions into local txpool
-	fetchTxs func(string, []common.Hash) error  // Retrieves a set of txs from a remote peer
-	dropPeer func(string)                       // Drops a peer in case of announcement violation
+	hasTx    func(common.Hash512) bool            // Retrieves a tx from the local txpool
+	addTxs   func([]*types.Transaction) []error   // Insert a batch of transactions into local txpool
+	fetchTxs func(string, []common.Hash512) error // Retrieves a set of txs from a remote peer
+	dropPeer func(string)                         // Drops a peer in case of announcement violation
 
 	step  chan struct{} // Notification channel when the fetcher loop iterates
 	clock mclock.Clock  // Time wrapper to simulate in tests
@@ -209,29 +209,29 @@ type TxFetcher struct {
 
 // NewTxFetcher creates a transaction fetcher to retrieve transaction
 // based on hash announcements.
-func NewTxFetcher(hasTx func(common.Hash) bool, addTxs func([]*types.Transaction) []error, fetchTxs func(string, []common.Hash) error, dropPeer func(string)) *TxFetcher {
+func NewTxFetcher(hasTx func(common.Hash512) bool, addTxs func([]*types.Transaction) []error, fetchTxs func(string, []common.Hash512) error, dropPeer func(string)) *TxFetcher {
 	return NewTxFetcherForTests(hasTx, addTxs, fetchTxs, dropPeer, mclock.System{}, nil)
 }
 
 // NewTxFetcherForTests is a testing method to mock out the realtime clock with
 // a simulated version and the internal randomness with a deterministic one.
 func NewTxFetcherForTests(
-	hasTx func(common.Hash) bool, addTxs func([]*types.Transaction) []error, fetchTxs func(string, []common.Hash) error, dropPeer func(string),
+	hasTx func(common.Hash512) bool, addTxs func([]*types.Transaction) []error, fetchTxs func(string, []common.Hash512) error, dropPeer func(string),
 	clock mclock.Clock, rand *mrand.Rand) *TxFetcher {
 	return &TxFetcher{
 		notify:      make(chan *txAnnounce),
 		cleanup:     make(chan *txDelivery),
 		drop:        make(chan *txDrop),
 		quit:        make(chan struct{}),
-		waitlist:    make(map[common.Hash]map[string]struct{}),
-		waittime:    make(map[common.Hash]mclock.AbsTime),
-		waitslots:   make(map[string]map[common.Hash]*txMetadataWithSeq),
-		announces:   make(map[string]map[common.Hash]*txMetadataWithSeq),
-		announced:   make(map[common.Hash]map[string]struct{}),
-		fetching:    make(map[common.Hash]string),
+		waitlist:    make(map[common.Hash512]map[string]struct{}),
+		waittime:    make(map[common.Hash512]mclock.AbsTime),
+		waitslots:   make(map[string]map[common.Hash512]*txMetadataWithSeq),
+		announces:   make(map[string]map[common.Hash512]*txMetadataWithSeq),
+		announced:   make(map[common.Hash512]map[string]struct{}),
+		fetching:    make(map[common.Hash512]string),
 		requests:    make(map[string]*txRequest),
-		alternates:  make(map[common.Hash]map[string]struct{}),
-		underpriced: lru.NewCache[common.Hash, time.Time](maxTxUnderpricedSetSize),
+		alternates:  make(map[common.Hash512]map[string]struct{}),
+		underpriced: lru.NewCache[common.Hash512, time.Time](maxTxUnderpricedSetSize),
 		hasTx:       hasTx,
 		addTxs:      addTxs,
 		fetchTxs:    fetchTxs,
@@ -243,7 +243,7 @@ func NewTxFetcherForTests(
 
 // Notify announces the fetcher of the potential availability of a new batch of
 // transactions in the network.
-func (f *TxFetcher) Notify(peer string, types []byte, sizes []uint32, hashes []common.Hash) error {
+func (f *TxFetcher) Notify(peer string, types []byte, sizes []uint32, hashes []common.Hash512) error {
 	// Keep track of all the announced transactions
 	txAnnounceInMeter.Mark(int64(len(hashes)))
 
@@ -253,7 +253,7 @@ func (f *TxFetcher) Notify(peer string, types []byte, sizes []uint32, hashes []c
 	// still valuable to check here because it runs concurrent  to the internal
 	// loop, so anything caught here is time saved internally.
 	var (
-		unknownHashes = make([]common.Hash, 0, len(hashes))
+		unknownHashes = make([]common.Hash512, 0, len(hashes))
 		unknownMetas  = make([]txMetadata, 0, len(hashes))
 
 		duplicate   int64
@@ -290,7 +290,7 @@ func (f *TxFetcher) Notify(peer string, types []byte, sizes []uint32, hashes []c
 }
 
 // isKnownUnderpriced reports whether a transaction hash was recently found to be underpriced.
-func (f *TxFetcher) isKnownUnderpriced(hash common.Hash) bool {
+func (f *TxFetcher) isKnownUnderpriced(hash common.Hash512) bool {
 	prevTime, ok := f.underpriced.Peek(hash)
 	if ok && prevTime.Before(time.Now().Add(-maxTxUnderpricedTimeout)) {
 		f.underpriced.Remove(hash)
@@ -322,7 +322,7 @@ func (f *TxFetcher) Enqueue(peer string, txs []*types.Transaction, direct bool) 
 	// Push all the transactions into the pool, tracking underpriced ones to avoid
 	// re-requesting them and dropping the peer in case of malicious transfers.
 	var (
-		added = make([]common.Hash, 0, len(txs))
+		added = make([]common.Hash512, 0, len(txs))
 		metas = make([]txMetadata, 0, len(txs))
 	)
 	// proceed in batches
@@ -459,7 +459,7 @@ func (f *TxFetcher) loop() {
 							seq:        nextSeq(),
 						}
 					} else {
-						f.announces[ann.origin] = map[common.Hash]*txMetadataWithSeq{
+						f.announces[ann.origin] = map[common.Hash512]*txMetadataWithSeq{
 							hash: {
 								txMetadata: ann.metas[i],
 								seq:        nextSeq(),
@@ -480,7 +480,7 @@ func (f *TxFetcher) loop() {
 							seq:        nextSeq(),
 						}
 					} else {
-						f.announces[ann.origin] = map[common.Hash]*txMetadataWithSeq{
+						f.announces[ann.origin] = map[common.Hash512]*txMetadataWithSeq{
 							hash: {
 								txMetadata: ann.metas[i],
 								seq:        nextSeq(),
@@ -507,7 +507,7 @@ func (f *TxFetcher) loop() {
 							seq:        nextSeq(),
 						}
 					} else {
-						f.waitslots[ann.origin] = map[common.Hash]*txMetadataWithSeq{
+						f.waitslots[ann.origin] = map[common.Hash512]*txMetadataWithSeq{
 							hash: {
 								txMetadata: ann.metas[i],
 								seq:        nextSeq(),
@@ -526,7 +526,7 @@ func (f *TxFetcher) loop() {
 						seq:        nextSeq(),
 					}
 				} else {
-					f.waitslots[ann.origin] = map[common.Hash]*txMetadataWithSeq{
+					f.waitslots[ann.origin] = map[common.Hash512]*txMetadataWithSeq{
 						hash: {
 							txMetadata: ann.metas[i],
 							seq:        nextSeq(),
@@ -559,7 +559,7 @@ func (f *TxFetcher) loop() {
 						if announces := f.announces[peer]; announces != nil {
 							announces[hash] = f.waitslots[peer][hash]
 						} else {
-							f.announces[peer] = map[common.Hash]*txMetadataWithSeq{hash: f.waitslots[peer][hash]}
+							f.announces[peer] = map[common.Hash512]*txMetadataWithSeq{hash: f.waitslots[peer][hash]}
 						}
 						delete(f.waitslots[peer], hash)
 						if len(f.waitslots[peer]) == 0 {
@@ -690,7 +690,7 @@ func (f *TxFetcher) loop() {
 					if origin, ok := f.fetching[hash]; ok && (origin != delivery.origin || !delivery.direct) {
 						stolen := f.requests[origin].stolen
 						if stolen == nil {
-							f.requests[origin].stolen = make(map[common.Hash]struct{})
+							f.requests[origin].stolen = make(map[common.Hash512]struct{})
 							stolen = f.requests[origin].stolen
 						}
 						stolen[hash] = struct{}{}
@@ -714,7 +714,7 @@ func (f *TxFetcher) loop() {
 
 				// Anything not delivered should be re-scheduled (with or without
 				// this peer, depending on the response cutoff)
-				delivered := make(map[common.Hash]struct{})
+				delivered := make(map[common.Hash512]struct{})
 				for _, hash := range delivery.hashes {
 					delivered[hash] = struct{}{}
 				}
@@ -913,10 +913,10 @@ func (f *TxFetcher) scheduleFetches(timer *mclock.Timer, timeout chan struct{}, 
 			return // continue in the for-each
 		}
 		var (
-			hashes = make([]common.Hash, 0, maxTxRetrievals)
+			hashes = make([]common.Hash512, 0, maxTxRetrievals)
 			bytes  uint64
 		)
-		f.forEachAnnounce(f.announces[peer], func(hash common.Hash, meta txMetadata) bool {
+		f.forEachAnnounce(f.announces[peer], func(hash common.Hash512, meta txMetadata) bool {
 			// If the transaction is already fetching, skip to the next one
 			if _, ok := f.fetching[hash]; ok {
 				return true
@@ -943,7 +943,7 @@ func (f *TxFetcher) scheduleFetches(timer *mclock.Timer, timeout chan struct{}, 
 			f.requests[peer] = &txRequest{hashes: hashes, time: f.clock.Now()}
 			txRequestOutMeter.Mark(int64(len(hashes)))
 
-			go func(peer string, hashes []common.Hash) {
+			go func(peer string, hashes []common.Hash512) {
 				// Try to fetch the transactions, but in case of a request
 				// failure (e.g. peer disconnected), reschedule the hashes.
 				if err := f.fetchTxs(peer, hashes); err != nil {
@@ -985,9 +985,9 @@ func (f *TxFetcher) forEachPeer(peers map[string]struct{}, do func(peer string))
 // the do function for each until it returns false. We enforce an arrival
 // ordering to minimize the chances of transaction nonce-gaps, which result in
 // transactions being rejected by the txpool.
-func (f *TxFetcher) forEachAnnounce(announces map[common.Hash]*txMetadataWithSeq, do func(hash common.Hash, meta txMetadata) bool) {
+func (f *TxFetcher) forEachAnnounce(announces map[common.Hash512]*txMetadataWithSeq, do func(hash common.Hash512, meta txMetadata) bool) {
 	type announcement struct {
-		hash common.Hash
+		hash common.Hash512
 		meta txMetadata
 		seq  uint64
 	}

@@ -46,7 +46,7 @@ var unmarshalLogTests = map[string]struct {
 	wantError error
 }{
 	"ok": {
-		input: `{"address":"` + logTestAddrHex + `","blockHash":"0x0000000000000000000000000000000000000000000000000000000000000000656c34545f90a730a19008c0e7a7cd4fb3895064b48d6d69761bd5abad681056","blockNumber":"0x1ecfa4","data":"0x000000000000000000000000000000000000000000000001a055690d9db80000","logIndex":"0x2","topics":["` + topicTransferSig + `","` + topicSender + `"],"transactionHash":"0x3b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e","transactionIndex":"0x3"}`,
+		input: `{"address":"` + logTestAddrHex + `","blockHash":"0x0000000000000000000000000000000000000000000000000000000000000000656c34545f90a730a19008c0e7a7cd4fb3895064b48d6d69761bd5abad681056","blockNumber":"0x1ecfa4","data":"0x000000000000000000000000000000000000000000000001a055690d9db80000","logIndex":"0x2","topics":["` + topicTransferSig + `","` + topicSender + `"],"transactionHash":"0x00000000000000000000000000000000000000000000000000000000000000003b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e","transactionIndex":"0x3"}`,
 		want: &Log{
 			Address:     address,
 			BlockHash:   common.HexToHash512("0x656c34545f90a730a19008c0e7a7cd4fb3895064b48d6d69761bd5abad681056"),
@@ -54,7 +54,7 @@ var unmarshalLogTests = map[string]struct {
 			Data:        hexutil.MustDecode("0x000000000000000000000000000000000000000000000001a055690d9db80000"),
 			Index:       2,
 			TxIndex:     3,
-			TxHash:      common.HexToHash("0x3b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e"),
+			TxHash:      common.HexToHash512("0x00000000000000000000000000000000000000000000000000000000000000003b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e"),
 			Topics: []common.LogTopic{
 				common.MustParseLogTopic(topicTransferSig),
 				common.MustParseLogTopic(topicSender),
@@ -62,7 +62,7 @@ var unmarshalLogTests = map[string]struct {
 		},
 	},
 	"empty data": {
-		input: `{"address":"` + logTestAddrHex + `","blockHash":"0x0000000000000000000000000000000000000000000000000000000000000000656c34545f90a730a19008c0e7a7cd4fb3895064b48d6d69761bd5abad681056","blockNumber":"0x1ecfa4","data":"0x","logIndex":"0x2","topics":["` + topicTransferSig + `","` + topicSender + `"],"transactionHash":"0x3b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e","transactionIndex":"0x3"}`,
+		input: `{"address":"` + logTestAddrHex + `","blockHash":"0x0000000000000000000000000000000000000000000000000000000000000000656c34545f90a730a19008c0e7a7cd4fb3895064b48d6d69761bd5abad681056","blockNumber":"0x1ecfa4","data":"0x","logIndex":"0x2","topics":["` + topicTransferSig + `","` + topicSender + `"],"transactionHash":"0x00000000000000000000000000000000000000000000000000000000000000003b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e","transactionIndex":"0x3"}`,
 		want: &Log{
 			Address:     address,
 			BlockHash:   common.HexToHash512("0x656c34545f90a730a19008c0e7a7cd4fb3895064b48d6d69761bd5abad681056"),
@@ -70,7 +70,7 @@ var unmarshalLogTests = map[string]struct {
 			Data:        []byte{},
 			Index:       2,
 			TxIndex:     3,
-			TxHash:      common.HexToHash("0x3b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e"),
+			TxHash:      common.HexToHash512("0x00000000000000000000000000000000000000000000000000000000000000003b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e"),
 			Topics: []common.LogTopic{
 				common.MustParseLogTopic(topicTransferSig),
 				common.MustParseLogTopic(topicSender),
@@ -78,7 +78,7 @@ var unmarshalLogTests = map[string]struct {
 		},
 	},
 	"missing block fields (pending logs)": {
-		input: `{"address":"` + logTestAddrHex + `","data":"0x","logIndex":"0x0","topics":["` + topicTransferSig + `"],"transactionHash":"0x3b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e","transactionIndex":"0x3"}`,
+		input: `{"address":"` + logTestAddrHex + `","data":"0x","logIndex":"0x0","topics":["` + topicTransferSig + `"],"transactionHash":"0x00000000000000000000000000000000000000000000000000000000000000003b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e","transactionIndex":"0x3"}`,
 		want: &Log{
 			Address:     address,
 			BlockHash:   common.Hash512{},
@@ -86,14 +86,14 @@ var unmarshalLogTests = map[string]struct {
 			Data:        []byte{},
 			Index:       0,
 			TxIndex:     3,
-			TxHash:      common.HexToHash("0x3b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e"),
+			TxHash:      common.HexToHash512("0x00000000000000000000000000000000000000000000000000000000000000003b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e"),
 			Topics: []common.LogTopic{
 				common.MustParseLogTopic(topicTransferSig),
 			},
 		},
 	},
 	"Removed: true": {
-		input: `{"address":"` + logTestAddrHex + `","blockHash":"0x0000000000000000000000000000000000000000000000000000000000000000656c34545f90a730a19008c0e7a7cd4fb3895064b48d6d69761bd5abad681056","blockNumber":"0x1ecfa4","data":"0x","logIndex":"0x2","topics":["` + topicTransferSig + `"],"transactionHash":"0x3b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e","transactionIndex":"0x3","removed":true}`,
+		input: `{"address":"` + logTestAddrHex + `","blockHash":"0x0000000000000000000000000000000000000000000000000000000000000000656c34545f90a730a19008c0e7a7cd4fb3895064b48d6d69761bd5abad681056","blockNumber":"0x1ecfa4","data":"0x","logIndex":"0x2","topics":["` + topicTransferSig + `"],"transactionHash":"0x00000000000000000000000000000000000000000000000000000000000000003b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e","transactionIndex":"0x3","removed":true}`,
 		want: &Log{
 			Address:     address,
 			BlockHash:   common.HexToHash512("0x656c34545f90a730a19008c0e7a7cd4fb3895064b48d6d69761bd5abad681056"),
@@ -101,7 +101,7 @@ var unmarshalLogTests = map[string]struct {
 			Data:        []byte{},
 			Index:       2,
 			TxIndex:     3,
-			TxHash:      common.HexToHash("0x3b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e"),
+			TxHash:      common.HexToHash512("0x00000000000000000000000000000000000000000000000000000000000000003b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e"),
 			Topics: []common.LogTopic{
 				common.MustParseLogTopic(topicTransferSig),
 			},
@@ -109,7 +109,7 @@ var unmarshalLogTests = map[string]struct {
 		},
 	},
 	"missing data": {
-		input:     `{"address":"` + logTestAddrHex + `","blockHash":"0x0000000000000000000000000000000000000000000000000000000000000000656c34545f90a730a19008c0e7a7cd4fb3895064b48d6d69761bd5abad681056","blockNumber":"0x1ecfa4","logIndex":"0x2","topics":["` + topicTransferSig + `","` + topicSender + `","` + topicExtra + `"],"transactionHash":"0x3b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e","transactionIndex":"0x3"}`,
+		input:     `{"address":"` + logTestAddrHex + `","blockHash":"0x0000000000000000000000000000000000000000000000000000000000000000656c34545f90a730a19008c0e7a7cd4fb3895064b48d6d69761bd5abad681056","blockNumber":"0x1ecfa4","logIndex":"0x2","topics":["` + topicTransferSig + `","` + topicSender + `","` + topicExtra + `"],"transactionHash":"0x00000000000000000000000000000000000000000000000000000000000000003b198bfd5d2907285af009e9ae84a0ecd63677110d89d7e030251acb87f6487e","transactionIndex":"0x3"}`,
 		wantError: errors.New("missing required field 'data' for Log"),
 	},
 }

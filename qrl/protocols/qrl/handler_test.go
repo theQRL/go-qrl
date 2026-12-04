@@ -759,7 +759,7 @@ func TestGetPooledTransactionsLookupCap(t *testing.T) {
 	request := func(index int) GetPooledTransactionsRequest {
 		query := make(GetPooledTransactionsRequest, index+1)
 		for i := range index {
-			query[i] = common.BigToHash(big.NewInt(int64(i + 1)))
+			query[i] = common.BigToHash512(big.NewInt(int64(i + 1)))
 		}
 		query[index] = tx.Hash()
 		return query

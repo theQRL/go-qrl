@@ -112,7 +112,7 @@ func (b *testBackend) BlockByNumber(ctx context.Context, number rpc.BlockNumber)
 	return b.chain.GetBlockByNumber(uint64(number)), nil
 }
 
-func (b *testBackend) GetTransaction(ctx context.Context, txHash common.Hash) (*types.Transaction, common.Hash512, uint64, uint64, error) {
+func (b *testBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error) {
 	tx, hash, blockNumber, index := rawdb.ReadTransaction(b.chaindb, txHash)
 	return tx, hash, blockNumber, index, nil
 }
@@ -339,7 +339,7 @@ func TestTraceTransaction(t *testing.T) {
 			accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
 		},
 	}
-	target := common.Hash{}
+	target := common.Hash512{}
 	signer := types.ZondSigner{ChainId: big.NewInt(1)}
 	backend := newTestBackend(t, 1, genesis, func(i int, b *core.BlockGen) {
 		// Transfer from account[0] to account[1]
@@ -377,7 +377,7 @@ func TestTraceTransaction(t *testing.T) {
 	}
 
 	// Test non-existent transaction
-	_, err = api.TraceTransaction(t.Context(), common.Hash{42}, nil)
+	_, err = api.TraceTransaction(t.Context(), common.Hash512{42}, nil)
 	if !errors.Is(err, errTxNotFound) {
 		t.Fatalf("want %v, have %v", errTxNotFound, err)
 	}
@@ -398,7 +398,7 @@ func TestTraceBlock(t *testing.T) {
 	}
 	genBlocks := 10
 	signer := types.ZondSigner{ChainId: big.NewInt(1)}
-	var txHash common.Hash
+	var txHash common.Hash512
 	backend := newTestBackend(t, genBlocks, genesis, func(i int, b *core.BlockGen) {
 		// Transfer from account[0] to account[1]
 		//    value: 1000 planck
@@ -852,7 +852,7 @@ func TestTraceChain(t *testing.T) {
 	backend.relHook = func() { rel.Add(1) }
 	api := NewAPI(backend)
 
-	single := `{"txHash":"0x0000000000000000000000000000000000000000000000000000000000000000","result":{"gas":21000,"failed":false,"returnValue":"0x","structLogs":[]}}`
+	single := `{"txHash":"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","result":{"gas":21000,"failed":false,"returnValue":"0x","structLogs":[]}}`
 	var cases = []struct {
 		start  uint64
 		end    uint64
@@ -878,7 +878,7 @@ func TestTraceChain(t *testing.T) {
 				t.Fatalf("unexpected result length, have %d want %d", have, want)
 			}
 			for _, trace := range result.Traces {
-				trace.TxHash = common.Hash{}
+				trace.TxHash = common.Hash512{}
 				blob, _ := json.Marshal(trace)
 				if have, want := string(blob), single; have != want {
 					t.Fatalf("unexpected tracing result, have\n%v\nwant:\n%v", have, want)

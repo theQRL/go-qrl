@@ -76,10 +76,10 @@ func TestEIP2718TransactionSigHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	descBytes := w.ToDescriptor().ToBytes()
-	if hash := s.Hash(emptyEip2718Tx, descBytes, extraParams); hash != common.HexToHash("516b2c7e70d806cfd9cdb89cecc3e0126e6483080ddc4d9b00c2d8518dfd0ec1") {
+	if hash := s.Hash(emptyEip2718Tx, descBytes, extraParams); hash != common.HexToHash512("c1121ef83b48a1e37da1207de8255348a6e8fa04cfe2b354d0ccf6b714ef3bb86f197fb024a4bbfc542e542d1cedeb79c9447529fba4f7647373b6ae2d4f79c6") {
 		t.Errorf("empty EIP-2718 transaction hash mismatch, got %x", hash)
 	}
-	if hash := s.Hash(signedEip2718Tx, signedEip2718Tx.Descriptor(), extraParams); hash != common.HexToHash("516b2c7e70d806cfd9cdb89cecc3e0126e6483080ddc4d9b00c2d8518dfd0ec1") {
+	if hash := s.Hash(signedEip2718Tx, signedEip2718Tx.Descriptor(), extraParams); hash != common.HexToHash512("c1121ef83b48a1e37da1207de8255348a6e8fa04cfe2b354d0ccf6b714ef3bb86f197fb024a4bbfc542e542d1cedeb79c9447529fba4f7647373b6ae2d4f79c6") {
 		t.Errorf("signed EIP-2718 transaction hash mismatch, got %x", hash)
 	}
 }
@@ -145,7 +145,7 @@ func TestEIP2930Signer(t *testing.T) {
 	tests := []struct {
 		tx             *Transaction
 		signer         Signer
-		wantSignerHash common.Hash
+		wantSignerHash common.Hash512
 		wantSenderErr  error
 		wantSignErr    error
 	}{
@@ -155,7 +155,7 @@ func TestEIP2930Signer(t *testing.T) {
 		{
 			tx:             tx0,
 			signer:         signer1,
-			wantSignerHash: common.HexToHash("0dd9694ffcf29a75b23fd87a7a8e8517bec9b80f14d39272f2dae01c2e42b5ba"),
+			wantSignerHash: common.HexToHash512("6a88787775f22945fa22ab22719068a09538d2ee08a3b3792798bacd7cc42bdb9bb9d961f4c1e71d057cd40396a83b0e9d06f1ea01e1f6b448036b44644cce13"),
 			wantSenderErr:  ErrInvalidChainId,
 		},
 		{
@@ -163,7 +163,7 @@ func TestEIP2930Signer(t *testing.T) {
 			tx:             tx1,
 			signer:         signer2,
 			wantSenderErr:  ErrInvalidChainId,
-			wantSignerHash: common.HexToHash("553a5b451f62e3bbc738c1a5ee6aafc927ef0bee6ce3035fff05391c28934ea2"),
+			wantSignerHash: common.HexToHash512("5a1092b49e19cdcdf9451e65b8cb77ab8b867510d62ac5eebca8428051a97405394ea960cc3be5374bde0bc56dc812d345903712cdc3e58d62bce38595549429"),
 			wantSignErr:    ErrInvalidChainId,
 		},
 		{
@@ -171,26 +171,26 @@ func TestEIP2930Signer(t *testing.T) {
 			tx:             tx2,
 			signer:         signer1,
 			wantSenderErr:  ErrInvalidChainId,
-			wantSignerHash: common.HexToHash("0dd9694ffcf29a75b23fd87a7a8e8517bec9b80f14d39272f2dae01c2e42b5ba"),
+			wantSignerHash: common.HexToHash512("6a88787775f22945fa22ab22719068a09538d2ee08a3b3792798bacd7cc42bdb9bb9d961f4c1e71d057cd40396a83b0e9d06f1ea01e1f6b448036b44644cce13"),
 			wantSignErr:    ErrInvalidChainId,
 		},
 		{
 			// qrvmone example
 			tx:             tx3,
 			signer:         signer1,
-			wantSignerHash: common.HexToHash("aed868fad46e7f5d4509f4b53ffd5e30dbcb86b39c4dbee90060666ca8e73ffe"),
+			wantSignerHash: common.HexToHash512("d72eb4b57a254e963fc9f34442e0ee82818ac9f262b9b538c583cb97361f94fadc6200630e5ef64f8a2613ff692c11a0ce4a67dfae3e1a4046bc2d4d80cfdb45"),
 		},
 		{
 			// qrvmone example
 			tx:             tx4,
 			signer:         signer1,
-			wantSignerHash: common.HexToHash("eb090eac470fc6383e3f4b070af7204751c322152d67d4a99d90c7e6a77e146e"),
+			wantSignerHash: common.HexToHash512("3fec21c369d4ff76f2faae19c58219f692877e37652edcadd22cb2dfac060c0bfb57955d59411f15bfb02bfe3cdcabd4add7e6fb95561b141fcb1d3fcb4d475c"),
 		},
 		{
 			// qrvmone example
 			tx:             tx5,
 			signer:         signer1,
-			wantSignerHash: common.HexToHash("74b586687a89d3c7f3c4f62382a218d2d750df9d8858ee5263d855d2f52de538"),
+			wantSignerHash: common.HexToHash512("9ae1ce5066c84ec9cabc91c3aa2183cd89c83c8e3c0c2dfd35730514f20b7cb636f1250bfe8eefdd99debe09175f253c2a0ef492783766963d1e86511140050c"),
 		},
 	}
 

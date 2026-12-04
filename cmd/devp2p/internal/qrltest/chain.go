@@ -73,6 +73,11 @@ func NewChain(dir string) (*Chain, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The chain contains transactions of these accounts, so each one continues
+	// from its nonce in the head state.
+	for addr, sender := range accounts {
+		sender.Nonce = state[addr].Nonce
+	}
 
 	return &Chain{
 		genesis: gen,

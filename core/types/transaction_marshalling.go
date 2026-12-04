@@ -45,7 +45,7 @@ type txJSON struct {
 	PublicKey   *hexutil.Bytes `json:"publicKey"`
 
 	// Only used for encoding:
-	Hash common.Hash `json:"hash"`
+	Hash common.Hash512 `json:"hash"`
 }
 
 // MarshalJSON marshals as JSON with a hash.

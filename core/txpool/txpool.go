@@ -289,7 +289,7 @@ func (p *TxPool) SetGasTip(tip *big.Int) {
 
 // Has returns an indicator whether the pool has a transaction cached with the
 // given hash.
-func (p *TxPool) Has(hash common.Hash) bool {
+func (p *TxPool) Has(hash common.Hash512) bool {
 	for _, subpool := range p.subpools {
 		if subpool.Has(hash) {
 			return true
@@ -299,7 +299,7 @@ func (p *TxPool) Has(hash common.Hash) bool {
 }
 
 // Get returns a transaction if it is contained in the pool, or nil otherwise.
-func (p *TxPool) Get(hash common.Hash) *types.Transaction {
+func (p *TxPool) Get(hash common.Hash512) *types.Transaction {
 	for _, subpool := range p.subpools {
 		if tx := subpool.Get(hash); tx != nil {
 			return tx
@@ -452,7 +452,7 @@ func (p *TxPool) Locals() []common.Address {
 
 // Status returns the known status (unknown/pending/queued) of a transaction
 // identified by its hash.
-func (p *TxPool) Status(hash common.Hash) TxStatus {
+func (p *TxPool) Status(hash common.Hash512) TxStatus {
 	for _, subpool := range p.subpools {
 		if status := subpool.Status(hash); status != TxStatusUnknown {
 			return status

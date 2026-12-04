@@ -2261,11 +2261,11 @@ func TestStatusCheck(t *testing.T) {
 		t.Fatalf("pool internal state corrupted: %v", err)
 	}
 	// Retrieve the status of each transaction and validate them
-	hashes := make([]common.Hash, len(txs))
+	hashes := make([]common.Hash512, len(txs))
 	for i, tx := range txs {
 		hashes[i] = tx.Hash()
 	}
-	hashes = append(hashes, common.Hash{})
+	hashes = append(hashes, common.Hash512{})
 	expect := []txpool.TxStatus{txpool.TxStatusPending, txpool.TxStatusPending, txpool.TxStatusQueued, txpool.TxStatusQueued, txpool.TxStatusUnknown}
 
 	for i := 0; i < len(hashes); i++ {

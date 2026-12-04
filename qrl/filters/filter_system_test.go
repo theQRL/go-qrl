@@ -258,7 +258,7 @@ func TestPendingTxFilter(t *testing.T) {
 			types.NewTx(&types.DynamicFeeTx{Nonce: 4, To: &to, Value: new(big.Int), Gas: 0, GasFeeCap: new(big.Int), Data: nil}),
 		}
 
-		hashes []common.Hash
+		hashes []common.Hash512
 	)
 
 	fid0 := api.NewPendingTransactionFilter(nil)
@@ -273,7 +273,7 @@ func TestPendingTxFilter(t *testing.T) {
 			t.Fatalf("Unable to retrieve logs: %v", err)
 		}
 
-		h := results.([]common.Hash)
+		h := results.([]common.Hash512)
 		hashes = append(hashes, h...)
 		if len(hashes) >= len(transactions) {
 			break
@@ -704,7 +704,7 @@ func TestPendingTxFilterDeadlock(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Filter should exist: %v\n", err)
 			}
-			if len(hashes.([]common.Hash)) > 0 {
+			if len(hashes.([]common.Hash512)) > 0 {
 				break
 			}
 			runtime.Gosched()

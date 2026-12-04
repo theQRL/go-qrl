@@ -63,11 +63,11 @@ var syncChallengeTimeout = 15 * time.Second // Time allowance for a node to repl
 type txPool interface {
 	// Has returns an indicator whether txpool has a transaction
 	// cached with the given hash.
-	Has(hash common.Hash) bool
+	Has(hash common.Hash512) bool
 
 	// Get retrieves the transaction from local txpool with given
 	// tx hash.
-	Get(hash common.Hash) *types.Transaction
+	Get(hash common.Hash512) *types.Transaction
 
 	// Add should add the given transactions to the pool.
 	Add(txs []*types.Transaction, local bool, sync bool) []error
@@ -182,7 +182,7 @@ func newHandler(config *handlerConfig) (*handler, error) {
 	// Construct the downloader (long sync)
 	h.downloader = downloader.New(config.Database, h.eventMux, h.chain, h.removePeer, h.enableSyncedFeatures)
 
-	fetchTx := func(peer string, hashes []common.Hash) error {
+	fetchTx := func(peer string, hashes []common.Hash512) error {
 		p := h.peers.peer(peer)
 		if p == nil {
 			return errors.New("unknown peer")
@@ -466,8 +466,8 @@ func (h *handler) BroadcastTransactions(txs types.Transactions) {
 		directCount int // Number of transactions sent directly to peers (duplicates included)
 		annCount    int // Number of transactions announced across all peers (duplicates included)
 
-		txset = make(map[*qrlPeer][]common.Hash) // Set peer->hash to transfer directly
-		annos = make(map[*qrlPeer][]common.Hash) // Set peer->hash to announce
+		txset = make(map[*qrlPeer][]common.Hash512) // Set peer->hash to transfer directly
+		annos = make(map[*qrlPeer][]common.Hash512) // Set peer->hash to announce
 
 	)
 	// Broadcast transactions to a batch of peers not knowing about it

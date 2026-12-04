@@ -47,7 +47,7 @@ type flatCallFrame struct {
 	Result              *flatCallResult `json:"result,omitempty"`
 	Subtraces           int             `json:"subtraces"`
 	TraceAddress        []int           `json:"traceAddress"`
-	TransactionHash     *common.Hash    `json:"transactionHash"`
+	TransactionHash     *common.Hash512 `json:"transactionHash"`
 	TransactionPosition uint64          `json:"transactionPosition"`
 	Type                string          `json:"type"`
 }
@@ -330,7 +330,7 @@ func fillCallFrameFromContext(callFrame *flatCallFrame, ctx *tracers.Context) {
 	if ctx.BlockNumber != nil {
 		callFrame.BlockNumber = ctx.BlockNumber.Uint64()
 	}
-	if ctx.TxHash != (common.Hash{}) {
+	if ctx.TxHash != (common.Hash512{}) {
 		callFrame.TransactionHash = &ctx.TxHash
 	}
 	callFrame.TransactionPosition = uint64(ctx.TxIndex)

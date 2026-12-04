@@ -640,8 +640,8 @@ on another peer connection using GetPooledTransactions.`)
 		// A transaction is about 7.5KB because of its signature.
 		count  = 200
 		txs    []*types.Transaction
-		hashes []common.Hash
-		set    = make(map[common.Hash]struct{})
+		hashes []common.Hash512
+		set    = make(map[common.Hash512]struct{})
 	)
 	for i := 0; i < count; i++ {
 		inner := &types.DynamicFeeTx{
@@ -712,7 +712,7 @@ the transactions using a GetPooledTransactions request.`)
 		// The node requests at most 32 transactions at a time (maxTxRetrievals).
 		count       = 32
 		from, nonce = s.chain.GetSender(1)
-		hashes      = make([]common.Hash, count)
+		hashes      = make([]common.Hash512, count)
 		txTypes     = make([]byte, count)
 		sizes       = make([]uint32, count)
 	)

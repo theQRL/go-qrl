@@ -379,11 +379,11 @@ func handleGetPooledTransactions(backend Backend, msg Decoder, peer *Peer) error
 	return peer.ReplyPooledTransactionsRLP(query.RequestId, hashes, txs)
 }
 
-func answerGetPooledTransactions(backend Backend, query GetPooledTransactionsRequest) ([]common.Hash, []rlp.RawValue) {
+func answerGetPooledTransactions(backend Backend, query GetPooledTransactionsRequest) ([]common.Hash512, []rlp.RawValue) {
 	// Gather transactions until the fetch or network limits is reached
 	var (
 		bytes  int
-		hashes []common.Hash
+		hashes []common.Hash512
 		txs    []rlp.RawValue
 	)
 	for i, hash := range query {
@@ -418,7 +418,7 @@ func handleTransactions(backend Backend, msg Decoder, peer *Peer) error {
 		return fmt.Errorf("%w: message %v: %v", errDecode, msg, err)
 	}
 	// Duplicate transactions are not allowed
-	seen := make(map[common.Hash]struct{})
+	seen := make(map[common.Hash512]struct{})
 	for i, tx := range txs {
 		// Validate and mark the remote transaction
 		if tx == nil {
@@ -445,7 +445,7 @@ func handlePooledTransactions(backend Backend, msg Decoder, peer *Peer) error {
 		return fmt.Errorf("%w: message %v: %v", errDecode, msg, err)
 	}
 	// Duplicate transactions are not allowed
-	seen := make(map[common.Hash]struct{})
+	seen := make(map[common.Hash512]struct{})
 	for i, tx := range txs.PooledTransactionsResponse {
 		// Validate and mark the remote transaction
 		if tx == nil {

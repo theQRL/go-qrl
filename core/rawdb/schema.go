@@ -165,7 +165,7 @@ func blockReceiptsKey(number uint64, hash common.Hash512) []byte {
 }
 
 // txLookupKey = txLookupPrefix + hash
-func txLookupKey(hash common.Hash) []byte {
+func txLookupKey(hash common.Hash512) []byte {
 	return append(txLookupPrefix, hash.Bytes()...)
 }
 

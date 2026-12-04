@@ -519,9 +519,9 @@ func (test *snapshotTest) checkEqual(state, checkstate *StateDB) error {
 		return fmt.Errorf("got GetRefund() == %d, want GetRefund() == %d",
 			state.GetRefund(), checkstate.GetRefund())
 	}
-	if !reflect.DeepEqual(state.GetLogs(common.Hash{}, 0, common.Hash512{}), checkstate.GetLogs(common.Hash{}, 0, common.Hash512{})) {
-		return fmt.Errorf("got GetLogs(common.Hash{}) == %v, want GetLogs(common.Hash{}) == %v",
-			state.GetLogs(common.Hash{}, 0, common.Hash512{}), checkstate.GetLogs(common.Hash{}, 0, common.Hash512{}))
+	if !reflect.DeepEqual(state.GetLogs(common.Hash512{}, 0, common.Hash512{}), checkstate.GetLogs(common.Hash512{}, 0, common.Hash512{})) {
+		return fmt.Errorf("got GetLogs(common.Hash512{}) == %v, want GetLogs(common.Hash512{}) == %v",
+			state.GetLogs(common.Hash512{}, 0, common.Hash512{}), checkstate.GetLogs(common.Hash512{}, 0, common.Hash512{}))
 	}
 	return nil
 }

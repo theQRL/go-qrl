@@ -286,11 +286,11 @@ func (b *QRLAPIBackend) GetPoolTransactions() (types.Transactions, error) {
 	return txs, nil
 }
 
-func (b *QRLAPIBackend) GetPoolTransaction(hash common.Hash) *types.Transaction {
+func (b *QRLAPIBackend) GetPoolTransaction(hash common.Hash512) *types.Transaction {
 	return b.qrl.txPool.Get(hash)
 }
 
-func (b *QRLAPIBackend) GetTransaction(ctx context.Context, txHash common.Hash) (*types.Transaction, common.Hash512, uint64, uint64, error) {
+func (b *QRLAPIBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error) {
 	tx, blockHash, blockNumber, index := rawdb.ReadTransaction(b.qrl.ChainDb(), txHash)
 	return tx, blockHash, blockNumber, index, nil
 }

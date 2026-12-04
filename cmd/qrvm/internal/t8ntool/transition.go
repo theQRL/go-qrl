@@ -87,7 +87,7 @@ func Transition(ctx *cli.Context) error {
 		err    error
 		tracer vm.QRVMLogger
 	)
-	var getTracer func(txIndex int, txHash common.Hash) (vm.QRVMLogger, error)
+	var getTracer func(txIndex int, txHash common.Hash512) (vm.QRVMLogger, error)
 
 	baseDir, err := createBasedir(ctx)
 	if err != nil {
@@ -108,7 +108,7 @@ func Transition(ctx *cli.Context) error {
 				prevFile.Close()
 			}
 		}()
-		getTracer = func(txIndex int, txHash common.Hash) (vm.QRVMLogger, error) {
+		getTracer = func(txIndex int, txHash common.Hash512) (vm.QRVMLogger, error) {
 			if prevFile != nil {
 				prevFile.Close()
 			}
@@ -120,7 +120,7 @@ func Transition(ctx *cli.Context) error {
 			return logger.NewJSONLogger(logConfig, traceFile), nil
 		}
 	} else {
-		getTracer = func(txIndex int, txHash common.Hash) (tracer vm.QRVMLogger, err error) {
+		getTracer = func(txIndex int, txHash common.Hash512) (tracer vm.QRVMLogger, err error) {
 			return nil, nil
 		}
 	}

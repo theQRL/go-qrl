@@ -93,7 +93,7 @@ const schema string = `
     # Transaction is a QRL transaction.
     type Transaction {
         # Hash is the hash of this transaction.
-        hash: Bytes32!
+        hash: Bytes64!
         # Nonce is the nonce of the account this transaction was generated with.
         nonce: Long!
         # Index is the index of this transaction in the parent block. This will
@@ -330,7 +330,7 @@ const schema string = `
         # Pending returns the current pending state.
         pending: Pending!
         # Transaction returns a transaction specified by its hash.
-        transaction(hash: Bytes32!): Transaction
+        transaction(hash: Bytes64!): Transaction
         # Logs returns log entries matching the provided filter.
         logs(filter: FilterCriteria!): [Log!]!
         # GasPrice returns the node's estimate of a gas price sufficient to
@@ -347,6 +347,6 @@ const schema string = `
 
     type Mutation {
         # SendRawTransaction sends an RLP-encoded transaction to the network.
-        sendRawTransaction(data: Bytes!): Bytes32!
+        sendRawTransaction(data: Bytes!): Bytes64!
     }
 `

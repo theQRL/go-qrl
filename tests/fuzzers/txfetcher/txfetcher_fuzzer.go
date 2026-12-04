@@ -85,11 +85,11 @@ func fuzz(input []byte) int {
 	rand := rand.New(rand.NewSource(0x3a29)) // Same used in package tests!!!
 
 	f := fetcher.NewTxFetcherForTests(
-		func(common.Hash) bool { return false },
+		func(common.Hash512) bool { return false },
 		func(txs []*types.Transaction) []error {
 			return make([]error, len(txs))
 		},
-		func(string, []common.Hash) error { return nil },
+		func(string, []common.Hash512) error { return nil },
 		nil,
 		clock, rand,
 	)
@@ -123,7 +123,7 @@ func fuzz(input []byte) int {
 
 			var (
 				announceIdxs = make([]int, announce)
-				announces    = make([]common.Hash, announce)
+				announces    = make([]common.Hash512, announce)
 				types        = make([]byte, announce)
 				sizes        = make([]uint32, announce)
 			)

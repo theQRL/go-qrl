@@ -28,12 +28,12 @@ import (
 	"golang.org/x/crypto/sha3"
 )
 
-// hasherPool holds LegacyKeccak256 hashers for prefixedRlpHash.
+// hasherPool holds LegacyKeccak256 hashers for bloom filters.
 var hasherPool = sync.Pool{
 	New: func() any { return sha3.NewLegacyKeccak256() },
 }
 
-// hasherPool512 holds LegacyKeccak512 hashers for rlpHash512.
+// hasherPool512 holds LegacyKeccak512 hashers for rlpHash512 and prefixedRlpHash.
 var hasherPool512 = sync.Pool{
 	New: func() any { return sha3.NewLegacyKeccak512() },
 }
@@ -70,11 +70,11 @@ func rlpHash512(x any) (h common.Hash512) {
 	return h
 }
 
-// prefixedRlpHash writes the prefix into the hasher before rlp-encoding x.
-// It's used for typed transactions.
-func prefixedRlpHash(prefix byte, x any) (h common.Hash) {
-	sha := hasherPool.Get().(crypto.KeccakState)
-	defer hasherPool.Put(sha)
+// prefixedRlpHash writes the prefix into the hasher before rlp-encoding x and
+// hashes with Keccak-512. It's used for typed transactions.
+func prefixedRlpHash(prefix byte, x any) (h common.Hash512) {
+	sha := hasherPool512.Get().(crypto.KeccakState)
+	defer hasherPool512.Put(sha)
 	sha.Reset()
 	sha.Write([]byte{prefix})
 	rlp.Encode(sha, x)

@@ -212,7 +212,7 @@ func (w *Withdrawal) Amount(ctx context.Context) hexutil.Uint64 {
 // backend and hash are mandatory; all others will be fetched when required.
 type Transaction struct {
 	r    *Resolver
-	hash common.Hash // Must be present after initialization
+	hash common.Hash512 // Must be present after initialization
 	mu   sync.Mutex
 	// mu protects following resources
 	tx    *types.Transaction
@@ -246,7 +246,7 @@ func (t *Transaction) resolve(ctx context.Context) (*types.Transaction, *Block) 
 	return t.tx, nil
 }
 
-func (t *Transaction) Hash(ctx context.Context) common.Hash {
+func (t *Transaction) Hash(ctx context.Context) common.Hash512 {
 	return t.hash
 }
 
@@ -1156,7 +1156,7 @@ func (r *Resolver) Pending(ctx context.Context) *Pending {
 	return &Pending{r}
 }
 
-func (r *Resolver) Transaction(ctx context.Context, args struct{ Hash common.Hash }) *Transaction {
+func (r *Resolver) Transaction(ctx context.Context, args struct{ Hash common.Hash512 }) *Transaction {
 	tx := &Transaction{
 		r:    r,
 		hash: args.Hash,
@@ -1169,10 +1169,10 @@ func (r *Resolver) Transaction(ctx context.Context, args struct{ Hash common.Has
 	return tx
 }
 
-func (r *Resolver) SendRawTransaction(ctx context.Context, args struct{ Data hexutil.Bytes }) (common.Hash, error) {
+func (r *Resolver) SendRawTransaction(ctx context.Context, args struct{ Data hexutil.Bytes }) (common.Hash512, error) {
 	tx := new(types.Transaction)
 	if err := tx.UnmarshalBinary(args.Data); err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	hash, err := qrlapi.SubmitTransaction(ctx, r.backend, tx)
 	return hash, err

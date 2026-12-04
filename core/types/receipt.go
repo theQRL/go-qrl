@@ -58,7 +58,7 @@ type Receipt struct {
 	Logs              []*Log `json:"logs"              gencodec:"required"`
 
 	// Implementation fields: These fields are added by gqrl when processing a transaction.
-	TxHash            common.Hash    `json:"transactionHash" gencodec:"required"`
+	TxHash            common.Hash512 `json:"transactionHash" gencodec:"required"`
 	ContractAddress   common.Address `json:"contractAddress"`
 	GasUsed           uint64         `json:"gasUsed" gencodec:"required"`
 	EffectiveGasPrice *big.Int       `json:"effectiveGasPrice" gencodec:"required"`

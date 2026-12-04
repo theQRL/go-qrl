@@ -237,7 +237,7 @@ func (tx *rpcTransaction) UnmarshalJSON(msg []byte) error {
 }
 
 // TransactionByHash returns the transaction with the given hash.
-func (qc *Client) TransactionByHash(ctx context.Context, hash common.Hash) (tx *types.Transaction, isPending bool, err error) {
+func (qc *Client) TransactionByHash(ctx context.Context, hash common.Hash512) (tx *types.Transaction, isPending bool, err error) {
 	var json *rpcTransaction
 	err = qc.c.CallContext(ctx, &json, "qrl_getTransactionByHash", hash)
 	if err != nil {
@@ -268,13 +268,13 @@ func (qc *Client) TransactionSender(ctx context.Context, tx *types.Transaction, 
 
 	// It was not found in cache, ask the server.
 	var meta struct {
-		Hash common.Hash
+		Hash common.Hash512
 		From common.Address
 	}
 	if err = qc.c.CallContext(ctx, &meta, "qrl_getTransactionByBlockHashAndIndex", block, hexutil.Uint64(index)); err != nil {
 		return common.Address{}, err
 	}
-	if meta.Hash == (common.Hash{}) || meta.Hash != tx.Hash() {
+	if meta.Hash == (common.Hash512{}) || meta.Hash != tx.Hash() {
 		return common.Address{}, errors.New("wrong inclusion block/index")
 	}
 	return meta.From, nil
@@ -313,7 +313,7 @@ func (qc *Client) TransactionInBlock(ctx context.Context, blockHash common.Hash5
 
 // TransactionReceipt returns the receipt of a transaction by transaction hash.
 // Note that the receipt is not available for pending transactions.
-func (qc *Client) TransactionReceipt(ctx context.Context, txHash common.Hash) (*types.Receipt, error) {
+func (qc *Client) TransactionReceipt(ctx context.Context, txHash common.Hash512) (*types.Receipt, error) {
 	var r *types.Receipt
 	err := qc.c.CallContext(ctx, &r, "qrl_getTransactionReceipt", txHash)
 	if err == nil && r == nil {

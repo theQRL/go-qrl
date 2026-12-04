@@ -85,7 +85,7 @@ func InitDatabaseFromFreezer(db qrldb.Database) {
 
 type blockTxHashes struct {
 	number uint64
-	hashes []common.Hash
+	hashes []common.Hash512
 }
 
 // iterateTransactions iterates over all transactions in the (canon) block
@@ -147,7 +147,7 @@ func iterateTransactions(db qrldb.Database, from uint64, to uint64, reverse bool
 				log.Warn("Failed to decode block body", "block", data.number, "error", err)
 				return
 			}
-			var hashes []common.Hash
+			var hashes []common.Hash512
 			for _, tx := range body.Transactions {
 				hashes = append(hashes, tx.Hash())
 			}

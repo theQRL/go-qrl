@@ -212,7 +212,7 @@ Two resulting files:
       "cumulativeGasUsed": "0x5208",
       "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
       "logs": null,
-      "transactionHash": "0x6973b7b3c04e2bd83821853ea3022a57604d903dd644f4a6289555a8c886c21d",
+      "transactionHash": "0xce4108675c4b2e2c37f7afb94d73e7826ca514d3e04208c0a780d91ce5b9ac24bc01de8226b4920590110ea737b78df69201d4cd25dc50545f6e548492bfb18f",
       "contractAddress": "Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
       "gasUsed": "0x5208",
       "effectiveGasPrice": "0x1",
@@ -264,7 +264,7 @@ Output:
         "cumulativeGasUsed": "0x5208",
         "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
         "logs": null,
-        "transactionHash": "0x0557bacce3375c98d806609b8d5043072f0b6a8bae45ae5a67a00d3a1a18d673",
+        "transactionHash": "0xce4108675c4b2e2c37f7afb94d73e7826ca514d3e04208c0a780d91ce5b9ac24bc01de8226b4920590110ea737b78df69201d4cd25dc50545f6e548492bfb18f",
         "contractAddress": "Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
         "gasUsed": "0x5208",
         "blockHash": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
@@ -392,12 +392,12 @@ The transaction tool is used to perform static validity checks on transactions s
 [
   {
     "address": "Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000002014ae9f42335b44f94ee97d6248c0f55f0ee16e",
-    "hash": "0x815bdb20d68fb0844a6efc5fa63ceecfdf1dbf920ab4f088bdcefbe33e402e52",
+    "hash": "0x2fa57cb031dfe75ef7e3de8a96bff95f9ff63eb4ce3c4f3d22776b66bb5d9ba4923b903035fb591892234bb444422c976f2c973edaa523420758553328eb6d20",
     "intrinsicGas": "0x5208"
   },
   {
     "address": "Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000002014ae9f42335b44f94ee97d6248c0f55f0ee16e",
-    "hash": "0x4e91af0609b40a35c409645a201f7c07f5bba8c51f853356ba92f459ce8821e7",
+    "hash": "0xee1b890c217f50ec9813d3e9fee8c4efdb01bdce867b21151f4ca8f0432903c202ead3fa80585a08ad25d31b8d8ab439745c38ced9bbc740f5b476515f5ac2c3",
     "intrinsicGas": "0x5208"
   }
 ]
@@ -474,8 +474,7 @@ hex-encoded byte values where applicable. Numeric and generic hex encodings may
 follow the [`execution-apis`](https://github.com/ethereum/execution-apis)
 conventions where they still apply, but VM64 fixed-width fields must use QRL
 widths: Q-prefixed 64-byte addresses; 64-byte topics, storage keys, storage
-values, code hashes, trie roots and block hashes; and 32-byte transaction
-identifiers.
+values, code hashes, trie roots, block hashes and transaction hashes.
 
 ## 512-bit state format
 
@@ -511,9 +510,20 @@ bytes. `BLOCKHASH` returns the full 64-byte hash. The engine API fields
 block hash parameters and results, and block hashes in `qrl/1` messages are all
 64 bytes. `prevRandao` stays 32 bytes.
 
-Transaction identifiers and signing digests retain their current formats. This
-change strengthens state and block hashing; it is not a claim that every
-cryptographic component in the protocol has the same quantum security level.
+A transaction hash is the Keccak-512 digest of the typed transaction encoding,
+`Keccak512(0x02 || rlp(tx))`. The digest that a transaction signature covers is
+`Keccak512(0x02 || rlp([chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gas,
+to, value, data, accessList, descriptor, extraParams]))`. Both are 64 bytes, as
+are `transactionHash` in receipts and logs, JSON-RPC transaction hash parameters
+and results, and transaction hashes in `qrl/1` messages. Signed messages and
+typed data are hashed with Keccak-512 as well: the digest of a message is
+`Keccak512("\x19QRL Signed Message:\n" || len(message) || message)`, and typed
+data uses Keccak-512 for its type, struct and domain hashes, each of which fills
+one 64-byte word. Signatures made over the earlier 32-byte digests do not verify.
+
+These changes strengthen state, block and transaction hashing; they are not a
+claim that every cryptographic component in the protocol has the same quantum
+security level.
 
 ## Testing
 

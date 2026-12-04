@@ -380,7 +380,7 @@ func clearComputedFieldsOnReceipts(receipts []*Receipt) []*Receipt {
 
 func clearComputedFieldsOnReceipt(receipt *Receipt) *Receipt {
 	cpy := *receipt
-	cpy.TxHash = common.Hash{0xff, 0xff, 0x11}
+	cpy.TxHash = common.Hash512{0xff, 0xff, 0x11}
 	cpy.BlockHash = common.Hash512{0xff, 0xff, 0x22}
 	cpy.BlockNumber = big.NewInt(math.MaxUint32)
 	cpy.TransactionIndex = math.MaxUint32
@@ -397,7 +397,7 @@ func clearComputedFieldsOnLogs(logs []*Log) []*Log {
 		cpy := *log
 		cpy.BlockNumber = math.MaxUint32
 		cpy.BlockHash = common.Hash512{}
-		cpy.TxHash = common.Hash{}
+		cpy.TxHash = common.Hash512{}
 		cpy.TxIndex = math.MaxUint32
 		cpy.Index = math.MaxUint32
 		l[i] = &cpy

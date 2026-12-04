@@ -404,7 +404,7 @@ func testSendTransactions(t *testing.T, protocol uint) {
 	// the transactions, subscribe to all inbound network events
 	backend := new(testQRLHandler)
 
-	anns := make(chan []common.Hash)
+	anns := make(chan []common.Hash512)
 	annSub := backend.txAnnounces.Subscribe(anns)
 	defer annSub.Unsubscribe()
 
@@ -415,7 +415,7 @@ func testSendTransactions(t *testing.T, protocol uint) {
 	go qrl.Handle(backend, sink)
 
 	// Make sure we get all the transactions on the correct channels
-	seen := make(map[common.Hash]struct{})
+	seen := make(map[common.Hash512]struct{})
 	for len(seen) < len(insert) {
 		switch protocol {
 		case qrl.QRL1:

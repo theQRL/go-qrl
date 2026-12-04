@@ -97,9 +97,9 @@ type StateDB struct {
 	refund uint64
 
 	// The tx context and all occurred logs in the scope of transaction.
-	thash   common.Hash
+	thash   common.Hash512
 	txIndex int
-	logs    map[common.Hash][]*types.Log
+	logs    map[common.Hash512][]*types.Log
 	logSize uint
 
 	// Preimages occurred seen by VM in the scope of block.
@@ -159,7 +159,7 @@ func New(root common.Hash512, db Database, snaps *snapshot.Tree) (*StateDB, erro
 		stateObjectsPending:  make(map[common.Address]struct{}),
 		stateObjectsDirty:    make(map[common.Address]struct{}),
 		stateObjectsDestruct: make(map[common.Address]*types.StateAccount),
-		logs:                 make(map[common.Hash][]*types.Log),
+		logs:                 make(map[common.Hash512][]*types.Log),
 		preimages:            make(map[common.Hash512][]byte),
 		journal:              newJournal(),
 		accessList:           newAccessList(),
@@ -218,7 +218,7 @@ func (s *StateDB) AddLog(log *types.Log) {
 
 // GetLogs returns the logs matching the specified transaction hash, and annotates
 // them with the given blockNumber and blockHash.
-func (s *StateDB) GetLogs(hash common.Hash, blockNumber uint64, blockHash common.Hash512) []*types.Log {
+func (s *StateDB) GetLogs(hash common.Hash512, blockNumber uint64, blockHash common.Hash512) []*types.Log {
 	logs := s.logs[hash]
 	for _, l := range logs {
 		l.BlockNumber = blockNumber
@@ -661,7 +661,7 @@ func (s *StateDB) Copy() *StateDB {
 		stateObjectsDirty:    make(map[common.Address]struct{}, len(s.journal.dirties)),
 		stateObjectsDestruct: make(map[common.Address]*types.StateAccount, len(s.stateObjectsDestruct)),
 		refund:               s.refund,
-		logs:                 make(map[common.Hash][]*types.Log, len(s.logs)),
+		logs:                 make(map[common.Hash512][]*types.Log, len(s.logs)),
 		logSize:              s.logSize,
 		preimages:            make(map[common.Hash512][]byte, len(s.preimages)),
 		journal:              newJournal(),
@@ -884,7 +884,7 @@ func (s *StateDB) IntermediateRoot(deleteEmptyObjects bool) common.Hash512 {
 // SetTxContext sets the current transaction hash and index which are
 // used when the QRVM emits new state logs. It should be invoked before
 // transaction execution.
-func (s *StateDB) SetTxContext(thash common.Hash, ti int) {
+func (s *StateDB) SetTxContext(thash common.Hash512, ti int) {
 	s.thash = thash
 	s.txIndex = ti
 }

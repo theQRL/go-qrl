@@ -106,12 +106,12 @@ func testRlpIterator(t *testing.T, txs, datasize int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var gotHashes []common.Hash
-	var expHashes []common.Hash
+	var gotHashes []common.Hash512
+	var expHashes []common.Hash512
 	for txIt.Next() {
 		// NOTE(rgeraldes24): ignore rlp metadata bytes(3): kind: case b < 0xC0(b9)
 		typeAndInnerRLP := txIt.Value()[3:]
-		gotHashes = append(gotHashes, crypto.Keccak256Hash([][]byte{typeAndInnerRLP}...))
+		gotHashes = append(gotHashes, crypto.Keccak512Hash([][]byte{typeAndInnerRLP}...))
 	}
 
 	var expBody types.Body
@@ -149,11 +149,11 @@ func BenchmarkHashing(b *testing.B) {
 		bodyRlp, _ = rlp.EncodeToBytes(block.Body())
 		blockRlp, _ = rlp.EncodeToBytes(block)
 	}
-	var got common.Hash
-	var hasher = sha3.NewLegacyKeccak256()
+	var got common.Hash512
+	var hasher = sha3.NewLegacyKeccak512()
 	b.Run("iteratorhashing", func(b *testing.B) {
 		for b.Loop() {
-			var hash common.Hash
+			var hash common.Hash512
 			it, err := rlp.NewListIterator(bodyRlp)
 			if err != nil {
 				b.Fatal(err)
@@ -172,7 +172,7 @@ func BenchmarkHashing(b *testing.B) {
 			}
 		}
 	})
-	var exp common.Hash
+	var exp common.Hash512
 	b.Run("fullbodyhashing", func(b *testing.B) {
 		for b.Loop() {
 			var body types.Body

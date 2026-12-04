@@ -203,7 +203,7 @@ func (qc *Client) SubscribeFullPendingTransactions(ctx context.Context, ch chan<
 }
 
 // SubscribePendingTransactions subscribes to new pending transaction hashes.
-func (qc *Client) SubscribePendingTransactions(ctx context.Context, ch chan<- common.Hash) (*rpc.ClientSubscription, error) {
+func (qc *Client) SubscribePendingTransactions(ctx context.Context, ch chan<- common.Hash512) (*rpc.ClientSubscription, error) {
 	return qc.c.QRLSubscribe(ctx, ch, "newPendingTransactions")
 }
 

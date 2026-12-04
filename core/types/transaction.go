@@ -329,9 +329,9 @@ func (tx *Transaction) Time() time.Time {
 }
 
 // Hash returns the transaction hash.
-func (tx *Transaction) Hash() common.Hash {
+func (tx *Transaction) Hash() common.Hash512 {
 	if hash := tx.hash.Load(); hash != nil {
-		return hash.(common.Hash)
+		return hash.(common.Hash512)
 	}
 	h := prefixedRlpHash(tx.Type(), tx.inner)
 	tx.hash.Store(h)
@@ -384,7 +384,7 @@ func (s Transactions) EncodeIndex(i int, w *bytes.Buffer) {
 func TxDifference(a, b Transactions) Transactions {
 	keep := make(Transactions, 0, len(a))
 
-	remove := make(map[common.Hash]struct{})
+	remove := make(map[common.Hash512]struct{})
 	for _, tx := range b {
 		remove[tx.Hash()] = struct{}{}
 	}
@@ -399,10 +399,10 @@ func TxDifference(a, b Transactions) Transactions {
 }
 
 // HashDifference returns a new set which is the difference between a and b.
-func HashDifference(a, b []common.Hash) []common.Hash {
-	keep := make([]common.Hash, 0, len(a))
+func HashDifference(a, b []common.Hash512) []common.Hash512 {
+	keep := make([]common.Hash512, 0, len(a))
 
-	remove := make(map[common.Hash]struct{})
+	remove := make(map[common.Hash512]struct{})
 	for _, hash := range b {
 		remove[hash] = struct{}{}
 	}

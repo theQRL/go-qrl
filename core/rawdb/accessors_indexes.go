@@ -29,7 +29,7 @@ import (
 
 // ReadTxLookupEntry retrieves the positional metadata associated with a transaction
 // hash to allow retrieving the transaction or receipt by hash.
-func ReadTxLookupEntry(db qrldb.Reader, hash common.Hash) *uint64 {
+func ReadTxLookupEntry(db qrldb.Reader, hash common.Hash512) *uint64 {
 	data, _ := db.Get(txLookupKey(hash))
 	if len(data) == 0 {
 		return nil
@@ -41,7 +41,7 @@ func ReadTxLookupEntry(db qrldb.Reader, hash common.Hash) *uint64 {
 
 // writeTxLookupEntry stores a positional metadata for a transaction,
 // enabling hash based transaction and receipt lookups.
-func writeTxLookupEntry(db qrldb.KeyValueWriter, hash common.Hash, numberBytes []byte) {
+func writeTxLookupEntry(db qrldb.KeyValueWriter, hash common.Hash512, numberBytes []byte) {
 	if err := db.Put(txLookupKey(hash), numberBytes); err != nil {
 		log.Crit("Failed to store transaction lookup entry", "err", err)
 	}
@@ -49,7 +49,7 @@ func writeTxLookupEntry(db qrldb.KeyValueWriter, hash common.Hash, numberBytes [
 
 // WriteTxLookupEntries is identical to WriteTxLookupEntry, but it works on
 // a list of hashes
-func WriteTxLookupEntries(db qrldb.KeyValueWriter, number uint64, hashes []common.Hash) {
+func WriteTxLookupEntries(db qrldb.KeyValueWriter, number uint64, hashes []common.Hash512) {
 	numberBytes := new(big.Int).SetUint64(number).Bytes()
 	for _, hash := range hashes {
 		writeTxLookupEntry(db, hash, numberBytes)
@@ -66,14 +66,14 @@ func WriteTxLookupEntriesByBlock(db qrldb.KeyValueWriter, block *types.Block) {
 }
 
 // DeleteTxLookupEntry removes all transaction data associated with a hash.
-func DeleteTxLookupEntry(db qrldb.KeyValueWriter, hash common.Hash) {
+func DeleteTxLookupEntry(db qrldb.KeyValueWriter, hash common.Hash512) {
 	if err := db.Delete(txLookupKey(hash)); err != nil {
 		log.Crit("Failed to delete transaction lookup entry", "err", err)
 	}
 }
 
 // DeleteTxLookupEntries removes all transaction lookups for a given block.
-func DeleteTxLookupEntries(db qrldb.KeyValueWriter, hashes []common.Hash) {
+func DeleteTxLookupEntries(db qrldb.KeyValueWriter, hashes []common.Hash512) {
 	for _, hash := range hashes {
 		DeleteTxLookupEntry(db, hash)
 	}
@@ -81,7 +81,7 @@ func DeleteTxLookupEntries(db qrldb.KeyValueWriter, hashes []common.Hash) {
 
 // ReadTransaction retrieves a specific transaction from the database, along with
 // its added positional metadata.
-func ReadTransaction(db qrldb.Reader, hash common.Hash) (*types.Transaction, common.Hash512, uint64, uint64) {
+func ReadTransaction(db qrldb.Reader, hash common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64) {
 	blockNumber := ReadTxLookupEntry(db, hash)
 	if blockNumber == nil {
 		return nil, common.Hash512{}, 0, 0
@@ -106,7 +106,7 @@ func ReadTransaction(db qrldb.Reader, hash common.Hash) (*types.Transaction, com
 
 // ReadReceipt retrieves a specific transaction receipt from the database, along with
 // its added positional metadata.
-func ReadReceipt(db qrldb.Reader, hash common.Hash, config *params.ChainConfig) (*types.Receipt, common.Hash512, uint64, uint64) {
+func ReadReceipt(db qrldb.Reader, hash common.Hash512, config *params.ChainConfig) (*types.Receipt, common.Hash512, uint64, uint64) {
 	// Retrieve the context of the receipt based on the transaction hash
 	blockNumber := ReadTxLookupEntry(db, hash)
 	if blockNumber == nil {

@@ -43,18 +43,18 @@ var (
 		types.NewTx(&types.DynamicFeeTx{Nonce: 9828766684487745566, To: &to3, Value: new(big.Int), Gas: 0, GasFeeCap: new(big.Int), Data: nil}),
 	}
 	// testTxsHashes is the hashes of the test transactions above
-	testTxsHashes = []common.Hash{testTxs[0].Hash(), testTxs[1].Hash(), testTxs[2].Hash(), testTxs[3].Hash()}
+	testTxsHashes = []common.Hash512{testTxs[0].Hash(), testTxs[1].Hash(), testTxs[2].Hash(), testTxs[3].Hash()}
 )
 
 type announce struct {
-	hash common.Hash
+	hash common.Hash512
 	kind byte
 	size uint32
 }
 
 type doTxNotify struct {
 	peer   string
-	hashes []common.Hash
+	hashes []common.Hash512
 	types  []byte
 	sizes  []uint32
 }
@@ -74,8 +74,8 @@ type isWaiting map[string][]announce
 
 type isScheduled struct {
 	tracking map[string][]announce
-	fetching map[string][]common.Hash
-	dangling map[string][]common.Hash
+	fetching map[string][]common.Hash512
+	dangling map[string][]common.Hash512
 }
 type isUnderpriced int
 
@@ -96,89 +96,89 @@ func TestTransactionFetcherWaiting(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				nil,
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
 			// Initial announcement to get something into the waitlist
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x01}, {0x02}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{111, 222}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x01}, {0x02}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{111, 222}},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-					{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 				},
 			}),
 			// Announce from a new peer to check that no overwrite happens
-			doTxNotify{peer: "B", hashes: []common.Hash{{0x03}, {0x04}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{333, 444}},
+			doTxNotify{peer: "B", hashes: []common.Hash512{{0x03}, {0x04}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{333, 444}},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-					{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 				},
 				"B": {
-					{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-					{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+					{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+					{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 				},
 			}),
 			// Announce clashing hashes but unique new peer
-			doTxNotify{peer: "C", hashes: []common.Hash{{0x01}, {0x04}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{111, 444}},
+			doTxNotify{peer: "C", hashes: []common.Hash512{{0x01}, {0x04}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{111, 444}},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-					{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 				},
 				"B": {
-					{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-					{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+					{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+					{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 				},
 				"C": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-					{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 				},
 			}),
 			// Announce existing and clashing hashes from existing peer. Clashes
 			// should not overwrite previous announcements.
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x01}, {0x03}, {0x05}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{999, 333, 555}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x01}, {0x03}, {0x05}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{999, 333, 555}},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-					{common.Hash{0x02}, types.DynamicFeeTxType, 222},
-					{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-					{common.Hash{0x05}, types.DynamicFeeTxType, 555},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
+					{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+					{common.Hash512{0x05}, types.DynamicFeeTxType, 555},
 				},
 				"B": {
-					{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-					{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+					{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+					{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 				},
 				"C": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-					{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 				},
 			}),
 			// Announce clashing hashes with conflicting metadata. Somebody will
 			// be in the wrong, but we don't know yet who.
-			doTxNotify{peer: "D", hashes: []common.Hash{{0x01}, {0x02}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{999, 222}},
+			doTxNotify{peer: "D", hashes: []common.Hash512{{0x01}, {0x02}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{999, 222}},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-					{common.Hash{0x02}, types.DynamicFeeTxType, 222},
-					{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-					{common.Hash{0x05}, types.DynamicFeeTxType, 555},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
+					{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+					{common.Hash512{0x05}, types.DynamicFeeTxType, 555},
 				},
 				"B": {
-					{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-					{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+					{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+					{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 				},
 				"C": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-					{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 				},
 				"D": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 999},
-					{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 999},
+					{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 				},
 			}),
 			isScheduled{tracking: nil, fetching: nil},
@@ -190,25 +190,25 @@ func TestTransactionFetcherWaiting(t *testing.T) {
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
-						{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-						{common.Hash{0x05}, types.DynamicFeeTxType, 555},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+						{common.Hash512{0x05}, types.DynamicFeeTxType, 555},
 					},
 					"B": {
-						{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-						{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+						{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+						{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 					},
 					"C": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 					},
 					"D": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 999},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 999},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{ // Depends on deterministic test randomizer
+				fetching: map[string][]common.Hash512{ // Depends on deterministic test randomizer
 					"A": {{0x03}, {0x05}},
 					"C": {{0x01}, {0x04}},
 					"D": {{0x02}},
@@ -216,72 +216,72 @@ func TestTransactionFetcherWaiting(t *testing.T) {
 			},
 			// Queue up a non-fetchable transaction and then trigger it with a new
 			// peer (weird case to test 1 line in the fetcher)
-			doTxNotify{peer: "C", hashes: []common.Hash{{0x06}, {0x07}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{666, 777}},
+			doTxNotify{peer: "C", hashes: []common.Hash512{{0x06}, {0x07}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{666, 777}},
 			isWaiting(map[string][]announce{
 				"C": {
-					{common.Hash{0x06}, types.DynamicFeeTxType, 666},
-					{common.Hash{0x07}, types.DynamicFeeTxType, 777},
+					{common.Hash512{0x06}, types.DynamicFeeTxType, 666},
+					{common.Hash512{0x07}, types.DynamicFeeTxType, 777},
 				},
 			}),
 			doWait{time: txArriveTimeout, step: true},
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
-						{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-						{common.Hash{0x05}, types.DynamicFeeTxType, 555},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+						{common.Hash512{0x05}, types.DynamicFeeTxType, 555},
 					},
 					"B": {
-						{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-						{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+						{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+						{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 					},
 					"C": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x04}, types.DynamicFeeTxType, 444},
-						{common.Hash{0x06}, types.DynamicFeeTxType, 666},
-						{common.Hash{0x07}, types.DynamicFeeTxType, 777},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
+						{common.Hash512{0x06}, types.DynamicFeeTxType, 666},
+						{common.Hash512{0x07}, types.DynamicFeeTxType, 777},
 					},
 					"D": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 999},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 999},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x03}, {0x05}},
 					"C": {{0x01}, {0x04}},
 					"D": {{0x02}},
 				},
 			},
-			doTxNotify{peer: "E", hashes: []common.Hash{{0x06}, {0x07}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{666, 777}},
+			doTxNotify{peer: "E", hashes: []common.Hash512{{0x06}, {0x07}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{666, 777}},
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
-						{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-						{common.Hash{0x05}, types.DynamicFeeTxType, 555},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+						{common.Hash512{0x05}, types.DynamicFeeTxType, 555},
 					},
 					"B": {
-						{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-						{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+						{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+						{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 					},
 					"C": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x04}, types.DynamicFeeTxType, 444},
-						{common.Hash{0x06}, types.DynamicFeeTxType, 666},
-						{common.Hash{0x07}, types.DynamicFeeTxType, 777},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
+						{common.Hash512{0x06}, types.DynamicFeeTxType, 666},
+						{common.Hash512{0x07}, types.DynamicFeeTxType, 777},
 					},
 					"D": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 999},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 999},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 					"E": {
-						{common.Hash{0x06}, types.DynamicFeeTxType, 666},
-						{common.Hash{0x07}, types.DynamicFeeTxType, 777},
+						{common.Hash512{0x06}, types.DynamicFeeTxType, 666},
+						{common.Hash512{0x07}, types.DynamicFeeTxType, 777},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x03}, {0x05}},
 					"C": {{0x01}, {0x04}},
 					"D": {{0x02}},
@@ -298,9 +298,9 @@ func TestTransactionFetcherSkipWaiting(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				nil,
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
@@ -308,14 +308,14 @@ func TestTransactionFetcherSkipWaiting(t *testing.T) {
 			// Push an initial announcement through to the scheduled stage
 			doTxNotify{
 				peer:   "A",
-				hashes: []common.Hash{{0x01}, {0x02}},
+				hashes: []common.Hash512{{0x01}, {0x02}},
 				types:  []byte{types.DynamicFeeTxType, types.DynamicFeeTxType},
 				sizes:  []uint32{111, 222},
 			},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-					{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 				},
 			}),
 			isScheduled{tracking: nil, fetching: nil},
@@ -325,56 +325,56 @@ func TestTransactionFetcherSkipWaiting(t *testing.T) {
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}, {0x02}},
 				},
 			},
 			// Announce overlaps from the same peer, ensure the new ones end up
 			// in stage one, and clashing ones don't get double tracked
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x02}, {0x03}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{222, 333}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x02}, {0x03}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{222, 333}},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x03}, types.DynamicFeeTxType, 333},
+					{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
 				},
 			}),
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}, {0x02}},
 				},
 			},
 			// Announce overlaps from a new peer, ensure new transactions end up
 			// in stage one and clashing ones get tracked for the new peer
-			doTxNotify{peer: "B", hashes: []common.Hash{{0x02}, {0x03}, {0x04}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{222, 333, 444}},
+			doTxNotify{peer: "B", hashes: []common.Hash512{{0x02}, {0x03}, {0x04}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{222, 333, 444}},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x03}, types.DynamicFeeTxType, 333},
+					{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
 				},
 				"B": {
-					{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-					{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+					{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+					{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 				},
 			}),
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 					"B": {
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}, {0x02}},
 				},
 			},
@@ -388,19 +388,19 @@ func TestTransactionFetcherSingletonRequesting(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				nil,
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
 			// Push an initial announcement through to the scheduled stage
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x01}, {0x02}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{111, 222}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x01}, {0x02}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{111, 222}},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-					{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 				},
 			}),
 			isScheduled{tracking: nil, fetching: nil},
@@ -410,31 +410,31 @@ func TestTransactionFetcherSingletonRequesting(t *testing.T) {
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}, {0x02}},
 				},
 			},
 			// Announce a new set of transactions from the same peer and ensure
 			// they do not start fetching since the peer is already busy
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x03}, {0x04}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{333, 444}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x03}, {0x04}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{333, 444}},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-					{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+					{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+					{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 				},
 			}),
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}, {0x02}},
 				},
 			},
@@ -443,39 +443,39 @@ func TestTransactionFetcherSingletonRequesting(t *testing.T) {
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
-						{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-						{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+						{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}, {0x02}},
 				},
 			},
 			// Announce a duplicate set of transactions from a new peer and ensure
 			// uniquely new ones start downloading, even if clashing.
-			doTxNotify{peer: "B", hashes: []common.Hash{{0x02}, {0x03}, {0x05}, {0x06}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType, types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{222, 333, 555, 666}},
+			doTxNotify{peer: "B", hashes: []common.Hash512{{0x02}, {0x03}, {0x05}, {0x06}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType, types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{222, 333, 555, 666}},
 			isWaiting(map[string][]announce{
 				"B": {
-					{common.Hash{0x05}, types.DynamicFeeTxType, 555},
-					{common.Hash{0x06}, types.DynamicFeeTxType, 666},
+					{common.Hash512{0x05}, types.DynamicFeeTxType, 555},
+					{common.Hash512{0x06}, types.DynamicFeeTxType, 666},
 				},
 			}),
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
-						{common.Hash{0x03}, types.DynamicFeeTxType, 333},
-						{common.Hash{0x04}, types.DynamicFeeTxType, 444},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
+						{common.Hash512{0x04}, types.DynamicFeeTxType, 444},
 					},
 					"B": {
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
-						{common.Hash{0x03}, types.DynamicFeeTxType, 333},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}, {0x02}},
 					"B": {{0x03}},
 				},
@@ -493,9 +493,9 @@ func TestTransactionFetcherFailedRescheduling(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				nil,
-				func(origin string, hashes []common.Hash) error {
+				func(origin string, hashes []common.Hash512) error {
 					<-proceed
 					return errors.New("peer disconnected")
 				},
@@ -504,11 +504,11 @@ func TestTransactionFetcherFailedRescheduling(t *testing.T) {
 		},
 		steps: []any{
 			// Push an initial announcement through to the scheduled stage
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x01}, {0x02}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{111, 222}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x01}, {0x02}}, types: []byte{types.DynamicFeeTxType, types.DynamicFeeTxType}, sizes: []uint32{111, 222}},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-					{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 				},
 			}),
 			isScheduled{tracking: nil, fetching: nil},
@@ -518,29 +518,29 @@ func TestTransactionFetcherFailedRescheduling(t *testing.T) {
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}, {0x02}},
 				},
 			},
 			// While the original peer is stuck in the request, push in an second
 			// data source.
-			doTxNotify{peer: "B", hashes: []common.Hash{{0x02}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{222}},
+			doTxNotify{peer: "B", hashes: []common.Hash512{{0x02}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{222}},
 			isWaiting(nil),
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 					"B": {
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}, {0x02}},
 				},
 			},
@@ -554,10 +554,10 @@ func TestTransactionFetcherFailedRescheduling(t *testing.T) {
 			isScheduled{
 				tracking: map[string][]announce{
 					"B": {
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"B": {{0x02}},
 				},
 			},
@@ -577,17 +577,17 @@ func TestTransactionFetcherCleanup(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
 			// Push an initial announcement through to the scheduled stage
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
 			isWaiting(map[string][]announce{
 				"A": {
 					{testTxsHashes[0], testTxs[0].Type(), uint32(testTxs[0].Size())},
@@ -603,7 +603,7 @@ func TestTransactionFetcherCleanup(t *testing.T) {
 						{testTxsHashes[0], testTxs[0].Type(), uint32(testTxs[0].Size())},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {testTxsHashes[0]},
 				},
 			},
@@ -621,17 +621,17 @@ func TestTransactionFetcherCleanupEmpty(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
 			// Push an initial announcement through to the scheduled stage
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
 			isWaiting(map[string][]announce{
 				"A": {
 					{testTxsHashes[0], testTxs[0].Type(), uint32(testTxs[0].Size())},
@@ -647,7 +647,7 @@ func TestTransactionFetcherCleanupEmpty(t *testing.T) {
 						{testTxsHashes[0], testTxs[0].Type(), uint32(testTxs[0].Size())},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {testTxsHashes[0]},
 				},
 			},
@@ -664,18 +664,18 @@ func TestTransactionFetcherMissingRescheduling(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
 			// Push an initial announcement through to the scheduled stage
 			doTxNotify{peer: "A",
-				hashes: []common.Hash{testTxsHashes[0], testTxsHashes[1], testTxsHashes[2]},
+				hashes: []common.Hash512{testTxsHashes[0], testTxsHashes[1], testTxsHashes[2]},
 				types:  []byte{testTxs[0].Type(), testTxs[1].Type(), testTxs[2].Type()},
 				sizes:  []uint32{uint32(testTxs[0].Size()), uint32(testTxs[1].Size()), uint32(testTxs[2].Size())},
 			},
@@ -698,7 +698,7 @@ func TestTransactionFetcherMissingRescheduling(t *testing.T) {
 						{testTxsHashes[2], testTxs[2].Type(), uint32(testTxs[2].Size())},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {testTxsHashes[0], testTxsHashes[1], testTxsHashes[2]},
 				},
 			},
@@ -711,7 +711,7 @@ func TestTransactionFetcherMissingRescheduling(t *testing.T) {
 						{testTxsHashes[2], testTxs[2].Type(), uint32(testTxs[2].Size())},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {testTxsHashes[2]},
 				},
 			},
@@ -725,18 +725,18 @@ func TestTransactionFetcherMissingCleanup(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
 			// Push an initial announcement through to the scheduled stage
 			doTxNotify{peer: "A",
-				hashes: []common.Hash{testTxsHashes[0], testTxsHashes[1]},
+				hashes: []common.Hash512{testTxsHashes[0], testTxsHashes[1]},
 				types:  []byte{testTxs[0].Type(), testTxs[1].Type()},
 				sizes:  []uint32{uint32(testTxs[0].Size()), uint32(testTxs[1].Size())},
 			},
@@ -757,7 +757,7 @@ func TestTransactionFetcherMissingCleanup(t *testing.T) {
 						{testTxsHashes[1], testTxs[1].Type(), uint32(testTxs[1].Size())},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {testTxsHashes[0], testTxsHashes[1]},
 				},
 			},
@@ -774,21 +774,21 @@ func TestTransactionFetcherBroadcasts(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
 			// Set up three transactions to be in different stats, waiting, queued and fetching
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
 			doWait{time: txArriveTimeout, step: true},
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[1]}, types: []byte{testTxs[1].Type()}, sizes: []uint32{uint32(testTxs[1].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[1]}, types: []byte{testTxs[1].Type()}, sizes: []uint32{uint32(testTxs[1].Size())}},
 			doWait{time: txArriveTimeout, step: true},
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[2]}, types: []byte{testTxs[2].Type()}, sizes: []uint32{uint32(testTxs[2].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[2]}, types: []byte{testTxs[2].Type()}, sizes: []uint32{uint32(testTxs[2].Size())}},
 
 			isWaiting(map[string][]announce{
 				"A": {
@@ -802,7 +802,7 @@ func TestTransactionFetcherBroadcasts(t *testing.T) {
 						{testTxsHashes[1], testTxs[1].Type(), uint32(testTxs[1].Size())},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {testTxsHashes[0]},
 				},
 			},
@@ -814,7 +814,7 @@ func TestTransactionFetcherBroadcasts(t *testing.T) {
 			isScheduled{
 				tracking: nil,
 				fetching: nil,
-				dangling: map[string][]common.Hash{
+				dangling: map[string][]common.Hash512{
 					"A": {testTxsHashes[0]},
 				},
 			},
@@ -830,49 +830,49 @@ func TestTransactionFetcherWaitTimerResets(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				nil,
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x01}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{111}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x01}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{111}},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
 				},
 			}),
 			isScheduled{nil, nil, nil},
 			doWait{time: txArriveTimeout / 2, step: false},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
 				},
 			}),
 			isScheduled{nil, nil, nil},
 
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x02}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{222}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x02}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{222}},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-					{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+					{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+					{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 				},
 			}),
 			isScheduled{nil, nil, nil},
 			doWait{time: txArriveTimeout / 2, step: true},
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+					{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 				},
 			}),
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}},
 				},
 			},
@@ -882,11 +882,11 @@ func TestTransactionFetcherWaitTimerResets(t *testing.T) {
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}},
 				},
 			},
@@ -900,11 +900,11 @@ func TestTransactionFetcherTimeoutRescheduling(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
@@ -912,7 +912,7 @@ func TestTransactionFetcherTimeoutRescheduling(t *testing.T) {
 			// Push an initial announcement through to the scheduled stage
 			doTxNotify{
 				peer:   "A",
-				hashes: []common.Hash{testTxsHashes[0]},
+				hashes: []common.Hash512{testTxsHashes[0]},
 				types:  []byte{testTxs[0].Type()},
 				sizes:  []uint32{uint32(testTxs[0].Size())},
 			},
@@ -927,7 +927,7 @@ func TestTransactionFetcherTimeoutRescheduling(t *testing.T) {
 				tracking: map[string][]announce{
 					"A": {{testTxsHashes[0], testTxs[0].Type(), uint32(testTxs[0].Size())}},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {testTxsHashes[0]},
 				},
 			},
@@ -937,14 +937,14 @@ func TestTransactionFetcherTimeoutRescheduling(t *testing.T) {
 			isScheduled{
 				tracking: nil,
 				fetching: nil,
-				dangling: map[string][]common.Hash{
+				dangling: map[string][]common.Hash512{
 					"A": {},
 				},
 			},
 			// Ensure that followup announcements don't get scheduled
 			doTxNotify{
 				peer:   "A",
-				hashes: []common.Hash{testTxsHashes[1]},
+				hashes: []common.Hash512{testTxsHashes[1]},
 				types:  []byte{testTxs[1].Type()},
 				sizes:  []uint32{uint32(testTxs[1].Size())},
 			},
@@ -954,7 +954,7 @@ func TestTransactionFetcherTimeoutRescheduling(t *testing.T) {
 					"A": {{testTxsHashes[1], testTxs[1].Type(), uint32(testTxs[1].Size())}},
 				},
 				fetching: nil,
-				dangling: map[string][]common.Hash{
+				dangling: map[string][]common.Hash512{
 					"A": {},
 				},
 			},
@@ -965,7 +965,7 @@ func TestTransactionFetcherTimeoutRescheduling(t *testing.T) {
 				tracking: map[string][]announce{
 					"A": {{testTxsHashes[1], testTxs[1].Type(), uint32(testTxs[1].Size())}},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {testTxsHashes[1]},
 				},
 			},
@@ -978,29 +978,29 @@ func TestTransactionFetcherTimeoutTimerResets(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				nil,
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x01}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{111}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x01}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{111}},
 			doWait{time: txArriveTimeout, step: true},
-			doTxNotify{peer: "B", hashes: []common.Hash{{0x02}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{222}},
+			doTxNotify{peer: "B", hashes: []common.Hash512{{0x02}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{222}},
 			doWait{time: txArriveTimeout, step: true},
 
 			isWaiting(nil),
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
 					},
 					"B": {
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}},
 					"B": {{0x02}},
 				},
@@ -1009,13 +1009,13 @@ func TestTransactionFetcherTimeoutTimerResets(t *testing.T) {
 			isScheduled{
 				tracking: map[string][]announce{
 					"B": {
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"B": {{0x02}},
 				},
-				dangling: map[string][]common.Hash{
+				dangling: map[string][]common.Hash512{
 					"A": {},
 				},
 			},
@@ -1023,7 +1023,7 @@ func TestTransactionFetcherTimeoutTimerResets(t *testing.T) {
 			isScheduled{
 				tracking: nil,
 				fetching: nil,
-				dangling: map[string][]common.Hash{
+				dangling: map[string][]common.Hash512{
 					"A": {},
 					"B": {},
 				},
@@ -1037,13 +1037,13 @@ func TestTransactionFetcherTimeoutTimerResets(t *testing.T) {
 func TestTransactionFetcherRateLimiting(t *testing.T) {
 	// Create a slew of transactions and announce them
 	var (
-		hashes    []common.Hash
+		hashes    []common.Hash512
 		ts        []byte
 		sizes     []uint32
 		announces []announce
 	)
 	for i := range maxTxAnnounces {
-		hash := common.Hash{byte(i / 256), byte(i % 256)}
+		hash := common.Hash512{byte(i / 256), byte(i % 256)}
 		hashes = append(hashes, hash)
 		ts = append(ts, types.DynamicFeeTxType)
 		sizes = append(sizes, 111)
@@ -1056,9 +1056,9 @@ func TestTransactionFetcherRateLimiting(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				nil,
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
@@ -1072,7 +1072,7 @@ func TestTransactionFetcherRateLimiting(t *testing.T) {
 				tracking: map[string][]announce{
 					"A": announces,
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": hashes[:maxTxRetrievals],
 				},
 			},
@@ -1086,9 +1086,9 @@ func TestTransactionFetcherBandwidthLimiting(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				nil,
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
@@ -1096,20 +1096,20 @@ func TestTransactionFetcherBandwidthLimiting(t *testing.T) {
 			// Announce mid size transactions from A to verify that multiple
 			// ones can be piled into a single request.
 			doTxNotify{peer: "A",
-				hashes: []common.Hash{{0x01}, {0x02}, {0x03}, {0x04}},
+				hashes: []common.Hash512{{0x01}, {0x02}, {0x03}, {0x04}},
 				types:  []byte{types.DynamicFeeTxType, types.DynamicFeeTxType, types.DynamicFeeTxType, types.DynamicFeeTxType},
 				sizes:  []uint32{48 * 1024, 48 * 1024, 48 * 1024, 48 * 1024},
 			},
 			// Announce exactly on the limit transactions to see that only one
 			// gets requested
 			doTxNotify{peer: "B",
-				hashes: []common.Hash{{0x05}, {0x06}},
+				hashes: []common.Hash512{{0x05}, {0x06}},
 				types:  []byte{types.DynamicFeeTxType, types.DynamicFeeTxType},
 				sizes:  []uint32{maxTxRetrievalSize, maxTxRetrievalSize},
 			},
 			// Announce oversized transactions to see that overflows are ok
 			doTxNotify{peer: "C",
-				hashes: []common.Hash{{0x07}, {0x08}},
+				hashes: []common.Hash512{{0x07}, {0x08}},
 				types:  []byte{types.DynamicFeeTxType, types.DynamicFeeTxType},
 				sizes:  []uint32{6 * (1 << 17), 6 * (1 << 17)},
 			},
@@ -1118,21 +1118,21 @@ func TestTransactionFetcherBandwidthLimiting(t *testing.T) {
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 48 * 1024},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 48 * 1024},
-						{common.Hash{0x03}, types.DynamicFeeTxType, 48 * 1024},
-						{common.Hash{0x04}, types.DynamicFeeTxType, 48 * 1024},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 48 * 1024},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 48 * 1024},
+						{common.Hash512{0x03}, types.DynamicFeeTxType, 48 * 1024},
+						{common.Hash512{0x04}, types.DynamicFeeTxType, 48 * 1024},
 					},
 					"B": {
-						{common.Hash{0x05}, types.DynamicFeeTxType, maxTxRetrievalSize},
-						{common.Hash{0x06}, types.DynamicFeeTxType, maxTxRetrievalSize},
+						{common.Hash512{0x05}, types.DynamicFeeTxType, maxTxRetrievalSize},
+						{common.Hash512{0x06}, types.DynamicFeeTxType, maxTxRetrievalSize},
 					},
 					"C": {
-						{common.Hash{0x07}, types.DynamicFeeTxType, 6 * (1 << 17)},
-						{common.Hash{0x08}, types.DynamicFeeTxType, 6 * (1 << 17)},
+						{common.Hash512{0x07}, types.DynamicFeeTxType, 6 * (1 << 17)},
+						{common.Hash512{0x08}, types.DynamicFeeTxType, 6 * (1 << 17)},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}, {0x02}, {0x03}, {0x04}},
 					"B": {{0x05}},
 					"C": {{0x07}},
@@ -1147,13 +1147,13 @@ func TestTransactionFetcherBandwidthLimiting(t *testing.T) {
 func TestTransactionFetcherDoSProtection(t *testing.T) {
 	// Create a slew of transactions and to announce them
 	var (
-		hashesA   []common.Hash
+		hashesA   []common.Hash512
 		typesA    []byte
 		sizesA    []uint32
 		announceA []announce
 	)
 	for i := range maxTxAnnounces + 1 {
-		hash := common.Hash{0x01, byte(i / 256), byte(i % 256)}
+		hash := common.Hash512{0x01, byte(i / 256), byte(i % 256)}
 		hashesA = append(hashesA, hash)
 		typesA = append(typesA, types.DynamicFeeTxType)
 		sizesA = append(sizesA, 111)
@@ -1165,13 +1165,13 @@ func TestTransactionFetcherDoSProtection(t *testing.T) {
 		})
 	}
 	var (
-		hashesB   []common.Hash
+		hashesB   []common.Hash512
 		typesB    []byte
 		sizesB    []uint32
 		announceB []announce
 	)
 	for i := range maxTxAnnounces + 1 {
-		hash := common.Hash{0x02, byte(i / 256), byte(i % 256)}
+		hash := common.Hash512{0x02, byte(i / 256), byte(i % 256)}
 		hashesB = append(hashesB, hash)
 		typesB = append(typesB, types.DynamicFeeTxType)
 		sizesB = append(sizesB, 111)
@@ -1185,9 +1185,9 @@ func TestTransactionFetcherDoSProtection(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				nil,
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
@@ -1211,13 +1211,13 @@ func TestTransactionFetcherDoSProtection(t *testing.T) {
 					"A": announceA[:maxTxAnnounces/2],
 					"B": announceB[:maxTxAnnounces/2-1],
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": hashesA[:maxTxRetrievals],
 					"B": hashesB[:maxTxRetrievals],
 				},
 			},
 			// Ensure that adding even one more hash results in dropping the hash
-			doTxNotify{peer: "A", hashes: []common.Hash{hashesA[maxTxAnnounces]}, types: []byte{typesA[maxTxAnnounces]}, sizes: []uint32{sizesA[maxTxAnnounces]}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{hashesA[maxTxAnnounces]}, types: []byte{typesA[maxTxAnnounces]}, sizes: []uint32{sizesA[maxTxAnnounces]}},
 			doTxNotify{peer: "B", hashes: hashesB[maxTxAnnounces-1 : maxTxAnnounces+1], types: typesB[maxTxAnnounces-1 : maxTxAnnounces+1], sizes: sizesB[maxTxAnnounces-1 : maxTxAnnounces+1]},
 
 			isWaiting(map[string][]announce{
@@ -1229,7 +1229,7 @@ func TestTransactionFetcherDoSProtection(t *testing.T) {
 					"A": announceA[:maxTxAnnounces/2],
 					"B": announceB[:maxTxAnnounces/2-1],
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": hashesA[:maxTxRetrievals],
 					"B": hashesB[:maxTxRetrievals],
 				},
@@ -1243,7 +1243,7 @@ func TestTransactionFetcherUnderpricedDedup(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					errs := make([]error, len(txs))
 					for i := range errs {
@@ -1255,14 +1255,14 @@ func TestTransactionFetcherUnderpricedDedup(t *testing.T) {
 					}
 					return errs
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
 			// Deliver a transaction through the fetcher, but reject as underpriced
 			doTxNotify{peer: "A",
-				hashes: []common.Hash{testTxsHashes[0], testTxsHashes[1]},
+				hashes: []common.Hash512{testTxsHashes[0], testTxsHashes[1]},
 				types:  []byte{testTxs[0].Type(), testTxs[1].Type()},
 				sizes:  []uint32{uint32(testTxs[0].Size()), uint32(testTxs[1].Size())},
 			},
@@ -1272,7 +1272,7 @@ func TestTransactionFetcherUnderpricedDedup(t *testing.T) {
 
 			// Try to announce the transaction again, ensure it's not scheduled back
 			doTxNotify{peer: "A",
-				hashes: []common.Hash{testTxsHashes[0], testTxsHashes[1], testTxsHashes[2]},
+				hashes: []common.Hash512{testTxsHashes[0], testTxsHashes[1], testTxsHashes[2]},
 				types:  []byte{testTxs[0].Type(), testTxs[1].Type(), testTxs[2].Type()},
 				sizes:  []uint32{uint32(testTxs[0].Size()), uint32(testTxs[1].Size()), uint32(testTxs[2].Size())},
 			}, // [2] is needed to force a step in the fetcher
@@ -1299,7 +1299,7 @@ func TestTransactionFetcherUnderpricedDoSProtection(t *testing.T) {
 		txs = append(txs, types.NewTx(&types.DynamicFeeTx{Nonce: rand.Uint64(), To: &to, Value: new(big.Int), Gas: 0, GasFeeCap: new(big.Int), Data: nil}))
 	}
 	var (
-		hashes []common.Hash
+		hashes []common.Hash512
 		ts     []byte
 		sizes  []uint32
 		annos  []announce
@@ -1331,7 +1331,7 @@ func TestTransactionFetcherUnderpricedDoSProtection(t *testing.T) {
 			tracking: map[string][]announce{
 				"A": annos[i*maxTxRetrievals : (i+1)*maxTxRetrievals],
 			},
-			fetching: map[string][]common.Hash{
+			fetching: map[string][]common.Hash512{
 				"A": hashes[i*maxTxRetrievals : (i+1)*maxTxRetrievals],
 			},
 		})
@@ -1343,7 +1343,7 @@ func TestTransactionFetcherUnderpricedDoSProtection(t *testing.T) {
 	testTransactionFetcher(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					errs := make([]error, len(txs))
 					for i := range errs {
@@ -1351,7 +1351,7 @@ func TestTransactionFetcherUnderpricedDoSProtection(t *testing.T) {
 					}
 					return errs
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
@@ -1359,7 +1359,7 @@ func TestTransactionFetcherUnderpricedDoSProtection(t *testing.T) {
 			// The preparation of the test has already been done in `steps`, add the last check
 			doTxNotify{
 				peer:   "A",
-				hashes: []common.Hash{hashes[maxTxUnderpricedSetSize]},
+				hashes: []common.Hash512{hashes[maxTxUnderpricedSetSize]},
 				types:  []byte{ts[maxTxUnderpricedSetSize]},
 				sizes:  []uint32{sizes[maxTxUnderpricedSetSize]},
 			},
@@ -1375,11 +1375,11 @@ func TestTransactionFetcherOutOfBoundDeliveries(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
@@ -1392,11 +1392,11 @@ func TestTransactionFetcherOutOfBoundDeliveries(t *testing.T) {
 			isScheduled{nil, nil, nil},
 
 			// Set up a few hashes into various stages
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
 			doWait{time: txArriveTimeout, step: true},
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[1]}, types: []byte{testTxs[1].Type()}, sizes: []uint32{uint32(testTxs[1].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[1]}, types: []byte{testTxs[1].Type()}, sizes: []uint32{uint32(testTxs[1].Size())}},
 			doWait{time: txArriveTimeout, step: true},
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[2]}, types: []byte{testTxs[2].Type()}, sizes: []uint32{uint32(testTxs[2].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[2]}, types: []byte{testTxs[2].Type()}, sizes: []uint32{uint32(testTxs[2].Size())}},
 
 			isWaiting(map[string][]announce{
 				"A": {
@@ -1410,7 +1410,7 @@ func TestTransactionFetcherOutOfBoundDeliveries(t *testing.T) {
 						{testTxsHashes[1], testTxs[1].Type(), uint32(testTxs[1].Size())},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {testTxsHashes[0]},
 				},
 			},
@@ -1420,7 +1420,7 @@ func TestTransactionFetcherOutOfBoundDeliveries(t *testing.T) {
 			isScheduled{
 				tracking: nil,
 				fetching: nil,
-				dangling: map[string][]common.Hash{
+				dangling: map[string][]common.Hash512{
 					"A": {testTxsHashes[0]},
 				},
 			},
@@ -1434,35 +1434,35 @@ func TestTransactionFetcherDrop(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
 			// Set up a few hashes into various stages
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x01}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{111}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x01}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{111}},
 			doWait{time: txArriveTimeout, step: true},
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x02}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{222}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x02}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{222}},
 			doWait{time: txArriveTimeout, step: true},
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x03}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{333}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x03}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{333}},
 
 			isWaiting(map[string][]announce{
 				"A": {
-					{common.Hash{0x03}, types.DynamicFeeTxType, 333},
+					{common.Hash512{0x03}, types.DynamicFeeTxType, 333},
 				},
 			}),
 			isScheduled{
 				tracking: map[string][]announce{
 					"A": {
-						{common.Hash{0x01}, types.DynamicFeeTxType, 111},
-						{common.Hash{0x02}, types.DynamicFeeTxType, 222},
+						{common.Hash512{0x01}, types.DynamicFeeTxType, 111},
+						{common.Hash512{0x02}, types.DynamicFeeTxType, 222},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}},
 				},
 			},
@@ -1472,7 +1472,7 @@ func TestTransactionFetcherDrop(t *testing.T) {
 			isScheduled{nil, nil, nil},
 
 			// Push the node into a dangling (timeout) state
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
 			doWait{time: txArriveTimeout, step: true},
 			isWaiting(nil),
 			isScheduled{
@@ -1481,7 +1481,7 @@ func TestTransactionFetcherDrop(t *testing.T) {
 						{testTxsHashes[0], testTxs[0].Type(), uint32(testTxs[0].Size())},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {testTxsHashes[0]},
 				},
 			},
@@ -1490,7 +1490,7 @@ func TestTransactionFetcherDrop(t *testing.T) {
 			isScheduled{
 				tracking: nil,
 				fetching: nil,
-				dangling: map[string][]common.Hash{
+				dangling: map[string][]common.Hash512{
 					"A": {},
 				},
 			},
@@ -1508,27 +1508,27 @@ func TestTransactionFetcherDropRescheduling(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
 			// Set up a few hashes into various stages
-			doTxNotify{peer: "A", hashes: []common.Hash{{0x01}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{111}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{{0x01}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{111}},
 			doWait{time: txArriveTimeout, step: true},
-			doTxNotify{peer: "B", hashes: []common.Hash{{0x01}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{111}},
+			doTxNotify{peer: "B", hashes: []common.Hash512{{0x01}}, types: []byte{types.DynamicFeeTxType}, sizes: []uint32{111}},
 
 			isWaiting(nil),
 			isScheduled{
 				tracking: map[string][]announce{
-					"A": {{common.Hash{0x01}, types.DynamicFeeTxType, 111}},
-					"B": {{common.Hash{0x01}, types.DynamicFeeTxType, 111}},
+					"A": {{common.Hash512{0x01}, types.DynamicFeeTxType, 111}},
+					"B": {{common.Hash512{0x01}, types.DynamicFeeTxType, 111}},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {{0x01}},
 				},
 			},
@@ -1537,9 +1537,9 @@ func TestTransactionFetcherDropRescheduling(t *testing.T) {
 			isWaiting(nil),
 			isScheduled{
 				tracking: map[string][]announce{
-					"B": {{common.Hash{0x01}, types.DynamicFeeTxType, 111}},
+					"B": {{common.Hash512{0x01}, types.DynamicFeeTxType, 111}},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"B": {{0x01}},
 				},
 			},
@@ -1554,11 +1554,11 @@ func TestInvalidAnnounceMetadata(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				func(peer string) { drop <- peer },
 			)
 		},
@@ -1566,7 +1566,7 @@ func TestInvalidAnnounceMetadata(t *testing.T) {
 			// Initial announcement to get something into the waitlist
 			doTxNotify{
 				peer:   "A",
-				hashes: []common.Hash{testTxsHashes[0], testTxsHashes[1]},
+				hashes: []common.Hash512{testTxsHashes[0], testTxsHashes[1]},
 				types:  []byte{testTxs[0].Type(), testTxs[1].Type()},
 				sizes:  []uint32{uint32(testTxs[0].Size()), uint32(testTxs[1].Size())},
 			},
@@ -1579,13 +1579,13 @@ func TestInvalidAnnounceMetadata(t *testing.T) {
 			// Announce from new peers conflicting transactions
 			doTxNotify{
 				peer:   "B",
-				hashes: []common.Hash{testTxsHashes[0]},
+				hashes: []common.Hash512{testTxsHashes[0]},
 				types:  []byte{testTxs[0].Type()},
 				sizes:  []uint32{1024 + uint32(testTxs[0].Size())},
 			},
 			doTxNotify{
 				peer:   "C",
-				hashes: []common.Hash{testTxsHashes[1]},
+				hashes: []common.Hash512{testTxsHashes[1]},
 				types:  []byte{1 + testTxs[1].Type()},
 				sizes:  []uint32{uint32(testTxs[1].Size())},
 			},
@@ -1617,7 +1617,7 @@ func TestInvalidAnnounceMetadata(t *testing.T) {
 						{testTxsHashes[1], 1 + testTxs[1].Type(), uint32(testTxs[1].Size())},
 					},
 				},
-				fetching: map[string][]common.Hash{
+				fetching: map[string][]common.Hash512{
 					"A": {testTxsHashes[0]},
 					"C": {testTxsHashes[1]},
 				},
@@ -1637,22 +1637,22 @@ func TestTransactionFetcherFuzzCrash01(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
 			// Get a transaction into fetching mode and make it dangling with a broadcast
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
 			doWait{time: txArriveTimeout, step: true},
 			doTxEnqueue{peer: "A", txs: []*types.Transaction{testTxs[0]}},
 
 			// Notify the dangling transaction once more and crash via a timeout
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
 			doWait{time: txFetchTimeout, step: true},
 		},
 	})
@@ -1665,22 +1665,22 @@ func TestTransactionFetcherFuzzCrash02(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
 		steps: []any{
 			// Get a transaction into fetching mode and make it dangling with a broadcast
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
 			doWait{time: txArriveTimeout, step: true},
 			doTxEnqueue{peer: "A", txs: []*types.Transaction{testTxs[0]}},
 
 			// Notify the dangling transaction once more, re-fetch, and crash via a drop and timeout
-			doTxNotify{peer: "B", hashes: []common.Hash{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
+			doTxNotify{peer: "B", hashes: []common.Hash512{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
 			doWait{time: txArriveTimeout, step: true},
 			doDrop("A"),
 			doWait{time: txFetchTimeout, step: true},
@@ -1695,11 +1695,11 @@ func TestTransactionFetcherFuzzCrash03(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error { return nil },
+				func(string, []common.Hash512) error { return nil },
 				nil,
 			)
 		},
@@ -1707,7 +1707,7 @@ func TestTransactionFetcherFuzzCrash03(t *testing.T) {
 			// Get a transaction into fetching mode and make it dangling with a broadcast
 			doTxNotify{
 				peer:   "A",
-				hashes: []common.Hash{testTxsHashes[0], testTxsHashes[1]},
+				hashes: []common.Hash512{testTxsHashes[0], testTxsHashes[1]},
 				types:  []byte{testTxs[0].Type(), testTxs[1].Type()},
 				sizes:  []uint32{uint32(testTxs[0].Size()), uint32(testTxs[1].Size())},
 			},
@@ -1715,7 +1715,7 @@ func TestTransactionFetcherFuzzCrash03(t *testing.T) {
 			doTxEnqueue{peer: "A", txs: []*types.Transaction{testTxs[0], testTxs[1]}},
 
 			// Notify the dangling transaction once more, partially deliver, clash&crash with a timeout
-			doTxNotify{peer: "B", hashes: []common.Hash{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
+			doTxNotify{peer: "B", hashes: []common.Hash512{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
 			doWait{time: txArriveTimeout, step: true},
 
 			doTxEnqueue{peer: "A", txs: []*types.Transaction{testTxs[1]}, direct: true},
@@ -1734,11 +1734,11 @@ func TestTransactionFetcherFuzzCrash04(t *testing.T) {
 	testTransactionFetcherParallel(t, txFetcherTest{
 		init: func() *TxFetcher {
 			return NewTxFetcher(
-				func(common.Hash) bool { return false },
+				func(common.Hash512) bool { return false },
 				func(txs []*types.Transaction) []error {
 					return make([]error, len(txs))
 				},
-				func(string, []common.Hash) error {
+				func(string, []common.Hash512) error {
 					<-proceed
 					return errors.New("peer disconnected")
 				},
@@ -1747,12 +1747,12 @@ func TestTransactionFetcherFuzzCrash04(t *testing.T) {
 		},
 		steps: []any{
 			// Get a transaction into fetching mode and make it dangling with a broadcast
-			doTxNotify{peer: "A", hashes: []common.Hash{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
+			doTxNotify{peer: "A", hashes: []common.Hash512{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
 			doWait{time: txArriveTimeout, step: true},
 			doTxEnqueue{peer: "A", txs: []*types.Transaction{testTxs[0]}},
 
 			// Notify the dangling transaction once more, re-fetch, and crash via an in-flight disconnect
-			doTxNotify{peer: "B", hashes: []common.Hash{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
+			doTxNotify{peer: "B", hashes: []common.Hash512{testTxsHashes[0]}, types: []byte{testTxs[0].Type()}, sizes: []uint32{uint32(testTxs[0].Size())}},
 			doWait{time: txArriveTimeout, step: true},
 			doFunc(func() {
 				proceed <- struct{}{} // Allow peer A to return the failure
@@ -2012,7 +2012,7 @@ func testTransactionFetcher(t *testing.T, tt txFetcherTest) {
 			// Check that all transaction announces that are scheduled for
 			// retrieval but not actively being downloaded are tracked only
 			// in the stage 2 `announced` map.
-			var queued []common.Hash
+			var queued []common.Hash512
 			for _, announces := range step.tracking {
 				for _, ann := range announces {
 					var found bool
@@ -2075,7 +2075,7 @@ func containsAnnounce(slice []announce, ann announce) bool {
 
 // containsHashInAnnounces returns whether a hash is contained within a slice
 // of announcements.
-func containsHashInAnnounces(slice []announce, hash common.Hash) bool {
+func containsHashInAnnounces(slice []announce, hash common.Hash512) bool {
 	for _, have := range slice {
 		if have.hash == hash {
 			return true
@@ -2087,7 +2087,7 @@ func containsHashInAnnounces(slice []announce, hash common.Hash) bool {
 // Tests that a transaction is forgotten after the timeout.
 func TestTransactionForgotten(t *testing.T) {
 	fetcher := NewTxFetcher(
-		func(common.Hash) bool { return false },
+		func(common.Hash512) bool { return false },
 		func(txs []*types.Transaction) []error {
 			errs := make([]error, len(txs))
 			for i := range errs {
@@ -2095,7 +2095,7 @@ func TestTransactionForgotten(t *testing.T) {
 			}
 			return errs
 		},
-		func(string, []common.Hash) error { return nil },
+		func(string, []common.Hash512) error { return nil },
 		func(string) {},
 	)
 	fetcher.Start()

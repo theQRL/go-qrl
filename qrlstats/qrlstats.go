@@ -583,7 +583,7 @@ type blockStats struct {
 
 // txStats is the information to report about individual transactions.
 type txStats struct {
-	Hash common.Hash `json:"hash"`
+	Hash common.Hash512 `json:"hash"`
 }
 
 // reportBlock retrieves the current chain head and reports it to the stats server.

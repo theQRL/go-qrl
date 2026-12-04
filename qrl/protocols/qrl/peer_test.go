@@ -70,16 +70,16 @@ func TestPeerSet(t *testing.T) {
 
 	// add 10 items
 	for i := 0; i < size*2; i++ {
-		s.Add(common.Hash{byte(i)})
+		s.Add(common.Hash512{byte(i)})
 	}
 
 	if s.Cardinality() != size {
 		t.Fatalf("wrong size, expected %d but found %d", size, s.Cardinality())
 	}
 
-	vals := []common.Hash{}
+	vals := []common.Hash512{}
 	for i := 10; i < 20; i++ {
-		vals = append(vals, common.Hash{byte(i)})
+		vals = append(vals, common.Hash512{byte(i)})
 	}
 
 	// add item in batch

@@ -129,7 +129,7 @@ type Backend interface {
 //
 // The hash is calculated as
 //
-//	keccak256("\x19QRL Signed Message:\n"${message length}${message}).
+//	keccak512("\x19QRL Signed Message:\n"${message length}${message}).
 //
 // This gives context to the signed message and prevents signing of transactions.
 func TextHash(data []byte) []byte {
@@ -142,12 +142,12 @@ func TextHash(data []byte) []byte {
 //
 // The hash is calculated as
 //
-//	keccak256("\x19QRL Signed Message:\n"${message length}${message}).
+//	keccak512("\x19QRL Signed Message:\n"${message length}${message}).
 //
 // This gives context to the signed message and prevents signing of transactions.
 func TextAndHash(data []byte) ([]byte, string) {
 	msg := fmt.Sprintf("\x19QRL Signed Message:\n%d%s", len(data), data)
-	hasher := sha3.NewLegacyKeccak256()
+	hasher := sha3.NewLegacyKeccak512()
 	hasher.Write([]byte(msg))
 	return hasher.Sum(nil), msg
 }

@@ -376,7 +376,7 @@ func testSubscribePendingTransactions(t *testing.T, client *rpc.Client) {
 	qc := New(client)
 	qrlcl := qrlclient.NewClient(client)
 	// Subscribe to Transactions
-	ch := make(chan common.Hash)
+	ch := make(chan common.Hash512)
 	qc.SubscribePendingTransactions(t.Context(), ch)
 	// Send a transaction
 	chainID, err := qrlcl.ChainID(t.Context())

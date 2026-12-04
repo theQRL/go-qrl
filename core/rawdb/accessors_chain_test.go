@@ -672,7 +672,7 @@ type fullLogRLP struct {
 	Topics      []common.LogTopic
 	Data        []byte
 	BlockNumber uint64
-	TxHash      common.Hash
+	TxHash      common.Hash512
 	TxIndex     uint
 	BlockHash   common.Hash512
 	Index       uint
