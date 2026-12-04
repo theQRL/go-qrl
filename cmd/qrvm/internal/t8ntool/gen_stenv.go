@@ -18,7 +18,7 @@ var _ = (*stEnvMarshaling)(nil)
 func (s stEnv) MarshalJSON() ([]byte, error) {
 	type stEnv struct {
 		Coinbase        common.Address                         `json:"currentCoinbase"   gencodec:"required"`
-		Random          *math.HexOrDecimal256                  `json:"currentRandom"`
+		Random          *math.HexOrDecimal512                  `json:"currentRandom"`
 		ParentBaseFee   *math.HexOrDecimal256                  `json:"parentBaseFee,omitempty"`
 		ParentGasUsed   math.HexOrDecimal64                    `json:"parentGasUsed,omitempty"`
 		ParentGasLimit  math.HexOrDecimal64                    `json:"parentGasLimit,omitempty"`
@@ -32,7 +32,7 @@ func (s stEnv) MarshalJSON() ([]byte, error) {
 	}
 	var enc stEnv
 	enc.Coinbase = s.Coinbase
-	enc.Random = (*math.HexOrDecimal256)(s.Random)
+	enc.Random = (*math.HexOrDecimal512)(s.Random)
 	enc.ParentBaseFee = (*math.HexOrDecimal256)(s.ParentBaseFee)
 	enc.ParentGasUsed = math.HexOrDecimal64(s.ParentGasUsed)
 	enc.ParentGasLimit = math.HexOrDecimal64(s.ParentGasLimit)
@@ -50,7 +50,7 @@ func (s stEnv) MarshalJSON() ([]byte, error) {
 func (s *stEnv) UnmarshalJSON(input []byte) error {
 	type stEnv struct {
 		Coinbase        *common.Address                        `json:"currentCoinbase"   gencodec:"required"`
-		Random          *math.HexOrDecimal256                  `json:"currentRandom"`
+		Random          *math.HexOrDecimal512                  `json:"currentRandom"`
 		ParentBaseFee   *math.HexOrDecimal256                  `json:"parentBaseFee,omitempty"`
 		ParentGasUsed   *math.HexOrDecimal64                   `json:"parentGasUsed,omitempty"`
 		ParentGasLimit  *math.HexOrDecimal64                   `json:"parentGasLimit,omitempty"`

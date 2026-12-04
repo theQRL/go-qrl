@@ -22,7 +22,7 @@ func (e ExecutableData) MarshalJSON() ([]byte, error) {
 		StateRoot     common.Hash512      `json:"stateRoot"     gencodec:"required"`
 		ReceiptsRoot  common.Hash512      `json:"receiptsRoot"  gencodec:"required"`
 		LogsBloom     hexutil.Bytes       `json:"logsBloom"     gencodec:"required"`
-		Random        common.Hash         `json:"prevRandao"    gencodec:"required"`
+		Random        common.Hash512      `json:"prevRandao"    gencodec:"required"`
 		Number        hexutil.Uint64      `json:"blockNumber"   gencodec:"required"`
 		GasLimit      hexutil.Uint64      `json:"gasLimit"      gencodec:"required"`
 		GasUsed       hexutil.Uint64      `json:"gasUsed"       gencodec:"required"`
@@ -65,7 +65,7 @@ func (e *ExecutableData) UnmarshalJSON(input []byte) error {
 		StateRoot     *common.Hash512     `json:"stateRoot"     gencodec:"required"`
 		ReceiptsRoot  *common.Hash512     `json:"receiptsRoot"  gencodec:"required"`
 		LogsBloom     *hexutil.Bytes      `json:"logsBloom"     gencodec:"required"`
-		Random        *common.Hash        `json:"prevRandao"    gencodec:"required"`
+		Random        *common.Hash512     `json:"prevRandao"    gencodec:"required"`
 		Number        *hexutil.Uint64     `json:"blockNumber"   gencodec:"required"`
 		GasLimit      *hexutil.Uint64     `json:"gasLimit"      gencodec:"required"`
 		GasUsed       *hexutil.Uint64     `json:"gasUsed"       gencodec:"required"`

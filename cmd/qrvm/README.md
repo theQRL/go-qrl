@@ -442,7 +442,7 @@ type Header struct {
         GasUsed         uint64          `json:"gasUsed"`
         Time            uint64          `json:"timestamp"        gencodec:"required"`
         Extra           []byte          `json:"extraData"`
-        Random          common.Hash     `json:"prevRandao"`
+        Random          common.Hash512  `json:"prevRandao"`
         BaseFee         *big.Int        `json:"baseFeePerGas"`
         WithdrawalsHash *common.Hash512    `json:"withdrawalsRoot"`
 }
@@ -508,7 +508,8 @@ A block hash is the Keccak-512 digest of the header RLP, and `parentHash` is 64
 bytes. `BLOCKHASH` returns the full 64-byte hash. The engine API fields
 `blockHash`, `parentHash`, `latestValidHash` and the fork-choice hashes, JSON-RPC
 block hash parameters and results, and block hashes in `qrl/1` messages are all
-64 bytes. `prevRandao` stays 32 bytes.
+64 bytes. `prevRandao` is 64 bytes as well, in the header, the engine API and
+genesis `mixHash`, and `PREVRANDAO` pushes all of it.
 
 A transaction hash is the Keccak-512 digest of the typed transaction encoding,
 `Keccak512(0x02 || rlp(tx))`. The digest that a transaction signature covers is

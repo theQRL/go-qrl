@@ -22,7 +22,7 @@ func (g Genesis) MarshalJSON() ([]byte, error) {
 		Timestamp  math.HexOrDecimal64               `json:"timestamp"`
 		ExtraData  hexutil.Bytes                     `json:"extraData"`
 		GasLimit   math.HexOrDecimal64               `json:"gasLimit"   gencodec:"required"`
-		Mixhash    common.Hash                       `json:"mixHash"`
+		Mixhash    common.Hash512                    `json:"mixHash"`
 		Coinbase   common.Address                    `json:"coinbase"`
 		Alloc      map[common.Address]GenesisAccount `json:"alloc"      gencodec:"required"`
 		Number     math.HexOrDecimal64               `json:"number"`
@@ -52,7 +52,7 @@ func (g *Genesis) UnmarshalJSON(input []byte) error {
 		Timestamp  *math.HexOrDecimal64              `json:"timestamp"`
 		ExtraData  *hexutil.Bytes                    `json:"extraData"`
 		GasLimit   *math.HexOrDecimal64              `json:"gasLimit"   gencodec:"required"`
-		Mixhash    *common.Hash                      `json:"mixHash"`
+		Mixhash    *common.Hash512                   `json:"mixHash"`
 		Coinbase   *common.Address                   `json:"coinbase"`
 		Alloc      map[common.Address]GenesisAccount `json:"alloc"      gencodec:"required"`
 		Number     *math.HexOrDecimal64              `json:"number"`

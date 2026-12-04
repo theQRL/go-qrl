@@ -33,7 +33,7 @@ import (
 // be built.
 type PayloadAttributes struct {
 	Timestamp             uint64              `json:"timestamp"             gencodec:"required"`
-	Random                common.Hash         `json:"prevRandao"            gencodec:"required"`
+	Random                common.Hash512      `json:"prevRandao"            gencodec:"required"`
 	SuggestedFeeRecipient common.Address      `json:"suggestedFeeRecipient" gencodec:"required"`
 	Withdrawals           []*types.Withdrawal `json:"withdrawals"`
 }
@@ -52,7 +52,7 @@ type ExecutableData struct {
 	StateRoot     common.Hash512      `json:"stateRoot"     gencodec:"required"`
 	ReceiptsRoot  common.Hash512      `json:"receiptsRoot"  gencodec:"required"`
 	LogsBloom     []byte              `json:"logsBloom"     gencodec:"required"`
-	Random        common.Hash         `json:"prevRandao"    gencodec:"required"`
+	Random        common.Hash512      `json:"prevRandao"    gencodec:"required"`
 	Number        uint64              `json:"blockNumber"   gencodec:"required"`
 	GasLimit      uint64              `json:"gasLimit"      gencodec:"required"`
 	GasUsed       uint64              `json:"gasUsed"       gencodec:"required"`

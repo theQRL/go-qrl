@@ -94,7 +94,7 @@ type stEnv struct {
 }
 
 type stEnvMarshaling struct {
-	Random    *math.HexOrDecimal256
+	Random    *math.HexOrDecimal512
 	GasLimit  math.HexOrDecimal64
 	Number    math.HexOrDecimal64
 	Timestamp math.HexOrDecimal64
@@ -270,7 +270,7 @@ func (t *StateTest) RunNoVerify(subtest StateSubtest, vmconfig vm.Config, snapsh
 	context.BaseFee = baseFee
 	context.Random = nil
 	if t.json.Env.Random != nil {
-		rnd := common.BigToHash(t.json.Env.Random)
+		rnd := common.BigToHash512(t.json.Env.Random)
 		context.Random = &rnd
 	}
 	qrvm := vm.NewQRVM(context, txContext, statedb, config, vmconfig)
@@ -341,7 +341,7 @@ func (t *StateTest) genesis(config *params.ChainConfig) *core.Genesis {
 	}
 	if t.json.Env.Random != nil {
 		// Post-Merge
-		genesis.Mixhash = common.BigToHash(t.json.Env.Random)
+		genesis.Mixhash = common.BigToHash512(t.json.Env.Random)
 	}
 	return genesis
 }

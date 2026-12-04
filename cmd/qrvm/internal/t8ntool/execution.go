@@ -74,7 +74,7 @@ type stEnv struct {
 
 type stEnvMarshaling struct {
 	Coinbase        common.Address
-	Random          *math.HexOrDecimal256
+	Random          *math.HexOrDecimal512
 	ParentBaseFee   *math.HexOrDecimal256
 	ParentGasUsed   math.HexOrDecimal64
 	ParentGasLimit  math.HexOrDecimal64
@@ -135,7 +135,7 @@ func (pre *Prestate) Apply(vmConfig vm.Config, chainConfig *params.ChainConfig,
 	}
 	// If random is defined, add it to the vmContext.
 	if pre.Env.Random != nil {
-		rnd := common.BigToHash(pre.Env.Random)
+		rnd := common.BigToHash512(pre.Env.Random)
 		vmContext.Random = &rnd
 	}
 

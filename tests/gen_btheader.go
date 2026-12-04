@@ -19,7 +19,7 @@ func (b btHeader) MarshalJSON() ([]byte, error) {
 	type btHeader struct {
 		Bloom            types.Bloom
 		Coinbase         common.Address
-		MixHash          common.Hash
+		MixHash          common.Hash512
 		Number           *math.HexOrDecimal256
 		Hash             common.Hash512
 		ParentHash       common.Hash512
@@ -57,7 +57,7 @@ func (b *btHeader) UnmarshalJSON(input []byte) error {
 	type btHeader struct {
 		Bloom            *types.Bloom
 		Coinbase         *common.Address
-		MixHash          *common.Hash
+		MixHash          *common.Hash512
 		Number           *math.HexOrDecimal256
 		Hash             *common.Hash512
 		ParentHash       *common.Hash512

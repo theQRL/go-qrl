@@ -43,7 +43,7 @@ type header struct {
 	GasUsed         uint64          `json:"gasUsed"`
 	Time            uint64          `json:"timestamp"        gencodec:"required"`
 	Extra           []byte          `json:"extraData"`
-	Random          common.Hash     `json:"prevRandao"`
+	Random          common.Hash512  `json:"prevRandao"`
 	BaseFee         *big.Int        `json:"baseFeePerGas"    gencodec:"required"`
 	WithdrawalsHash *common.Hash512 `json:"withdrawalsRoot"`
 }

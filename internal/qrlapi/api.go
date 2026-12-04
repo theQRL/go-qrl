@@ -616,7 +616,7 @@ type BlockOverrides struct {
 	Time     *hexutil.Uint64
 	GasLimit *hexutil.Uint64
 	Coinbase *common.Address
-	Random   *common.Hash
+	Random   *common.Hash512
 	BaseFee  *hexutil.Big
 }
 

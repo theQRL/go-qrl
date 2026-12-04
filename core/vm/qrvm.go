@@ -55,12 +55,12 @@ type BlockContext struct {
 	GetHash GetHashFunc
 
 	// Block information
-	Coinbase    common.Address // Provides information for COINBASE
-	GasLimit    uint64         // Provides information for GASLIMIT
-	BlockNumber *big.Int       // Provides information for NUMBER
-	Time        uint64         // Provides information for TIME
-	BaseFee     *big.Int       // Provides information for BASEFEE
-	Random      *common.Hash   // Provides information for PREVRANDAO
+	Coinbase    common.Address  // Provides information for COINBASE
+	GasLimit    uint64          // Provides information for GASLIMIT
+	BlockNumber *big.Int        // Provides information for NUMBER
+	Time        uint64          // Provides information for TIME
+	BaseFee     *big.Int        // Provides information for BASEFEE
+	Random      *common.Hash512 // Provides information for PREVRANDAO
 }
 
 // TxContext provides the QRVM with information about a transaction.

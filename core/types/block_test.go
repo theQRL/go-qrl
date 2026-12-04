@@ -334,9 +334,9 @@ func TestMaxBlockSize(t *testing.T) {
 		t.Errorf("gas used mismatch: got %d, want %d", block.GasUsed(), 19992000)
 	}
 	// Block layout widened for 64-byte addresses (Coinbase, tx To fields,
-	// bloom topic words) and the 64-byte parent hash. Re-run the test and print
-	// if that ever changes again.
-	const expectedBlockSize = uint64(6968054)
+	// bloom topic words), the 64-byte parent hash and the 64-byte prevRandao.
+	// Re-run the test and print if that ever changes again.
+	const expectedBlockSize = uint64(6968087)
 	if blockSize != expectedBlockSize {
 		t.Errorf("block size mismatch: got %d, want %d", blockSize, expectedBlockSize)
 	}

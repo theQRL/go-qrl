@@ -237,7 +237,7 @@ func TestInvalidPayloadTimestamp(t *testing.T) {
 		t.Run(fmt.Sprintf("Timestamp test: %v", i), func(t *testing.T) {
 			params := engine.PayloadAttributes{
 				Timestamp:             test.time,
-				Random:                crypto.Keccak256Hash([]byte{byte(123)}),
+				Random:                crypto.Keccak512Hash([]byte{byte(123)}),
 				SuggestedFeeRecipient: parent.Coinbase,
 				Withdrawals:           []*types.Withdrawal{},
 			}
@@ -584,7 +584,7 @@ func TestNewPayloadOnInvalidChain(t *testing.T) {
 		var (
 			params = engine.PayloadAttributes{
 				Timestamp:             parent.Time + 1,
-				Random:                crypto.Keccak256Hash([]byte{byte(i)}),
+				Random:                crypto.Keccak512Hash([]byte{byte(i)}),
 				SuggestedFeeRecipient: parent.Coinbase,
 				Withdrawals:           []*types.Withdrawal{},
 			}
@@ -718,7 +718,7 @@ func TestEmptyBlocks(t *testing.T) {
 func getNewPayload(t *testing.T, api *ConsensusAPI, parent *types.Header, withdrawals []*types.Withdrawal) *engine.ExecutableData {
 	params := engine.PayloadAttributes{
 		Timestamp:             parent.Time + 1,
-		Random:                crypto.Keccak256Hash([]byte{byte(1)}),
+		Random:                crypto.Keccak512Hash([]byte{byte(1)}),
 		SuggestedFeeRecipient: parent.Coinbase,
 		Withdrawals:           withdrawals,
 	}

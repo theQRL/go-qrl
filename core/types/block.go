@@ -45,7 +45,7 @@ type Header struct {
 	GasUsed         uint64         `json:"gasUsed"          gencodec:"required"`
 	Time            uint64         `json:"timestamp"        gencodec:"required"`
 	Extra           []byte         `json:"extraData"        gencodec:"required"`
-	Random          common.Hash    `json:"prevRandao"       gencodec:"required"`
+	Random          common.Hash512 `json:"prevRandao"       gencodec:"required"`
 	BaseFee         *big.Int       `json:"baseFeePerGas"    gencodec:"required"`
 	WithdrawalsHash common.Hash512 `json:"withdrawalsRoot"  gencodec:"required"`
 }
@@ -244,7 +244,7 @@ func (b *Block) GasUsed() uint64  { return b.header.GasUsed }
 func (b *Block) Time() uint64     { return b.header.Time }
 
 func (b *Block) NumberU64() uint64           { return b.header.Number.Uint64() }
-func (b *Block) Random() common.Hash         { return b.header.Random }
+func (b *Block) Random() common.Hash512      { return b.header.Random }
 func (b *Block) Bloom() Bloom                { return b.header.Bloom }
 func (b *Block) Coinbase() common.Address    { return b.header.Coinbase }
 func (b *Block) Root() common.Hash512        { return b.header.Root }

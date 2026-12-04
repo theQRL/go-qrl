@@ -39,7 +39,7 @@ type BuildPayloadArgs struct {
 	Parent       common.Hash512    // The parent block to build payload on top
 	Timestamp    uint64            // The provided timestamp of generated payload
 	FeeRecipient common.Address    // The provided recipient address for collecting transaction fee
-	Random       common.Hash       // The provided randomness value
+	Random       common.Hash512    // The provided randomness value
 	Withdrawals  types.Withdrawals // The provided withdrawals
 }
 

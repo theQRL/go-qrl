@@ -710,10 +710,10 @@ func (b *Block) Timestamp(ctx context.Context) (hexutil.Uint64, error) {
 	return hexutil.Uint64(header.Time), nil
 }
 
-func (b *Block) Random(ctx context.Context) (common.Hash, error) {
+func (b *Block) Random(ctx context.Context) (common.Hash512, error) {
 	header, err := b.resolveHeader(ctx)
 	if err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	return header.Random, nil
 }

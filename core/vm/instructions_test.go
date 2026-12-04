@@ -974,14 +974,14 @@ func TestCreate2Addresses(t *testing.T) {
 func TestRandom(t *testing.T) {
 	type testcase struct {
 		name   string
-		random common.Hash
+		random common.Hash512
 	}
 
 	for _, tt := range []testcase{
-		{name: "empty hash", random: common.Hash{}},
-		{name: "1", random: common.Hash{0}},
-		{name: "emptyCodeHash", random: crypto.Keccak256Hash(nil)},
-		{name: "hash(0x010203)", random: crypto.Keccak256Hash([]byte{0x01, 0x02, 0x03})},
+		{name: "empty hash", random: common.Hash512{}},
+		{name: "1", random: common.Hash512{0}},
+		{name: "emptyCodeHash", random: crypto.Keccak512Hash(nil)},
+		{name: "hash(0x010203)", random: crypto.Keccak512Hash([]byte{0x01, 0x02, 0x03})},
 	} {
 		var (
 			env             = NewQRVM(BlockContext{Random: &tt.random}, TxContext{}, nil, params.TestChainConfig, Config{})

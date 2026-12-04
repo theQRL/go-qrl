@@ -43,7 +43,7 @@ type Config struct {
 	Debug       bool
 	QRVMConfig  vm.Config
 	BaseFee     *big.Int
-	Random      *common.Hash
+	Random      *common.Hash512
 
 	State     *state.StateDB
 	GetHashFn func(n uint64) common.Hash512
@@ -78,7 +78,7 @@ func setDefaults(cfg *Config) {
 		cfg.BaseFee = big.NewInt(params.InitialBaseFee)
 	}
 	if cfg.Random == nil {
-		cfg.Random = &(common.Hash{})
+		cfg.Random = &(common.Hash512{})
 	}
 }
 

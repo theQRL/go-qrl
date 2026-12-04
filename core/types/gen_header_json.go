@@ -27,7 +27,7 @@ func (h Header) MarshalJSON() ([]byte, error) {
 		GasUsed         hexutil.Uint64 `json:"gasUsed"          gencodec:"required"`
 		Time            hexutil.Uint64 `json:"timestamp"        gencodec:"required"`
 		Extra           hexutil.Bytes  `json:"extraData"        gencodec:"required"`
-		Random          common.Hash    `json:"prevRandao"       gencodec:"required"`
+		Random          common.Hash512 `json:"prevRandao"       gencodec:"required"`
 		BaseFee         *hexutil.Big   `json:"baseFeePerGas"    gencodec:"required"`
 		WithdrawalsHash common.Hash512 `json:"withdrawalsRoot"  gencodec:"required"`
 		Hash            common.Hash512 `json:"hash"`
@@ -65,7 +65,7 @@ func (h *Header) UnmarshalJSON(input []byte) error {
 		GasUsed         *hexutil.Uint64 `json:"gasUsed"          gencodec:"required"`
 		Time            *hexutil.Uint64 `json:"timestamp"        gencodec:"required"`
 		Extra           *hexutil.Bytes  `json:"extraData"        gencodec:"required"`
-		Random          *common.Hash    `json:"prevRandao"       gencodec:"required"`
+		Random          *common.Hash512 `json:"prevRandao"       gencodec:"required"`
 		BaseFee         *hexutil.Big    `json:"baseFeePerGas"    gencodec:"required"`
 		WithdrawalsHash *common.Hash512 `json:"withdrawalsRoot"  gencodec:"required"`
 	}

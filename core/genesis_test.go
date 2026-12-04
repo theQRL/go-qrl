@@ -59,7 +59,7 @@ func TestRejectOldStateFormat(t *testing.T) {
 
 func testSetupGenesis(t *testing.T, scheme string) {
 	var (
-		customghash = common.HexToHash512("0x4fa8dce8c8cf599d25b5ac21b9b8b12931a2cd4d5d6383e15bfaac3b26643e1774fb8ed6e903a044bbf6a586f4a7a28fa66b78d8492f65a3121684dfe101d60a")
+		customghash = common.HexToHash512("0xd29ed8dc8e9821539387de02eb97d988e2245a9da3f7077535e50ab369eb044b44e0203359248d8a66173da644d5b4f359dba7143b582d6c9f8ceaa80f98e08f")
 		customg     = Genesis{
 			Config: &params.ChainConfig{},
 			Alloc: GenesisAlloc{

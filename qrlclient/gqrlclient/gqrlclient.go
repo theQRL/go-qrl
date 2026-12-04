@@ -309,7 +309,7 @@ type BlockOverrides struct {
 	Coinbase common.Address
 	// Random overrides the block extra data which feeds into the RANDOM opcode.
 	// Random is applied only when it is a non-zero hash.
-	Random common.Hash
+	Random common.Hash512
 	// BaseFee overrides the block base fee.
 	BaseFee *big.Int
 }
@@ -320,7 +320,7 @@ func (o BlockOverrides) MarshalJSON() ([]byte, error) {
 		Time     hexutil.Uint64  `json:"time,omitempty"`
 		GasLimit hexutil.Uint64  `json:"gasLimit,omitempty"`
 		Coinbase *common.Address `json:"coinbase,omitempty"`
-		Random   *common.Hash    `json:"random,omitempty"`
+		Random   *common.Hash512 `json:"random,omitempty"`
 		BaseFee  *hexutil.Big    `json:"baseFee,omitempty"`
 	}
 
@@ -333,7 +333,7 @@ func (o BlockOverrides) MarshalJSON() ([]byte, error) {
 	if o.Coinbase != (common.Address{}) {
 		output.Coinbase = &o.Coinbase
 	}
-	if o.Random != (common.Hash{}) {
+	if o.Random != (common.Hash512{}) {
 		output.Random = &o.Random
 	}
 	return json.Marshal(output)

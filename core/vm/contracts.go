@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"crypto/sha3"
+	"crypto/sha512"
 	"encoding/binary"
 	"errors"
 	gomath "math"
@@ -95,16 +96,16 @@ type depositroot struct{}
 // without padding, in SSZ field order:
 //
 //	pubkey(2592) || withdrawal_recipient(64) || amount(8, little-endian) ||
-//	randao_commitment(32) || signature(4627)
+//	randao_commitment(64) || signature(4627)
 //
 // randao_commitment is the top layer of the validator's RANDAO hash onion
-// (sha256 chain); the beacon chain stores it in the validator record and
+// (SHA-512 chain); the beacon chain stores it in the validator record and
 // checks each RANDAO reveal against it.
 const (
 	depositPublicKeyLength           = pqcrypto.MLDSA87PublicKeyLength
 	depositWithdrawalRecipientLength = common.AddressLength
 	depositAmountLength              = 8
-	depositRandaoCommitmentLength    = common.HashLength
+	depositRandaoCommitmentLength    = sha512.Size
 	depositSignatureLength           = pqcrypto.MLDSA87SignatureLength
 	depositPublicKeyOffset           = 0
 	depositWithdrawalRecipientOffset = depositPublicKeyOffset + depositPublicKeyLength

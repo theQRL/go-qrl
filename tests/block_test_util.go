@@ -73,7 +73,7 @@ type btBlock struct {
 type btHeader struct {
 	Bloom            types.Bloom
 	Coinbase         common.Address
-	MixHash          common.Hash
+	MixHash          common.Hash512
 	Number           *big.Int
 	Hash             common.Hash512
 	ParentHash       common.Hash512

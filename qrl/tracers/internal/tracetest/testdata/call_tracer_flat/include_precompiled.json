@@ -13,7 +13,7 @@
     "timestamp": "0x0",
     "extraData": "0x",
     "gasLimit": "0x0",
-    "mixHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "mixHash": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
     "coinbase": "Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
     "alloc": {
       "Q00000000000000000000000000000000c0DecafEc0dEcAfec0DECaFEC0DecaFEC0decAfec0DECAFec0DeCAFEC0DECafec0dEcaFEc0DecAfeC0DEcafeC0deCaFE": {
@@ -65,7 +65,7 @@
       "blockNumber": 0,
       "result": {
         "gasUsed": "0x4650",
-        "output": "0xbcb6ecde083205e1b9fcc36d10c8bb58f5a44140ee59a5e005d4b341420f008b"
+        "output": "0x45e954e6903649492ea84d14ea3781de2b65af8b84874123c52e4c41d1526772"
       },
       "subtraces": 0,
       "traceAddress": [
@@ -272,7 +272,7 @@
       "blockNumber": 0,
       "result": {
         "gasUsed": "0x4650",
-        "output": "0xbcb6ecde083205e1b9fcc36d10c8bb58f5a44140ee59a5e005d4b341420f008b"
+        "output": "0x45e954e6903649492ea84d14ea3781de2b65af8b84874123c52e4c41d1526772"
       },
       "subtraces": 0,
       "traceAddress": [

@@ -213,7 +213,7 @@ const schema string = `
         # contain log entries matching a filter.
         logsBloom: Bytes!
         # Random is the randomness value provided by the consensus layer (prevRandao).
-        random: Bytes32!
+        random: Bytes64!
         # Transactions is a list of transactions associated with this block. If
         # transactions are unavailable for this block, this field will be null.
         transactions: [Transaction!]
