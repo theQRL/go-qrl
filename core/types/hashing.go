@@ -28,12 +28,8 @@ import (
 	"golang.org/x/crypto/sha3"
 )
 
-// hasherPool holds LegacyKeccak256 hashers for bloom filters.
-var hasherPool = sync.Pool{
-	New: func() any { return sha3.NewLegacyKeccak256() },
-}
-
-// hasherPool512 holds LegacyKeccak512 hashers for rlpHash512 and prefixedRlpHash.
+// hasherPool512 holds LegacyKeccak512 hashers for rlpHash512, prefixedRlpHash
+// and bloom filters.
 var hasherPool512 = sync.Pool{
 	New: func() any { return sha3.NewLegacyKeccak512() },
 }
