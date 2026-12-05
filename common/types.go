@@ -242,9 +242,10 @@ func BytesToRightAlignedLogTopic(b []byte) LogTopic {
 
 // BytesToLeftAlignedLogTopic copies b into a LogTopic, left-aligned.
 //
-// ABI bytesN values, including bytes32 Keccak hashes used as event signature
-// topics and indexed dynamic-value topics, occupy the HIGH bytes of a VM64 ABI
-// word: bytes || zero-padding.
+// ABI bytesN values, such as a bytes32 Keccak-256 hash that a contract logs as
+// an indexed argument, occupy the HIGH bytes of a VM64 ABI word: bytes ||
+// zero-padding. Event signature topics and indexed dynamic-value topics are
+// Keccak-512 hashes and fill the topic; see Hash512ToLogTopic.
 //
 // Inputs longer than LogTopicLength are cropped from the right, keeping the
 // first LogTopicLength bytes.
@@ -282,10 +283,24 @@ func MustParseLogTopic(s string) LogTopic {
 }
 
 // HashToLogTopic left-aligns a 32-byte hash in a LogTopic (hash || zero-padding),
-// since Hyperion treats Keccak hashes as ABI bytes32 values; see
-// BytesToLeftAlignedLogTopic for the alignment rationale.
+// since Hyperion treats a 32-byte hash as an ABI bytes32 value; see
+// BytesToLeftAlignedLogTopic for the alignment rationale. It is for bytes32
+// values that a contract logs as an indexed argument. Event signature topics
+// and the topics of indexed dynamic values are Keccak-512 hashes; use
+// Hash512ToLogTopic for those.
 func HashToLogTopic(h Hash) LogTopic {
 	return BytesToLeftAlignedLogTopic(h[:])
+}
+
+// Hash512ToLogTopic converts a Keccak-512 hash to a LogTopic.
+//
+// The ABI identifies an event by the Keccak-512 hash of its signature and logs
+// an indexed dynamic value as the Keccak-512 hash of its encoding. Both fill
+// the topic exactly. The conversion (rather than a copy) makes that width
+// match a compile-time invariant: this line stops building if the two ever
+// diverge.
+func Hash512ToLogTopic(h Hash512) LogTopic {
+	return LogTopic(h)
 }
 
 // AddressToLogTopic converts a full-width address to a LogTopic.

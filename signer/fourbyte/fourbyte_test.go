@@ -68,7 +68,7 @@ func TestCustomDatabase(t *testing.T) {
 	db.embedded = make(map[string]string)
 
 	// Ensure the database is empty, insert and verify
-	calldata := common.Hex2Bytes("a52c101edeadbeef")
+	calldata := common.Hex2Bytes("e63202bbdeadbeef")
 	if _, err = db.Selector(calldata); err == nil {
 		t.Fatalf("Should not find a match on empty database")
 	}

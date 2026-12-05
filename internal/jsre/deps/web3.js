@@ -1463,7 +1463,7 @@ module.exports = {
 var CryptoJS = require('crypto-js');
 var sha3 = require('crypto-js/sha3');
 
-module.exports = function (value, options) {
+var keccak = function (value, options, outputLength) {
     if (options && options.encoding === 'hex') {
         if (value.length > 2 && value.substr(0, 2) === '0x') {
             value = value.substr(2);
@@ -1472,8 +1472,28 @@ module.exports = function (value, options) {
     }
 
     return sha3(value, {
-        outputLength: 256
+        outputLength: outputLength
     }).toString();
+};
+
+module.exports = function (value, options) {
+    return keccak(value, options, 256);
+};
+
+/**
+ * Keccak-512 of the value, as 128 hex characters.
+ *
+ * The ABI hashes signatures and indexed dynamic values with it: a function
+ * selector is the first 4 bytes of the hash of the function signature, and an
+ * event topic is the whole hash.
+ *
+ * @method keccak512
+ * @param {String} value
+ * @param {Object} options, {encoding: 'hex'} if the value is a hex string
+ * @return {String} the hash, without 0x
+ */
+module.exports.keccak512 = function (value, options) {
+    return keccak(value, options, 512);
 };
 
 
@@ -2272,7 +2292,7 @@ AllHyperionEvents.prototype.decode = function (data) {
 
     var eventTopic = data.topics[0].slice(2);
     var match = this._json.filter(function (j) {
-        return eventTopic === utils.padRight(sha3(utils.transformToFullName(j)), 128);
+        return eventTopic === sha3.keccak512(utils.transformToFullName(j));
     })[0];
 
     if (!match) { // cannot find matching event?
@@ -2813,7 +2833,7 @@ HyperionEvent.prototype.typeName = function () {
  * @return {String} event signature
  */
 HyperionEvent.prototype.signature = function () {
-    return sha3(this._name);
+    return sha3.keccak512(this._name);
 };
 
 /**
@@ -2839,7 +2859,7 @@ HyperionEvent.prototype.encode = function (indexed, options) {
 
     result.address = this._address;
     if (!this._anonymous) {
-        result.topics.push('0x' + utils.padRight(this.signature(), 128));
+        result.topics.push('0x' + this.signature());
     }
 
     var indexedTopics = this._params.filter(function (i) {
@@ -2852,10 +2872,10 @@ HyperionEvent.prototype.encode = function (indexed, options) {
 
         var encodeTopic = function (v) {
             if (i.type === 'string') {
-                return '0x' + utils.padRight(sha3(v), 128);
+                return '0x' + sha3.keccak512(v);
             }
             if (i.type === 'bytes') {
-                return '0x' + utils.padRight(sha3(v === '0x' ? '' : v, {encoding: 'hex'}), 128);
+                return '0x' + sha3.keccak512(v === '0x' ? '' : v, {encoding: 'hex'});
             }
             return '0x' + coder.encodeParam(i.type, v);
         };
@@ -3672,7 +3692,7 @@ HyperionFunction.prototype.toPayload = function (args) {
  * @return {String} function signature
  */
 HyperionFunction.prototype.signature = function () {
-    return sha3(this._name).slice(0, 8);
+    return sha3.keccak512(this._name).slice(0, 8);
 };
 
 

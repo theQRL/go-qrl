@@ -7,40 +7,34 @@ from pathlib import Path
 import subprocess
 
 
-def widen_mapping_hashes(runtime):
-    """Adapt this contract's compiler-generated slot hashes to KECCAK512.
+def check_storage_hashes(runtime):
+    """Refuse a runtime that derives a storage slot with KECCAK256.
 
-    The source uses SHA-256 explicitly; every KECCAK256 instruction emitted
-    by the pinned compiler is a mapping-slot calculation. Keep PUSH data,
-    jump offsets, and the compiler's trailing CBOR metadata unchanged.
+    The source hashes with SHA-256 explicitly, so every Keccak instruction the
+    compiler emits is the slot of a mapping value. A Hyperion that follows the
+    512-bit state format emits KECCAK512 (0x21) there and keeps all 64 bytes of
+    the digest. An earlier one emits KECCAK256 (0x20) and masks the slot to 256
+    bits, which this chain cannot use. PUSH data and the compiler's trailing
+    CBOR metadata are skipped.
     """
-    code = bytearray.fromhex(runtime)
-    # This adaptation is deliberately limited to the reviewed pinned runtime.
-    # Compiler upgrades must review both slot hashing and uint256 cleanup masks.
-    if hashlib.sha256(code).hexdigest() != "5f39ec4e020fc3613128d2128d68ded8c7e5cf23dbcbb8125ac2750529314b10":
-        raise ValueError("unreviewed compiler runtime; review the 512-bit storage adaptation")
-    # Mapping getters (including nested getters), nested weight lookup,
-    # and usedOTS read/write mask slots to 256 bits in this compiler.
-    # Replace their (1 << 256) - 1 masks with (1 << 512) - 1, preserving
-    # instruction lengths and all jump destinations. Other uint256 masks
-    # belong to the explicit legacy SHA-256/ABI operations and stay intact.
-    for pc in (392, 448, 489, 566, 618, 674, 2680, 3574, 3848):
-        if code[pc - 4:pc + 5] != bytes.fromhex("600160016101001b03"):
-            raise ValueError("unrecognized mapping mask")
-        code[pc + 1] = 0x02
+    code = bytes.fromhex(runtime)
     metadata_size = int.from_bytes(code[-2:], "big")
     end = len(code) - metadata_size - 2
     if end < 1 or code[end - 1] != 0xFE or code[end] != 0xA1:
-        raise ValueError("unrecognized compiler metadata; review mapping hash adaptation")
+        raise ValueError("unrecognized compiler metadata; review the storage hash check")
     pc = 0
+    keccak512 = 0
     while pc < end:
         opcode = code[pc]
         if opcode == 0x20:
-            code[pc] = 0x21
+            raise SystemExit("the compiler derives storage slots with KECCAK256; use a Hyperion that emits KECCAK512")
+        keccak512 += opcode == 0x21
         pc += 1 + (opcode - 0x5F if 0x60 <= opcode <= 0x9F else 0)
     if pc != end:
         raise ValueError("truncated PUSH in contract runtime")
-    return code.hex()
+    if keccak512 == 0:
+        raise SystemExit("no KECCAK512 in the contract runtime; review the storage hash check")
+    return runtime
 
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -95,7 +89,7 @@ artifact = {
     "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
     "settings": request["settings"],
     "abi": contract["abi"],
-    "runtime": widen_mapping_hashes(contract["qrvm"]["deployedBytecode"]["object"]),
+    "runtime": check_storage_hashes(contract["qrvm"]["deployedBytecode"]["object"]),
     "storage_hash": "keccak512",
     "storageLayout": contract["storageLayout"],
 }

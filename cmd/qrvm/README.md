@@ -522,6 +522,18 @@ typed data are hashed with Keccak-512 as well: the digest of a message is
 data uses Keccak-512 for its type, struct and domain hashes, each of which fills
 one 64-byte word. Signatures made over the earlier 32-byte digests do not verify.
 
+The contract ABI hashes with Keccak-512 too. The selector of a function or of an
+error is the first four bytes of `Keccak512(signature)`. The first topic of a
+non-anonymous event is `Keccak512(signature)`, all 64 bytes of it. An indexed
+event argument of a dynamic type (`string`, `bytes`, an array or a struct) or of
+an external function type is logged as the Keccak-512 digest of its encoding,
+which fills the topic as well. The built-in errors are `Error(string)`, selector
+`0x2b24bd42`, and `Panic(uint512)`, selector `0x137f82bd`. The VM does not
+interpret selectors or topics: this is the convention of the Hyperion compiler,
+which `accounts/abi`, the generated bindings, the console and the signer's
+selector database follow. Selectors and topics that were derived with Keccak-256
+are not recognized, and neither is the revert data of bytecode compiled that way.
+
 These changes strengthen state, block and transaction hashing; they are not a
 claim that every cryptographic component in the protocol has the same quantum
 security level.

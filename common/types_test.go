@@ -82,6 +82,15 @@ func TestLogTopicAlignmentHelpers(t *testing.T) {
 	if got := AddressToLogTopic(addr); !bytes.Equal(got.Bytes(), addr.Bytes()) {
 		t.Fatalf("address topic mismatch: have %x want %x", got, addr)
 	}
+
+	// A Keccak-512 hash, such as an event signature topic, fills the topic.
+	var hash512 Hash512
+	for i := range hash512 {
+		hash512[i] = byte(i + 1)
+	}
+	if got := Hash512ToLogTopic(hash512); !bytes.Equal(got.Bytes(), hash512[:]) {
+		t.Fatalf("64-byte hash topic mismatch: have %x want %x", got, hash512)
+	}
 }
 
 func TestParseLogTopic(t *testing.T) {

@@ -54,6 +54,11 @@ func TestMakeTopics(t *testing.T) {
 		copy(t[:common.HashLength], hash)
 		return t
 	}
+	// keccak512Topic is the topic of an indexed dynamic value: the Keccak-512
+	// hash of its encoding, which fills the topic.
+	keccak512Topic := func(data []byte) common.LogTopic {
+		return common.LogTopic(crypto.Keccak512Hash(data))
+	}
 	function := functionValue(1, [4]byte{0xde, 0xad, 0xbe, 0xef})
 
 	type args struct {
@@ -80,6 +85,13 @@ func TestMakeTopics(t *testing.T) {
 				h := common.Hash{1, 2, 3, 4, 5}
 				return hashTopic(h[:])
 			}()}},
+			false,
+		},
+		{
+			"support 64-byte hash types in topics",
+			args{[][]any{{common.Hash512{63: 0xff, 0: 1, 1: 2}}}},
+			// A Keccak-512 hash fills the topic.
+			[][]common.LogTopic{{common.LogTopic{63: 0xff, 0: 1, 1: 2}}},
 			false,
 		},
 		{
@@ -178,20 +190,20 @@ func TestMakeTopics(t *testing.T) {
 		{
 			"support string types in topics",
 			args{[][]any{{"hello world"}}},
-			// Indexed dynamic values store the Keccak256 hash as ABI bytes32.
-			[][]common.LogTopic{{hashTopic(crypto.Keccak256([]byte("hello world")))}},
+			// Indexed dynamic values store the Keccak-512 hash of their content.
+			[][]common.LogTopic{{keccak512Topic([]byte("hello world"))}},
 			false,
 		},
 		{
 			"support byte slice types in topics",
 			args{[][]any{{[]byte{1, 2, 3}}}},
-			[][]common.LogTopic{{hashTopic(crypto.Keccak256([]byte{1, 2, 3}))}},
+			[][]common.LogTopic{{keccak512Topic([]byte{1, 2, 3})}},
 			false,
 		},
 		{
 			"hash function values wider than a topic",
 			args{[][]any{{function}}},
-			[][]common.LogTopic{{common.HashToLogTopic(crypto.Keccak256Hash(function[:]))}},
+			[][]common.LogTopic{{keccak512Topic(function[:])}},
 			false,
 		},
 		{
@@ -261,14 +273,14 @@ type int256Struct struct {
 	Int256Value *big.Int
 }
 
-// hashStruct receives the indexed Keccak-256 hash of a dynamic type.
+// hashStruct receives the indexed Keccak-512 hash of a dynamic type.
 type hashStruct struct {
-	HashValue common.Hash
+	HashValue common.Hash512
 }
 
 // funcStruct receives the hash of an indexed function value.
 type funcStruct struct {
-	FuncValue common.Hash
+	FuncValue common.Hash512
 }
 
 type topicTest struct {
@@ -294,7 +306,7 @@ func setupTopicsTests() []topicTest {
 	tupleType, _ := NewType("tuple(int256,int8)", "", nil)
 	stringType, _ := NewType("string", "", nil)
 	funcType, _ := NewType("function", "", nil)
-	hashValue := crypto.Keccak256Hash([]byte("stringtopic"))
+	hashValue := crypto.Keccak512Hash([]byte("stringtopic"))
 
 	tests := []topicTest{
 		{
@@ -367,7 +379,7 @@ func setupTopicsTests() []topicTest {
 					Indexed: true,
 				}},
 				topics: []common.LogTopic{
-					common.HashToLogTopic(hashValue),
+					common.Hash512ToLogTopic(hashValue),
 				},
 			},
 			wantErr: false,
@@ -385,7 +397,7 @@ func setupTopicsTests() []topicTest {
 					Type:    funcType,
 					Indexed: true,
 				}},
-				topics: []common.LogTopic{common.HashToLogTopic(hashValue)},
+				topics: []common.LogTopic{common.Hash512ToLogTopic(hashValue)},
 			},
 			wantErr: false,
 		},
