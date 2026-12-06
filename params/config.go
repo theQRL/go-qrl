@@ -26,9 +26,9 @@ import (
 // TODO(now.youtrack.cloud/issue/TGZ-16)
 // Genesis hashes to enforce below configs on.
 var (
-	MainnetGenesisHash = common.HexToHash("0x35cc0617c9aae4d8d67cc380fad8262a25b12687c913dbd170a350c192adf204")
-	BetaNetGenesisHash = common.HexToHash("0x7bf03c3943e81064f9b3b2eea52fab3b21a87c9934fa6ed6901ba0114d61df1f")
-	TestnetGenesisHash = common.HexToHash("0xf496c30579f6efe724bb180ce2f113a9de8f0a2c9ef583bd12008959892a08dd")
+	MainnetGenesisHash = common.HexToHash512("0x0dc2b475ed70c0dabc53e652852dbf838b99d8b00b0eeb427c3949eb1c9257243f54faf07937737c20e95666dace7e309081597c8373c7c779694808084a808e")
+	BetaNetGenesisHash = common.HexToHash512("0x9f82896194813ef1a2b418b162870ec617c16113d573e2e703035fe3097dcd48b98b891b3d73fd42d733f31cead110fd3b730b0bcecf8d1347d9f58981fb26de")
+	TestnetGenesisHash = common.HexToHash512("0x14b2dc1a1626235620bedd8434a576c1b9991241933759155971568ea82715ceb3f783e28fbef522b87ed15e51558b45dab41c7bd202d3f92a184c3588983c73")
 )
 
 // NOTE(rgeraldes24): unused atm

@@ -28,9 +28,10 @@ import (
 	"golang.org/x/crypto/sha3"
 )
 
-// hasherPool holds LegacyKeccak256 hashers for rlpHash.
-var hasherPool = sync.Pool{
-	New: func() any { return sha3.NewLegacyKeccak256() },
+// hasherPool512 holds LegacyKeccak512 hashers for rlpHash512, prefixedRlpHash
+// and bloom filters.
+var hasherPool512 = sync.Pool{
+	New: func() any { return sha3.NewLegacyKeccak512() },
 }
 
 // encodeBufferPool holds temporary encoder buffers for DeriveSha and TX encoding.
@@ -54,21 +55,22 @@ func getPooledBuffer(size uint64) ([]byte, *bytes.Buffer, error) {
 	return b, buf, nil
 }
 
-// rlpHash encodes x and hashes the encoded bytes.
-func rlpHash(x any) (h common.Hash) {
-	sha := hasherPool.Get().(crypto.KeccakState)
-	defer hasherPool.Put(sha)
+// rlpHash512 encodes x and hashes the encoded bytes with Keccak-512. It is used
+// for block hashes.
+func rlpHash512(x any) (h common.Hash512) {
+	sha := hasherPool512.Get().(crypto.KeccakState)
+	defer hasherPool512.Put(sha)
 	sha.Reset()
 	rlp.Encode(sha, x)
 	sha.Read(h[:])
 	return h
 }
 
-// prefixedRlpHash writes the prefix into the hasher before rlp-encoding x.
-// It's used for typed transactions.
-func prefixedRlpHash(prefix byte, x any) (h common.Hash) {
-	sha := hasherPool.Get().(crypto.KeccakState)
-	defer hasherPool.Put(sha)
+// prefixedRlpHash writes the prefix into the hasher before rlp-encoding x and
+// hashes with Keccak-512. It's used for typed transactions.
+func prefixedRlpHash(prefix byte, x any) (h common.Hash512) {
+	sha := hasherPool512.Get().(crypto.KeccakState)
+	defer hasherPool512.Put(sha)
 	sha.Reset()
 	sha.Write([]byte{prefix})
 	rlp.Encode(sha, x)
@@ -81,7 +83,7 @@ func prefixedRlpHash(prefix byte, x any) (h common.Hash) {
 type TrieHasher interface {
 	Reset()
 	Update([]byte, []byte) error
-	Hash() common.Hash
+	Hash() common.Hash512
 }
 
 // DerivableList is the input to DeriveSha.
@@ -102,7 +104,7 @@ func encodeForDerive(list DerivableList, i int, buf *bytes.Buffer) []byte {
 }
 
 // DeriveSha creates the tree hashes of transactions, receipts, and withdrawals in a block header.
-func DeriveSha(list DerivableList, hasher TrieHasher) common.Hash {
+func DeriveSha(list DerivableList, hasher TrieHasher) common.Hash512 {
 	hasher.Reset()
 
 	valueBuf := encodeBufferPool.Get().(*bytes.Buffer)

@@ -123,7 +123,7 @@ type Signer interface {
 
 	// Hash returns 'signature hash', i.e. the transaction hash that is signed by the
 	// private key. This hash does not uniquely identify the transaction.
-	Hash(tx *Transaction, descriptor []byte, extraParams []byte) common.Hash
+	Hash(tx *Transaction, descriptor []byte, extraParams []byte) common.Hash512
 
 	// Equal returns true if the given signer is the same as the receiver.
 	Equal(Signer) bool
@@ -209,7 +209,7 @@ func (s ZondSigner) AuthValues(tx *Transaction, sig, pk, desc, extraParams []byt
 // It does not uniquely identify the transaction.
 // Hash returns the hash to be signed by the sender.
 // It does not uniquely identify the transaction.
-func (s ZondSigner) Hash(tx *Transaction, descriptor []byte, extraParams []byte) common.Hash {
+func (s ZondSigner) Hash(tx *Transaction, descriptor []byte, extraParams []byte) common.Hash512 {
 	switch tx.Type() {
 	case DynamicFeeTxType:
 		return prefixedRlpHash(
@@ -232,7 +232,7 @@ func (s ZondSigner) Hash(tx *Transaction, descriptor []byte, extraParams []byte)
 		// json struct via RPC, it's probably more prudent to return an
 		// empty hash instead of killing the node with a panic
 		//panic("Unsupported transaction type: %d", tx.typ)
-		return common.Hash{}
+		return common.Hash512{}
 	}
 }
 

@@ -59,7 +59,7 @@ func testHandshake(t *testing.T, protocol uint) {
 			want: errNetworkIDMismatch,
 		},
 		{
-			code: StatusMsg, data: StatusPacket{uint32(protocol), 1, head.Hash(), common.Hash{3}, forkID},
+			code: StatusMsg, data: StatusPacket{uint32(protocol), 1, head.Hash(), common.Hash512{3}, forkID},
 			want: errGenesisMismatch,
 		},
 		{

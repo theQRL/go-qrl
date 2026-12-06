@@ -36,8 +36,9 @@ type Error struct {
 	Sig string
 
 	// ID returns the canonical representation of the error's signature used by the
-	// abi definition to identify event names and types.
-	ID common.Hash
+	// abi definition to identify event names and types. It is the Keccak-512 hash
+	// of Sig, and its first four bytes are the selector of the error.
+	ID common.Hash512
 }
 
 func NewError(name string, inputs Arguments) Error {
@@ -66,7 +67,7 @@ func NewError(name string, inputs Arguments) Error {
 
 	str := fmt.Sprintf("error %v(%v)", name, strings.Join(names, ", "))
 	sig := fmt.Sprintf("%v(%v)", name, strings.Join(types, ","))
-	id := common.BytesToHash(crypto.Keccak256([]byte(sig)))
+	id := crypto.Keccak512Hash([]byte(sig))
 
 	return Error{
 		Name:   name,

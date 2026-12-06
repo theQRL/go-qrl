@@ -226,7 +226,7 @@ func BenchmarkChainWrite_full_500k(b *testing.B) {
 // makeChainForBench writes a given number of headers or empty blocks/receipts
 // into a database.
 func makeChainForBench(db qrldb.Database, full bool, count uint64) {
-	var hash common.Hash
+	var hash common.Hash512
 	for n := range count {
 		header := &types.Header{
 			Coinbase:    common.Address{},

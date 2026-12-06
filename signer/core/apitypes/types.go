@@ -226,16 +226,16 @@ func TypedDataAndHash(typedData TypedData) ([]byte, string, error) {
 		return nil, "", err
 	}
 	rawData := fmt.Sprintf("\x19\x01%s%s", string(domainSeparator), string(typedDataHash))
-	return crypto.Keccak256([]byte(rawData)), rawData, nil
+	return crypto.Keccak512([]byte(rawData)), rawData, nil
 }
 
-// HashStruct generates a keccak256 hash of the encoding of the provided data
+// HashStruct generates a keccak512 hash of the encoding of the provided data
 func (typedData *TypedData) HashStruct(primaryType string, data TypedDataMessage) (hexutil.Bytes, error) {
 	encodedData, err := typedData.EncodeData(primaryType, data, 1)
 	if err != nil {
 		return nil, err
 	}
-	return crypto.Keccak256(encodedData), nil
+	return crypto.Keccak512(encodedData), nil
 }
 
 // Dependencies returns an array of custom types ordered by their hierarchical reference tree
@@ -291,9 +291,9 @@ func (typedData *TypedData) EncodeType(primaryType string) hexutil.Bytes {
 	return buffer.Bytes()
 }
 
-// TypeHash creates the keccak256 hash  of the data
+// TypeHash creates the keccak512 hash  of the data
 func (typedData *TypedData) TypeHash(primaryType string) hexutil.Bytes {
-	return crypto.Keccak256(typedData.EncodeType(primaryType))
+	return crypto.Keccak512(typedData.EncodeType(primaryType))
 }
 
 // EncodeData generates the following encoding:
@@ -313,7 +313,7 @@ func (typedData *TypedData) EncodeData(primaryType string, data map[string]any, 
 	}
 
 	// Add typehash
-	buffer.Write(encodeHashWord(typedData.TypeHash(primaryType)))
+	buffer.Write(typedData.TypeHash(primaryType))
 
 	// Add field contents. Structs and arrays have special handlers.
 	for _, field := range typedData.Types[primaryType] {
@@ -337,7 +337,7 @@ func (typedData *TypedData) EncodeData(primaryType string, data map[string]any, 
 					if err != nil {
 						return nil, err
 					}
-					arrayBuffer.Write(keccak256Word(encodedData))
+					arrayBuffer.Write(crypto.Keccak512(encodedData))
 				} else {
 					bytesValue, err := typedData.EncodePrimitiveValue(parsedType, item, depth)
 					if err != nil {
@@ -347,7 +347,7 @@ func (typedData *TypedData) EncodeData(primaryType string, data map[string]any, 
 				}
 			}
 
-			buffer.Write(keccak256Word(arrayBuffer.Bytes()))
+			buffer.Write(crypto.Keccak512(arrayBuffer.Bytes()))
 		} else if typedData.Types[field.Type] != nil {
 			mapValue, ok := encValue.(map[string]any)
 			if !ok {
@@ -357,7 +357,7 @@ func (typedData *TypedData) EncodeData(primaryType string, data map[string]any, 
 			if err != nil {
 				return nil, err
 			}
-			buffer.Write(keccak256Word(encodedData))
+			buffer.Write(crypto.Keccak512(encodedData))
 		} else {
 			byteValue, err := typedData.EncodePrimitiveValue(encType, encValue, depth)
 			if err != nil {
@@ -486,13 +486,13 @@ func (typedData *TypedData) EncodePrimitiveValue(encType string, encValue any, d
 		if !ok {
 			return nil, dataMismatchError(encType, encValue)
 		}
-		return keccak256Word([]byte(strVal)), nil
+		return crypto.Keccak512([]byte(strVal)), nil
 	case "bytes":
 		bytesValue, ok := parseBytes(encValue)
 		if !ok {
 			return nil, dataMismatchError(encType, encValue)
 		}
-		return keccak256Word(bytesValue), nil
+		return crypto.Keccak512(bytesValue), nil
 	}
 	if after, ok := strings.CutPrefix(encType, "bytes"); ok {
 		lengthStr := after
@@ -802,14 +802,4 @@ func (nvt *NameValueType) Pprint(depth int) string {
 		}
 	}
 	return output.String()
-}
-
-// encodeHashWord left-aligns a 32-byte hash in one 64-byte typed-data word.
-func encodeHashWord(hash []byte) []byte {
-	return common.RightPadBytes(hash, uint512.WordBytes)
-}
-
-// keccak256Word hashes data and encodes the result as one typed-data word.
-func keccak256Word(data []byte) []byte {
-	return encodeHashWord(crypto.Keccak256(data))
 }

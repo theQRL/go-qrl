@@ -51,7 +51,7 @@ var (
 				Action:    pruneState,
 				Flags: slices.Concat([]cli.Flag{
 					utils.BloomFilterSizeFlag,
-				}, utils.NetworkFlags, utils.DatabasePathFlags),
+				}, utils.NetworkFlags, utils.DatabaseFlags),
 				Description: `
 gqrl snapshot prune-state <state-root>
 will prune historical state data with the help of the state snapshot.
@@ -69,9 +69,7 @@ WARNING: it's only supported in hash mode(--state.scheme=hash)".
 				Usage:     "Recalculate state hash based on the snapshot for verification",
 				ArgsUsage: "<root>",
 				Action:    verifyState,
-				Flags: slices.Concat([]cli.Flag{
-					utils.StateSchemeFlag,
-				}, utils.NetworkFlags, utils.DatabasePathFlags),
+				Flags:     slices.Concat(utils.NetworkFlags, utils.DatabaseFlags),
 				Description: `
 gqrl snapshot verify-state <state-root>
 will traverse the whole accounts and storages set based on the specified
@@ -84,7 +82,7 @@ In other words, this command does the snapshot to trie conversion.
 				Usage:     "Check that there is no 'dangling' snap storage",
 				ArgsUsage: "<root>",
 				Action:    checkDanglingStorage,
-				Flags:     slices.Concat(utils.NetworkFlags, utils.DatabasePathFlags),
+				Flags:     slices.Concat(utils.NetworkFlags, utils.DatabaseFlags),
 				Description: `
 gqrl snapshot check-dangling-storage <state-root> traverses the snap storage 
 data, and verifies that all snapshot storage data has a corresponding account. 
@@ -95,7 +93,7 @@ data, and verifies that all snapshot storage data has a corresponding account.
 				Usage:     "Check all snapshot layers for the a specific account",
 				ArgsUsage: "<address | hash>",
 				Action:    checkAccount,
-				Flags:     slices.Concat(utils.NetworkFlags, utils.DatabasePathFlags),
+				Flags:     slices.Concat(utils.NetworkFlags, utils.DatabaseFlags),
 				Description: `
 gqrl snapshot inspect-account <address | hash> checks all snapshot layers and prints out
 information about the specified address. 
@@ -106,9 +104,7 @@ information about the specified address.
 				Usage:     "Traverse the state with given root hash and perform quick verification",
 				ArgsUsage: "<root>",
 				Action:    traverseState,
-				Flags: slices.Concat([]cli.Flag{
-					utils.StateSchemeFlag,
-				}, utils.NetworkFlags, utils.DatabasePathFlags),
+				Flags:     slices.Concat(utils.NetworkFlags, utils.DatabaseFlags),
 				Description: `
 gqrl snapshot traverse-state <state-root>
 will traverse the whole state from the given state root and will abort if any
@@ -123,9 +119,7 @@ It's also usable without snapshot enabled.
 				Usage:     "Traverse the state with given root hash and perform detailed verification",
 				ArgsUsage: "<root>",
 				Action:    traverseRawState,
-				Flags: slices.Concat([]cli.Flag{
-					utils.StateSchemeFlag,
-				}, utils.NetworkFlags, utils.DatabasePathFlags),
+				Flags:     slices.Concat(utils.NetworkFlags, utils.DatabaseFlags),
 				Description: `
 gqrl snapshot traverse-rawstate <state-root>
 will traverse the whole state from the given root and will abort if any referenced
@@ -146,8 +140,7 @@ It's also usable without snapshot enabled.
 					utils.ExcludeStorageFlag,
 					utils.StartKeyFlag,
 					utils.DumpLimitFlag,
-					utils.StateSchemeFlag,
-				}, utils.NetworkFlags, utils.DatabasePathFlags),
+				}, utils.NetworkFlags, utils.DatabaseFlags),
 				Description: `
 This command is semantically equivalent to 'gqrl dump', but uses the snapshots
 as the backend data source, making this command a lot faster. 
@@ -185,7 +178,7 @@ func pruneState(ctx *cli.Context) error {
 		log.Error("Too many arguments given")
 		return errors.New("too many arguments")
 	}
-	var targetRoot common.Hash
+	var targetRoot common.Hash512
 	if ctx.NArg() == 1 {
 		targetRoot, err = parseRoot(ctx.Args().First())
 		if err != nil {
@@ -252,7 +245,9 @@ func checkDanglingStorage(ctx *cli.Context) error {
 	stack, _ := makeConfigNode(ctx)
 	defer stack.Close()
 
-	return snapshot.CheckDanglingStorage(utils.MakeChainDatabase(ctx, stack, true))
+	db := utils.MakeChainDatabase(ctx, stack, true)
+	defer db.Close()
+	return snapshot.CheckDanglingStorage(db)
 }
 
 // traverseState is a helper function used for pruning verification.
@@ -278,7 +273,7 @@ func traverseState(ctx *cli.Context) error {
 		return errors.New("too many arguments")
 	}
 	var (
-		root common.Hash
+		root common.Hash512
 		err  error
 	)
 	if ctx.NArg() == 1 {
@@ -318,7 +313,7 @@ func traverseState(ctx *cli.Context) error {
 			return err
 		}
 		if acc.Root != types.EmptyRootHash {
-			id := trie.StorageTrieID(root, common.BytesToHash(accIter.Key), acc.Root)
+			id := trie.StorageTrieID(root, common.BytesToHash512(accIter.Key), acc.Root)
 			storageTrie, err := trie.NewStateTrie(id, triedb)
 			if err != nil {
 				log.Error("Failed to open storage trie", "root", acc.Root, "err", err)
@@ -332,6 +327,11 @@ func traverseState(ctx *cli.Context) error {
 			storageIter := trie.NewIterator(storageIt)
 			for storageIter.Next() {
 				slots += 1
+
+				if time.Since(lastReport) > time.Second*8 {
+					log.Info("Traversing state", "accounts", accounts, "slots", slots, "codes", codes, "elapsed", common.PrettyDuration(time.Since(start)))
+					lastReport = time.Now()
+				}
 			}
 			if storageIter.Err != nil {
 				log.Error("Failed to traverse storage trie", "root", acc.Root, "err", storageIter.Err)
@@ -339,8 +339,8 @@ func traverseState(ctx *cli.Context) error {
 			}
 		}
 		if !bytes.Equal(acc.CodeHash, types.EmptyCodeHash.Bytes()) {
-			if !rawdb.HasCode(chaindb, common.BytesToHash(acc.CodeHash)) {
-				log.Error("Code is missing", "hash", common.BytesToHash(acc.CodeHash))
+			if !rawdb.HasCode(chaindb, common.BytesToHash512(acc.CodeHash)) {
+				log.Error("Code is missing", "hash", common.BytesToHash512(acc.CodeHash))
 				return errors.New("missing code")
 			}
 			codes += 1
@@ -382,7 +382,7 @@ func traverseRawState(ctx *cli.Context) error {
 		return errors.New("too many arguments")
 	}
 	var (
-		root common.Hash
+		root common.Hash512
 		err  error
 	)
 	if ctx.NArg() == 1 {
@@ -408,8 +408,8 @@ func traverseRawState(ctx *cli.Context) error {
 		codes      int
 		lastReport time.Time
 		start      = time.Now()
-		hasher     = crypto.NewKeccakState()
-		got        = make([]byte, 32)
+		hasher     = crypto.NewKeccak512State()
+		got        = make([]byte, common.Hash512Length)
 	)
 	accIter, err := t.NodeIterator(nil)
 	if err != nil {
@@ -427,8 +427,8 @@ func traverseRawState(ctx *cli.Context) error {
 
 		// Check the present for non-empty hash node(embedded node doesn't
 		// have their own hash).
-		if node != (common.Hash{}) {
-			blob, _ := reader.Node(common.Hash{}, accIter.Path(), node)
+		if node != (common.Hash512{}) {
+			blob, _ := reader.Node(common.Hash512{}, accIter.Path(), node)
 			if len(blob) == 0 {
 				log.Error("Missing trie node(account)", "hash", node)
 				return errors.New("missing account")
@@ -451,7 +451,7 @@ func traverseRawState(ctx *cli.Context) error {
 				return errors.New("invalid account")
 			}
 			if acc.Root != types.EmptyRootHash {
-				id := trie.StorageTrieID(root, common.BytesToHash(accIter.LeafKey()), acc.Root)
+				id := trie.StorageTrieID(root, common.BytesToHash512(accIter.LeafKey()), acc.Root)
 				storageTrie, err := trie.NewStateTrie(id, triedb)
 				if err != nil {
 					log.Error("Failed to open storage trie", "root", acc.Root, "err", err)
@@ -468,8 +468,8 @@ func traverseRawState(ctx *cli.Context) error {
 
 					// Check the presence for non-empty hash node(embedded node doesn't
 					// have their own hash).
-					if node != (common.Hash{}) {
-						blob, _ := reader.Node(common.BytesToHash(accIter.LeafKey()), storageIter.Path(), node)
+					if node != (common.Hash512{}) {
+						blob, _ := reader.Node(common.BytesToHash512(accIter.LeafKey()), storageIter.Path(), node)
 						if len(blob) == 0 {
 							log.Error("Missing trie node(storage)", "hash", node)
 							return errors.New("missing storage")
@@ -486,6 +486,10 @@ func traverseRawState(ctx *cli.Context) error {
 					if storageIter.Leaf() {
 						slots += 1
 					}
+					if time.Since(lastReport) > time.Second*8 {
+						log.Info("Traversing state", "nodes", nodes, "accounts", accounts, "slots", slots, "codes", codes, "elapsed", common.PrettyDuration(time.Since(start)))
+						lastReport = time.Now()
+					}
 				}
 				if storageIter.Error() != nil {
 					log.Error("Failed to traverse storage trie", "root", acc.Root, "err", storageIter.Error())
@@ -493,8 +497,8 @@ func traverseRawState(ctx *cli.Context) error {
 				}
 			}
 			if !bytes.Equal(acc.CodeHash, types.EmptyCodeHash.Bytes()) {
-				if !rawdb.HasCode(chaindb, common.BytesToHash(acc.CodeHash)) {
-					log.Error("Code is missing", "account", common.BytesToHash(accIter.LeafKey()))
+				if !rawdb.HasCode(chaindb, common.BytesToHash512(acc.CodeHash)) {
+					log.Error("Code is missing", "account", common.BytesToHash512(accIter.LeafKey()))
 					return errors.New("missing code")
 				}
 				codes += 1
@@ -513,8 +517,8 @@ func traverseRawState(ctx *cli.Context) error {
 	return nil
 }
 
-func parseRoot(input string) (common.Hash, error) {
-	var h common.Hash
+func parseRoot(input string) (common.Hash512, error) {
+	var h common.Hash512
 	if err := h.UnmarshalText([]byte(input)); err != nil {
 		return h, err
 	}
@@ -542,7 +546,7 @@ func dumpState(ctx *cli.Context) error {
 	if err != nil {
 		return err
 	}
-	accIt, err := snaptree.AccountIterator(root, common.BytesToHash(conf.Start))
+	accIt, err := snaptree.AccountIterator(root, common.BytesToHash512(conf.Start))
 	if err != nil {
 		return err
 	}
@@ -556,7 +560,7 @@ func dumpState(ctx *cli.Context) error {
 	)
 	enc := json.NewEncoder(os.Stdout)
 	enc.Encode(struct {
-		Root common.Hash `json:"root"`
+		Root common.Hash512 `json:"root"`
 	}{root})
 	for accIt.Next() {
 		account, err := types.FullAccount(accIt.Account())
@@ -571,12 +575,12 @@ func dumpState(ctx *cli.Context) error {
 			SecureKey: accIt.Hash().Bytes(),
 		}
 		if !conf.SkipCode && !bytes.Equal(account.CodeHash, types.EmptyCodeHash.Bytes()) {
-			da.Code = rawdb.ReadCode(db, common.BytesToHash(account.CodeHash))
+			da.Code = rawdb.ReadCode(db, common.BytesToHash512(account.CodeHash))
 		}
 		if !conf.SkipStorage {
-			da.Storage = make(map[common.Hash]string)
+			da.Storage = make(map[common.Hash512]string)
 
-			stIt, err := snaptree.StorageIterator(root, accIt.Hash(), common.Hash{})
+			stIt, err := snaptree.StorageIterator(root, accIt.Hash(), common.Hash512{})
 			if err != nil {
 				return err
 			}
@@ -607,7 +611,7 @@ func checkAccount(ctx *cli.Context) error {
 		return errors.New("need <address|hash> arg")
 	}
 	var (
-		hash common.Hash
+		hash common.Hash512
 		addr common.Address
 		err  error
 	)
@@ -617,9 +621,9 @@ func checkAccount(ctx *cli.Context) error {
 		if err != nil {
 			return err
 		}
-		hash = crypto.Keccak256Hash(addr.Bytes())
-	case common.IsHexEncodedHash(arg):
-		hash = common.HexToHash(arg)
+		hash = crypto.Keccak512Hash(addr.Bytes())
+	case common.IsHexEncodedHash512(arg):
+		hash = common.HexToHash512(arg)
 	default:
 		return errors.New("malformed address or hash")
 	}

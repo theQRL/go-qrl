@@ -81,15 +81,27 @@ func (qc *Client) ChainID(ctx context.Context) (*big.Int, error) {
 //
 // Note that loading full blocks requires two requests. Use HeaderByHash
 // if you don't need all transactions.
-func (qc *Client) BlockByHash(ctx context.Context, hash common.Hash) (*types.Block, error) {
+func (qc *Client) BlockByHash(ctx context.Context, hash common.Hash512) (*types.Block, error) {
 	return qc.getBlock(ctx, "qrl_getBlockByHash", hash, true)
 }
 
-// BlockByNumber returns a block from the current canonical chain. If number is nil, the
-// latest known block is returned.
+// BlockByNumber returns a block from the current canonical chain.
+// If `number` is nil, the latest known block is returned.
 //
-// Note that loading full blocks requires two requests. Use HeaderByNumber
-// if you don't need all transactions.
+// Use `HeaderByNumber` if you don't need full transaction data.
+//
+// Supported special block number tags:
+// - `earliest`  : The genesis (earliest) block
+// - `latest`    : The most recently included block
+// - `safe`      : The latest safe head block
+// - `finalized` : The latest finalized block
+// - `pending`   : The pending block
+//
+// Example usage:
+//
+// ```go
+// BlockByNumber(context.Background(), big.NewInt(int64(rpc.LatestBlockNumber)))
+// ```
 func (qc *Client) BlockByNumber(ctx context.Context, number *big.Int) (*types.Block, error) {
 	return qc.getBlock(ctx, "qrl_getBlockByNumber", toBlockNumArg(number), true)
 }
@@ -108,7 +120,7 @@ func (qc *Client) PeerCount(ctx context.Context) (uint64, error) {
 	return uint64(result), err
 }
 
-// BlockReceipts returns the receipts of a given block number or hash
+// BlockReceipts returns the receipts of a given block number or hash.
 func (qc *Client) BlockReceipts(ctx context.Context, blockNrOrHash rpc.BlockNumberOrHash) ([]*types.Receipt, error) {
 	var r []*types.Receipt
 	err := qc.c.CallContext(ctx, &r, "qrl_getBlockReceipts", blockNrOrHash)
@@ -119,9 +131,9 @@ func (qc *Client) BlockReceipts(ctx context.Context, blockNrOrHash rpc.BlockNumb
 }
 
 type rpcBlock struct {
-	Hash         common.Hash         `json:"hash"`
+	Hash         *common.Hash512     `json:"hash"`
 	Transactions []rpcTransaction    `json:"transactions"`
-	Withdrawals  []*types.Withdrawal `json:"withdrawals,omitempty"`
+	Withdrawals  []*types.Withdrawal `json:"withdrawals"`
 }
 
 func (qc *Client) getBlock(ctx context.Context, method string, args ...any) (*types.Block, error) {
@@ -145,6 +157,11 @@ func (qc *Client) getBlock(ctx context.Context, method string, args ...any) (*ty
 	if err := json.Unmarshal(raw, &body); err != nil {
 		return nil, err
 	}
+	// Pending blocks don't return a block hash, compute it for sender caching.
+	if body.Hash == nil {
+		tmp := head.Hash()
+		body.Hash = &tmp
+	}
 	// Quick-verify transaction list. This mostly helps with debugging the server.
 	if head.TxHash == types.EmptyTxsHash && len(body.Transactions) > 0 {
 		return nil, errors.New("server returned non-empty transaction list but block header indicates no transactions")
@@ -156,7 +173,7 @@ func (qc *Client) getBlock(ctx context.Context, method string, args ...any) (*ty
 	txs := make([]*types.Transaction, len(body.Transactions))
 	for i, tx := range body.Transactions {
 		if tx.From != nil {
-			setSenderFromServer(tx.tx, *tx.From, body.Hash)
+			setSenderFromServer(tx.tx, *tx.From, *body.Hash)
 		}
 		txs[i] = tx.tx
 	}
@@ -168,7 +185,7 @@ func (qc *Client) getBlock(ctx context.Context, method string, args ...any) (*ty
 }
 
 // HeaderByHash returns the block header with the given hash.
-func (qc *Client) HeaderByHash(ctx context.Context, hash common.Hash) (*types.Header, error) {
+func (qc *Client) HeaderByHash(ctx context.Context, hash common.Hash512) (*types.Header, error) {
 	var head *types.Header
 	err := qc.c.CallContext(ctx, &head, "qrl_getBlockByHash", hash, false)
 	if err == nil && head == nil {
@@ -177,8 +194,21 @@ func (qc *Client) HeaderByHash(ctx context.Context, hash common.Hash) (*types.He
 	return head, err
 }
 
-// HeaderByNumber returns a block header from the current canonical chain. If number is
-// nil, the latest known header is returned.
+// HeaderByNumber returns a block header from the current canonical chain.
+// If `number` is nil, the latest known block header is returned.
+//
+// Supported special block number tags:
+// - `earliest`  : The genesis (earliest) block
+// - `latest`    : The most recently included block
+// - `safe`      : The latest safe head block
+// - `finalized` : The latest finalized block
+// - `pending`   : The pending block
+//
+// Example usage:
+//
+// ```go
+// HeaderByNumber(context.Background(), big.NewInt(int64(rpc.LatestBlockNumber)))
+// ```
 func (qc *Client) HeaderByNumber(ctx context.Context, number *big.Int) (*types.Header, error) {
 	var head *types.Header
 	err := qc.c.CallContext(ctx, &head, "qrl_getBlockByNumber", toBlockNumArg(number), false)
@@ -195,7 +225,7 @@ type rpcTransaction struct {
 
 type txExtraInfo struct {
 	BlockNumber *string         `json:"blockNumber,omitempty"`
-	BlockHash   *common.Hash    `json:"blockHash,omitempty"`
+	BlockHash   *common.Hash512 `json:"blockHash,omitempty"`
 	From        *common.Address `json:"from,omitempty"`
 }
 
@@ -207,7 +237,7 @@ func (tx *rpcTransaction) UnmarshalJSON(msg []byte) error {
 }
 
 // TransactionByHash returns the transaction with the given hash.
-func (qc *Client) TransactionByHash(ctx context.Context, hash common.Hash) (tx *types.Transaction, isPending bool, err error) {
+func (qc *Client) TransactionByHash(ctx context.Context, hash common.Hash512) (tx *types.Transaction, isPending bool, err error) {
 	var json *rpcTransaction
 	err = qc.c.CallContext(ctx, &json, "qrl_getTransactionByHash", hash)
 	if err != nil {
@@ -229,7 +259,7 @@ func (qc *Client) TransactionByHash(ctx context.Context, hash common.Hash) (tx *
 //
 // There is a fast-path for transactions retrieved by TransactionByHash and
 // TransactionInBlock. Getting their sender address can be done without an RPC interaction.
-func (qc *Client) TransactionSender(ctx context.Context, tx *types.Transaction, block common.Hash, index uint) (common.Address, error) {
+func (qc *Client) TransactionSender(ctx context.Context, tx *types.Transaction, block common.Hash512, index uint) (common.Address, error) {
 	// Try to load the address from the cache.
 	sender, err := types.Sender(&senderFromServer{blockhash: block}, tx)
 	if err == nil {
@@ -238,27 +268,33 @@ func (qc *Client) TransactionSender(ctx context.Context, tx *types.Transaction, 
 
 	// It was not found in cache, ask the server.
 	var meta struct {
-		Hash common.Hash
+		Hash common.Hash512
 		From common.Address
 	}
 	if err = qc.c.CallContext(ctx, &meta, "qrl_getTransactionByBlockHashAndIndex", block, hexutil.Uint64(index)); err != nil {
 		return common.Address{}, err
 	}
-	if meta.Hash == (common.Hash{}) || meta.Hash != tx.Hash() {
+	if meta.Hash == (common.Hash512{}) || meta.Hash != tx.Hash() {
 		return common.Address{}, errors.New("wrong inclusion block/index")
 	}
 	return meta.From, nil
 }
 
 // TransactionCount returns the total number of transactions in the given block.
-func (qc *Client) TransactionCount(ctx context.Context, blockHash common.Hash) (uint, error) {
-	var num hexutil.Uint
+func (qc *Client) TransactionCount(ctx context.Context, blockHash common.Hash512) (uint, error) {
+	var num *hexutil.Uint
 	err := qc.c.CallContext(ctx, &num, "qrl_getBlockTransactionCountByHash", blockHash)
-	return uint(num), err
+	if err != nil {
+		return 0, err
+	}
+	if num == nil {
+		return 0, qrl.NotFound
+	}
+	return uint(*num), err
 }
 
 // TransactionInBlock returns a single transaction at index in the given block.
-func (qc *Client) TransactionInBlock(ctx context.Context, blockHash common.Hash, index uint) (*types.Transaction, error) {
+func (qc *Client) TransactionInBlock(ctx context.Context, blockHash common.Hash512, index uint) (*types.Transaction, error) {
 	var json *rpcTransaction
 	err := qc.c.CallContext(ctx, &json, "qrl_getTransactionByBlockHashAndIndex", blockHash, hexutil.Uint64(index))
 	if err != nil {
@@ -277,7 +313,7 @@ func (qc *Client) TransactionInBlock(ctx context.Context, blockHash common.Hash,
 
 // TransactionReceipt returns the receipt of a transaction by transaction hash.
 // Note that the receipt is not available for pending transactions.
-func (qc *Client) TransactionReceipt(ctx context.Context, txHash common.Hash) (*types.Receipt, error) {
+func (qc *Client) TransactionReceipt(ctx context.Context, txHash common.Hash512) (*types.Receipt, error) {
 	var r *types.Receipt
 	err := qc.c.CallContext(ctx, &r, "qrl_getTransactionReceipt", txHash)
 	if err == nil && r == nil {
@@ -343,7 +379,7 @@ func (qc *Client) BalanceAt(ctx context.Context, account common.Address, blockNu
 
 // StorageAt returns the value of key in the contract storage of the given account.
 // The block number can be nil, in which case the value is taken from the latest known block.
-func (qc *Client) StorageAt(ctx context.Context, account common.Address, key common.Hash, blockNumber *big.Int) ([]byte, error) {
+func (qc *Client) StorageAt(ctx context.Context, account common.Address, key common.StorageKey, blockNumber *big.Int) ([]byte, error) {
 	var result hexutil.Bytes
 	err := qc.c.CallContext(ctx, &result, "qrl_getStorageAt", account, key, toBlockNumArg(blockNumber))
 	return result, err
@@ -428,7 +464,7 @@ func (qc *Client) PendingBalanceAt(ctx context.Context, account common.Address) 
 }
 
 // PendingStorageAt returns the value of key in the contract storage of the given account in the pending state.
-func (qc *Client) PendingStorageAt(ctx context.Context, account common.Address, key common.Hash) ([]byte, error) {
+func (qc *Client) PendingStorageAt(ctx context.Context, account common.Address, key common.StorageKey) ([]byte, error) {
 	var result hexutil.Bytes
 	err := qc.c.CallContext(ctx, &result, "qrl_getStorageAt", account, key, "pending")
 	return result, err
@@ -475,7 +511,7 @@ func (qc *Client) CallContract(ctx context.Context, msg qrl.CallMsg, blockNumber
 
 // CallContractAtHash is almost the same as CallContract except that it selects
 // the block by block hash instead of block height.
-func (qc *Client) CallContractAtHash(ctx context.Context, msg qrl.CallMsg, blockHash common.Hash) ([]byte, error) {
+func (qc *Client) CallContractAtHash(ctx context.Context, msg qrl.CallMsg, blockHash common.Hash512) ([]byte, error) {
 	var hex hexutil.Bytes
 	err := qc.c.CallContext(ctx, &hex, "qrl_call", toCallArg(msg), rpc.BlockNumberOrHashWithHash(blockHash, false))
 	if err != nil {
@@ -548,9 +584,13 @@ func (qc *Client) FeeHistory(ctx context.Context, blockCount uint64, lastBlock *
 }
 
 // EstimateGas tries to estimate the gas needed to execute a specific transaction based on
-// the current pending state of the backend blockchain. There is no guarantee that this is
-// the true gas limit requirement as other transactions may be added or removed by miners,
-// but it should provide a basis for setting a reasonable default.
+// the current state of the backend blockchain. There is no guarantee that this is the
+// true gas limit requirement as other transactions may be added or removed by miners, but
+// it should provide a basis for setting a reasonable default.
+//
+// Note that the state used by this method is implementation-defined by the remote RPC
+// server, but it's reasonable to assume that it will either be the pending or latest
+// state.
 func (qc *Client) EstimateGas(ctx context.Context, msg qrl.CallMsg) (uint64, error) {
 	var hex hexutil.Uint64
 	err := qc.c.CallContext(ctx, &hex, "qrl_estimateGas", toCallArg(msg))

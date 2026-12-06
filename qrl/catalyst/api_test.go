@@ -32,6 +32,7 @@ import (
 	"github.com/theQRL/go-qrl/common/hexutil"
 	beaconConsensus "github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
+	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/internal/testutil"
@@ -114,7 +115,7 @@ func TestAssembleBlock(t *testing.T) {
 
 // assembleWithTransactions tries to assemble a block, retrying until it has 'want',
 // number of transactions in it, or it has retried three times.
-func assembleWithTransactions(api *ConsensusAPI, parentHash common.Hash, params *engine.PayloadAttributes, want int) (execData *engine.ExecutableData, err error) {
+func assembleWithTransactions(api *ConsensusAPI, parentHash common.Hash512, params *engine.PayloadAttributes, want int) (execData *engine.ExecutableData, err error) {
 	for retries := 3; retries > 0; retries-- {
 		execData, err = assembleBlock(api, parentHash, params)
 		if err != nil {
@@ -165,8 +166,8 @@ func TestPrepareAndGetPayload(t *testing.T) {
 	}
 	fcState := engine.ForkchoiceStateV1{
 		HeadBlockHash:      blocks[8].Hash(),
-		SafeBlockHash:      common.Hash{},
-		FinalizedBlockHash: common.Hash{},
+		SafeBlockHash:      common.Hash512{},
+		FinalizedBlockHash: common.Hash512{},
 	}
 	_, err := api.ForkchoiceUpdatedV2(fcState, &blockParams)
 	if err != nil {
@@ -236,14 +237,14 @@ func TestInvalidPayloadTimestamp(t *testing.T) {
 		t.Run(fmt.Sprintf("Timestamp test: %v", i), func(t *testing.T) {
 			params := engine.PayloadAttributes{
 				Timestamp:             test.time,
-				Random:                crypto.Keccak256Hash([]byte{byte(123)}),
+				Random:                crypto.Keccak512Hash([]byte{byte(123)}),
 				SuggestedFeeRecipient: parent.Coinbase,
 				Withdrawals:           []*types.Withdrawal{},
 			}
 			fcState := engine.ForkchoiceStateV1{
 				HeadBlockHash:      parent.Hash(),
-				SafeBlockHash:      common.Hash{},
-				FinalizedBlockHash: common.Hash{},
+				SafeBlockHash:      common.Hash512{},
+				FinalizedBlockHash: common.Hash512{},
 			}
 			_, err := api.ForkchoiceUpdatedV2(fcState, &params)
 			if test.shouldErr && err == nil {
@@ -447,6 +448,34 @@ func startQRLService(t *testing.T, genesis *core.Genesis, blocks []*types.Block)
 	return n, qrlservice
 }
 
+// TestForkchoiceUpdatedCanonicalAboveHead tests that forkchoiceUpdated moves the
+// head forward onto a block that the canonical index already holds above the
+// current head, the state an unclean shutdown leaves behind when the unpersisted
+// state is dropped. Such a move is not a reorg and must not trip the depth limit.
+func TestForkchoiceUpdatedCanonicalAboveHead(t *testing.T) {
+	genesis, blocks := generateChain(10)
+	n, qrlservice := startQRLService(t, genesis, blocks)
+	defer n.Close()
+
+	api := newConsensusAPIWithoutHeartbeat(qrlservice)
+
+	// Rewind the head, then restore the canonical index above it.
+	rewind := engine.ForkchoiceStateV1{HeadBlockHash: blocks[6].Hash()}
+	if _, err := api.ForkchoiceUpdatedV2(rewind, nil); err != nil {
+		t.Fatalf("rewind failed: %v", err)
+	}
+	for _, block := range blocks[7:] {
+		rawdb.WriteCanonicalHash(qrlservice.ChainDb(), block.Hash(), block.NumberU64())
+	}
+	update := engine.ForkchoiceStateV1{HeadBlockHash: blocks[9].Hash()}
+	if _, err := api.ForkchoiceUpdatedV2(update, nil); err != nil {
+		t.Fatalf("forward update onto the canonical index failed: %v", err)
+	}
+	if head := qrlservice.BlockChain().CurrentBlock().Number.Uint64(); head != blocks[9].NumberU64() {
+		t.Fatalf("chain head not advanced: have %d, want %d", head, blocks[9].NumberU64())
+	}
+}
+
 func TestFullAPI(t *testing.T) {
 	genesis, blocks := generateChain(10)
 	n, qrlservice := startQRLService(t, genesis, blocks)
@@ -555,14 +584,14 @@ func TestNewPayloadOnInvalidChain(t *testing.T) {
 		var (
 			params = engine.PayloadAttributes{
 				Timestamp:             parent.Time + 1,
-				Random:                crypto.Keccak256Hash([]byte{byte(i)}),
+				Random:                crypto.Keccak512Hash([]byte{byte(i)}),
 				SuggestedFeeRecipient: parent.Coinbase,
 				Withdrawals:           []*types.Withdrawal{},
 			}
 			fcState = engine.ForkchoiceStateV1{
 				HeadBlockHash:      parent.Hash(),
-				SafeBlockHash:      common.Hash{},
-				FinalizedBlockHash: common.Hash{},
+				SafeBlockHash:      common.Hash512{},
+				FinalizedBlockHash: common.Hash512{},
 			}
 			payload *engine.ExecutionPayloadEnvelope
 			resp    engine.ForkChoiceResponse
@@ -611,7 +640,7 @@ func TestNewPayloadOnInvalidChain(t *testing.T) {
 	}
 }
 
-func assembleBlock(api *ConsensusAPI, parentHash common.Hash, params *engine.PayloadAttributes) (*engine.ExecutableData, error) {
+func assembleBlock(api *ConsensusAPI, parentHash common.Hash512, params *engine.PayloadAttributes) (*engine.ExecutableData, error) {
 	args := &miner.BuildPayloadArgs{
 		Parent:       parentHash,
 		Timestamp:    params.Timestamp,
@@ -671,7 +700,7 @@ func TestEmptyBlocks(t *testing.T) {
 
 	// (3) Now send a payload with unknown parent
 	payload = getNewPayload(t, api, commonAncestor, nil)
-	payload.ParentHash = common.Hash{1}
+	payload.ParentHash = common.Hash512{1}
 	payload = setBlockhash(payload)
 	// Now latestValidHash should be the common ancestor
 	status, err = api.NewPayloadV2(*payload)
@@ -689,7 +718,7 @@ func TestEmptyBlocks(t *testing.T) {
 func getNewPayload(t *testing.T, api *ConsensusAPI, parent *types.Header, withdrawals []*types.Withdrawal) *engine.ExecutableData {
 	params := engine.PayloadAttributes{
 		Timestamp:             parent.Time + 1,
-		Random:                crypto.Keccak256Hash([]byte{byte(1)}),
+		Random:                crypto.Keccak512Hash([]byte{byte(1)}),
 		SuggestedFeeRecipient: parent.Coinbase,
 		Withdrawals:           withdrawals,
 	}
@@ -721,7 +750,7 @@ func setBlockhash(data *engine.ExecutableData) *engine.ExecutableData {
 		BaseFee:         data.BaseFeePerGas,
 		Extra:           data.ExtraData,
 		Random:          data.Random,
-		WithdrawalsHash: &types.EmptyWithdrawalsHash,
+		WithdrawalsHash: types.EmptyWithdrawalsHash,
 	}
 	block := types.NewBlockWithHeader(header).WithBody(types.Body{Transactions: txs})
 	data.BlockHash = block.Hash()
@@ -1149,8 +1178,8 @@ func setupBodies(t *testing.T) (*node.Node, *qrl.QRL, []*types.Block) {
 	return n, qrlservice, append(blocks, newBlocks...)
 }
 
-func allHashes(blocks []*types.Block) []common.Hash {
-	var hashes []common.Hash
+func allHashes(blocks []*types.Block) []common.Hash512 {
+	var hashes []common.Hash512
 	for _, b := range blocks {
 		hashes = append(hashes, b.Hash())
 	}
@@ -1171,27 +1200,27 @@ func TestGetBlockBodiesByHash(t *testing.T) {
 
 	tests := []struct {
 		results []*types.Body
-		hashes  []common.Hash
+		hashes  []common.Hash512
 	}{
 		// First pos block
 		{
 			results: []*types.Body{qrl.BlockChain().GetBlockByNumber(0).Body()},
-			hashes:  []common.Hash{qrl.BlockChain().GetBlockByNumber(0).Hash()},
+			hashes:  []common.Hash512{qrl.BlockChain().GetBlockByNumber(0).Hash()},
 		},
 		// pos blocks
 		{
 			results: []*types.Body{blocks[0].Body(), blocks[9].Body(), blocks[14].Body()},
-			hashes:  []common.Hash{blocks[0].Hash(), blocks[9].Hash(), blocks[14].Hash()},
+			hashes:  []common.Hash512{blocks[0].Hash(), blocks[9].Hash(), blocks[14].Hash()},
 		},
 		// unavailable block
 		{
 			results: []*types.Body{blocks[0].Body(), nil, blocks[14].Body()},
-			hashes:  []common.Hash{blocks[0].Hash(), {1, 2}, blocks[14].Hash()},
+			hashes:  []common.Hash512{blocks[0].Hash(), {1, 2}, blocks[14].Hash()},
 		},
 		// same block multiple times
 		{
 			results: []*types.Body{blocks[0].Body(), nil, blocks[0].Body(), blocks[0].Body()},
-			hashes:  []common.Hash{blocks[0].Hash(), {1, 2}, blocks[0].Hash(), blocks[0].Hash()},
+			hashes:  []common.Hash512{blocks[0].Hash(), {1, 2}, blocks[0].Hash(), blocks[0].Hash()},
 		},
 		// all blocks
 		{

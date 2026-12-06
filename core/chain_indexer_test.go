@@ -96,7 +96,7 @@ func testChainIndexer(t *testing.T, count int) {
 			Number:          big.NewInt(int64(number)),
 			Extra:           big.NewInt(rand.Int63()).Bytes(),
 			BaseFee:         big.NewInt(0),
-			WithdrawalsHash: &types.EmptyWithdrawalsHash,
+			WithdrawalsHash: types.EmptyWithdrawalsHash,
 		}
 		if number > 0 {
 			header.ParentHash = rawdb.ReadCanonicalHash(db, number-1)
@@ -218,7 +218,7 @@ func (b *testChainIndexBackend) reorg(headNum uint64) uint64 {
 	return b.stored * b.indexer.sectionSize
 }
 
-func (b *testChainIndexBackend) Reset(ctx context.Context, section uint64, prevHead common.Hash) error {
+func (b *testChainIndexBackend) Reset(ctx context.Context, section uint64, prevHead common.Hash512) error {
 	b.section = section
 	b.headerCnt = 0
 	return nil

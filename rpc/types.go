@@ -142,9 +142,9 @@ func (bn BlockNumber) String() string {
 }
 
 type BlockNumberOrHash struct {
-	BlockNumber      *BlockNumber `json:"blockNumber,omitempty"`
-	BlockHash        *common.Hash `json:"blockHash,omitempty"`
-	RequireCanonical bool         `json:"requireCanonical,omitempty"`
+	BlockNumber      *BlockNumber    `json:"blockNumber,omitempty"`
+	BlockHash        *common.Hash512 `json:"blockHash,omitempty"`
+	RequireCanonical bool            `json:"requireCanonical,omitempty"`
 }
 
 func (bnh *BlockNumberOrHash) UnmarshalJSON(data []byte) error {
@@ -190,8 +190,8 @@ func (bnh *BlockNumberOrHash) UnmarshalJSON(data []byte) error {
 		bnh.BlockNumber = &bn
 		return nil
 	default:
-		if len(input) == 66 {
-			hash := common.Hash{}
+		if len(input) == 2+2*common.Hash512Length {
+			hash := common.Hash512{}
 			err := hash.UnmarshalText([]byte(input))
 			if err != nil {
 				return err
@@ -230,11 +230,11 @@ func (bnh *BlockNumberOrHash) String() string {
 	return "nil"
 }
 
-func (bnh *BlockNumberOrHash) Hash() (common.Hash, bool) {
+func (bnh *BlockNumberOrHash) Hash() (common.Hash512, bool) {
 	if bnh.BlockHash != nil {
 		return *bnh.BlockHash, true
 	}
-	return common.Hash{}, false
+	return common.Hash512{}, false
 }
 
 func BlockNumberOrHashWithNumber(blockNr BlockNumber) BlockNumberOrHash {
@@ -245,7 +245,7 @@ func BlockNumberOrHashWithNumber(blockNr BlockNumber) BlockNumberOrHash {
 	}
 }
 
-func BlockNumberOrHashWithHash(hash common.Hash, canonical bool) BlockNumberOrHash {
+func BlockNumberOrHashWithHash(hash common.Hash512, canonical bool) BlockNumberOrHash {
 	return BlockNumberOrHash{
 		BlockNumber:      nil,
 		BlockHash:        &hash,

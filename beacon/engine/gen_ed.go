@@ -17,21 +17,21 @@ var _ = (*executableDataMarshaling)(nil)
 // MarshalJSON marshals as JSON.
 func (e ExecutableData) MarshalJSON() ([]byte, error) {
 	type ExecutableData struct {
-		ParentHash    common.Hash         `json:"parentHash"    gencodec:"required"`
+		ParentHash    common.Hash512      `json:"parentHash"    gencodec:"required"`
 		FeeRecipient  common.Address      `json:"feeRecipient"  gencodec:"required"`
-		StateRoot     common.Hash         `json:"stateRoot"     gencodec:"required"`
-		ReceiptsRoot  common.Hash         `json:"receiptsRoot"  gencodec:"required"`
+		StateRoot     common.Hash512      `json:"stateRoot"     gencodec:"required"`
+		ReceiptsRoot  common.Hash512      `json:"receiptsRoot"  gencodec:"required"`
 		LogsBloom     hexutil.Bytes       `json:"logsBloom"     gencodec:"required"`
-		Random        common.Hash         `json:"prevRandao"    gencodec:"required"`
+		Random        common.Hash512      `json:"prevRandao"    gencodec:"required"`
 		Number        hexutil.Uint64      `json:"blockNumber"   gencodec:"required"`
 		GasLimit      hexutil.Uint64      `json:"gasLimit"      gencodec:"required"`
 		GasUsed       hexutil.Uint64      `json:"gasUsed"       gencodec:"required"`
 		Timestamp     hexutil.Uint64      `json:"timestamp"     gencodec:"required"`
 		ExtraData     hexutil.Bytes       `json:"extraData"     gencodec:"required"`
 		BaseFeePerGas *hexutil.Big        `json:"baseFeePerGas" gencodec:"required"`
-		BlockHash     common.Hash         `json:"blockHash"     gencodec:"required"`
+		BlockHash     common.Hash512      `json:"blockHash"     gencodec:"required"`
 		Transactions  []hexutil.Bytes     `json:"transactions"  gencodec:"required"`
-		Withdrawals   []*types.Withdrawal `json:"withdrawals"`
+		Withdrawals   []*types.Withdrawal `json:"withdrawals"   gencodec:"required"`
 	}
 	var enc ExecutableData
 	enc.ParentHash = e.ParentHash
@@ -60,21 +60,21 @@ func (e ExecutableData) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON unmarshals from JSON.
 func (e *ExecutableData) UnmarshalJSON(input []byte) error {
 	type ExecutableData struct {
-		ParentHash    *common.Hash        `json:"parentHash"    gencodec:"required"`
+		ParentHash    *common.Hash512     `json:"parentHash"    gencodec:"required"`
 		FeeRecipient  *common.Address     `json:"feeRecipient"  gencodec:"required"`
-		StateRoot     *common.Hash        `json:"stateRoot"     gencodec:"required"`
-		ReceiptsRoot  *common.Hash        `json:"receiptsRoot"  gencodec:"required"`
+		StateRoot     *common.Hash512     `json:"stateRoot"     gencodec:"required"`
+		ReceiptsRoot  *common.Hash512     `json:"receiptsRoot"  gencodec:"required"`
 		LogsBloom     *hexutil.Bytes      `json:"logsBloom"     gencodec:"required"`
-		Random        *common.Hash        `json:"prevRandao"    gencodec:"required"`
+		Random        *common.Hash512     `json:"prevRandao"    gencodec:"required"`
 		Number        *hexutil.Uint64     `json:"blockNumber"   gencodec:"required"`
 		GasLimit      *hexutil.Uint64     `json:"gasLimit"      gencodec:"required"`
 		GasUsed       *hexutil.Uint64     `json:"gasUsed"       gencodec:"required"`
 		Timestamp     *hexutil.Uint64     `json:"timestamp"     gencodec:"required"`
 		ExtraData     *hexutil.Bytes      `json:"extraData"     gencodec:"required"`
 		BaseFeePerGas *hexutil.Big        `json:"baseFeePerGas" gencodec:"required"`
-		BlockHash     *common.Hash        `json:"blockHash"     gencodec:"required"`
+		BlockHash     *common.Hash512     `json:"blockHash"     gencodec:"required"`
 		Transactions  []hexutil.Bytes     `json:"transactions"  gencodec:"required"`
-		Withdrawals   []*types.Withdrawal `json:"withdrawals"`
+		Withdrawals   []*types.Withdrawal `json:"withdrawals"   gencodec:"required"`
 	}
 	var dec ExecutableData
 	if err := json.Unmarshal(input, &dec); err != nil {
@@ -139,8 +139,9 @@ func (e *ExecutableData) UnmarshalJSON(input []byte) error {
 	for k, v := range dec.Transactions {
 		e.Transactions[k] = v
 	}
-	if dec.Withdrawals != nil {
-		e.Withdrawals = dec.Withdrawals
+	if dec.Withdrawals == nil {
+		return errors.New("missing required field 'withdrawals' for ExecutableData")
 	}
+	e.Withdrawals = dec.Withdrawals
 	return nil
 }

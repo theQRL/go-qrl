@@ -78,7 +78,7 @@ type badBlockFn func(invalid *types.Header, origin *types.Header)
 // hashes to avoid constant rehashing.
 type headerTask struct {
 	headers []*types.Header
-	hashes  []common.Hash
+	hashes  []common.Hash512
 }
 
 type Downloader struct {
@@ -142,10 +142,10 @@ type Downloader struct {
 // BlockChain encapsulates functions required to sync a (full or snap) blockchain.
 type BlockChain interface {
 	// HasHeader verifies a header's presence in the local chain.
-	HasHeader(common.Hash, uint64) bool
+	HasHeader(common.Hash512, uint64) bool
 
 	// GetHeaderByHash retrieves a header from the local chain.
-	GetHeaderByHash(common.Hash) *types.Header
+	GetHeaderByHash(common.Hash512) *types.Header
 
 	// CurrentHeader retrieves the head header from the local chain.
 	CurrentHeader() *types.Header
@@ -157,13 +157,13 @@ type BlockChain interface {
 	SetHead(uint64) error
 
 	// HasBlock verifies a block's presence in the local chain.
-	HasBlock(common.Hash, uint64) bool
+	HasBlock(common.Hash512, uint64) bool
 
 	// HasFastBlock verifies a snap block's presence in the local chain.
-	HasFastBlock(common.Hash, uint64) bool
+	HasFastBlock(common.Hash512, uint64) bool
 
 	// GetBlockByHash retrieves a block from the local chain.
-	GetBlockByHash(common.Hash) *types.Block
+	GetBlockByHash(common.Hash512) *types.Block
 
 	// CurrentBlock retrieves the head block from the local chain.
 	CurrentBlock() *types.Header
@@ -172,10 +172,13 @@ type BlockChain interface {
 	CurrentSnapBlock() *types.Header
 
 	// SnapSyncCommitHead directly commits the head block to a certain entity.
-	SnapSyncCommitHead(common.Hash) error
+	SnapSyncCommitHead(common.Hash512) error
 
 	// InsertChain inserts a batch of blocks into the local chain.
 	InsertChain(types.Blocks) (int, error)
+
+	// InterruptInsert whether disables the chain insertion.
+	InterruptInsert(on bool)
 
 	// InsertReceiptChain inserts a batch of receipts into the local chain.
 	InsertReceiptChain(types.Blocks, []types.Receipts, uint64) (int, error)
@@ -300,8 +303,8 @@ func (d *Downloader) synchronise(mode SyncMode, beaconPing chan struct{}) error 
 	// The beacon header syncer is async. It will start this synchronization and
 	// will continue doing other tasks. However, if synchronization needs to be
 	// cancelled, the syncer needs to know if we reached the startup point (and
-	// inited the cancel channel) or not yet. Make sure that we'll signal even in
-	// case of a failure.
+	// registered the fetchers for cancellation) or not yet. Make sure that we'll
+	// signal even in case of a failure.
 	if beaconPing != nil {
 		defer func() {
 			select {
@@ -363,10 +366,7 @@ func (d *Downloader) synchronise(mode SyncMode, beaconPing chan struct{}) error 
 	// Atomically set the requested sync mode
 	d.mode.Store(uint32(mode))
 
-	if beaconPing != nil {
-		close(beaconPing)
-	}
-	return d.syncToHead()
+	return d.syncToHead(beaconPing)
 }
 
 func (d *Downloader) getMode() SyncMode {
@@ -375,7 +375,7 @@ func (d *Downloader) getMode() SyncMode {
 
 // syncToHead starts a block synchronization based on the hash chain from
 // the specified head hash.
-func (d *Downloader) syncToHead() (err error) {
+func (d *Downloader) syncToHead(beaconPing chan struct{}) (err error) {
 	d.mux.Post(StartEvent{})
 	defer func() {
 		// reset on error
@@ -524,14 +524,21 @@ func (d *Downloader) syncToHead() (err error) {
 	} else if mode == FullSync {
 		fetchers = append(fetchers, func() error { return d.processFullSyncContent() })
 	}
-	return d.spawnSync(fetchers)
+	return d.spawnSync(fetchers, beaconPing)
 }
 
 // spawnSync runs d.process and all given fetcher functions to completion in
 // separate goroutines, returning the first error that appears.
-func (d *Downloader) spawnSync(fetchers []func() error) error {
+func (d *Downloader) spawnSync(fetchers []func() error, beaconPing chan struct{}) error {
 	errc := make(chan error, len(fetchers))
 	d.cancelWg.Add(len(fetchers))
+
+	// Only now that the fetchers are registered on the cancellation WaitGroup
+	// can a concurrent Cancel wait for them instead of racing the registration;
+	// signal the beacon syncer that it's safe to cancel.
+	if beaconPing != nil {
+		close(beaconPing)
+	}
 	for _, fn := range fetchers {
 		go func() { defer d.cancelWg.Done(); errc <- fn() }()
 	}
@@ -577,8 +584,10 @@ func (d *Downloader) cancel() {
 // Cancel aborts all of the operations and waits for all download goroutines to
 // finish before returning.
 func (d *Downloader) Cancel() {
+	d.blockchain.InterruptInsert(true)
 	d.cancel()
 	d.cancelWg.Wait()
+	d.blockchain.InterruptInsert(false)
 }
 
 // Terminate interrupts the downloader, canceling all pending operations.
@@ -986,7 +995,9 @@ func (d *Downloader) commitPivotBlock(result *fetchResult) error {
 	if err := d.blockchain.SnapSyncCommitHead(block.Hash()); err != nil {
 		return err
 	}
+	d.pivotLock.Lock()
 	d.committed.Store(true)
+	d.pivotLock.Unlock()
 	return nil
 }
 

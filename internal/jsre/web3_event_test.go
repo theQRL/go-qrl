@@ -49,13 +49,16 @@ func TestEmbeddedWeb3EventsUseVM64Topics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eventID := crypto.Keccak256Hash([]byte("Transfer(address,string,bytes,uint512)"))
-	signatureTopic := common.HashToLogTopic(eventID).Hex()
+	// The event is identified by the Keccak-512 hash of its signature, and an
+	// indexed string or bytes value is logged as the Keccak-512 hash of its
+	// content. Both fill the 64-byte topic.
+	eventID := crypto.Keccak512Hash([]byte("Transfer(address,string,bytes,uint512)"))
+	signatureTopic := common.Hash512ToLogTopic(eventID).Hex()
 	addressTopic := "0x" + strings.Repeat("a", common.LogTopicLength*2)
-	labelTopic := common.HashToLogTopic(crypto.Keccak256Hash([]byte("hello"))).Hex()
-	worldTopic := common.HashToLogTopic(crypto.Keccak256Hash([]byte("world"))).Hex()
-	payloadTopic := common.HashToLogTopic(crypto.Keccak256Hash([]byte{0xab, 0xcd})).Hex()
-	emptyPayloadTopic := common.HashToLogTopic(crypto.Keccak256Hash(nil)).Hex()
+	labelTopic := common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte("hello"))).Hex()
+	worldTopic := common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte("world"))).Hex()
+	payloadTopic := common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte{0xab, 0xcd})).Hex()
+	emptyPayloadTopic := common.Hash512ToLogTopic(crypto.Keccak512Hash(nil)).Hex()
 	amountWord := abiWordHex(2)
 
 	script := fmt.Sprintf(`
@@ -87,9 +90,9 @@ JSON.stringify({
   amount: decoded.args.amount.toString(10),
   allEventsEvent: allEventsDecoded.event,
   acceptsSignatureTopic: web3._extend.utils.isTopic(%q),
-  acceptsRawEventID: web3._extend.utils.isTopic(%q)
+  acceptsHalfWidthTopic: web3._extend.utils.isTopic(%q)
 });
-`, indexedAddress, contractAddress, signatureTopic, addressTopic, labelTopic, payloadTopic, amountWord, signatureTopic, "0x"+common.Bytes2Hex(eventID[:]))
+`, indexedAddress, contractAddress, signatureTopic, addressTopic, labelTopic, payloadTopic, amountWord, signatureTopic, "0x"+common.Bytes2Hex(eventID[:common.HashLength]))
 
 	var got struct {
 		Topics                []string `json:"topics"`
@@ -103,7 +106,7 @@ JSON.stringify({
 		Amount                string   `json:"amount"`
 		AllEventsEvent        string   `json:"allEventsEvent"`
 		AcceptsSignatureTopic bool     `json:"acceptsSignatureTopic"`
-		AcceptsRawEventID     bool     `json:"acceptsRawEventID"`
+		AcceptsHalfWidthTopic bool     `json:"acceptsHalfWidthTopic"`
 	}
 
 	runWeb3ContractJSON(t, re, web3FilterProvider, contractABI, contractAddress, script, &got)
@@ -129,8 +132,8 @@ JSON.stringify({
 		got.Amount != "2" {
 		t.Fatalf("decoded event mismatch: %+v", got)
 	}
-	if !got.AcceptsSignatureTopic || got.AcceptsRawEventID {
-		t.Fatalf("topic width validation mismatch: signature=%t rawEventID=%t", got.AcceptsSignatureTopic, got.AcceptsRawEventID)
+	if !got.AcceptsSignatureTopic || got.AcceptsHalfWidthTopic {
+		t.Fatalf("topic width validation mismatch: signature=%t halfWidth=%t", got.AcceptsSignatureTopic, got.AcceptsHalfWidthTopic)
 	}
 }
 

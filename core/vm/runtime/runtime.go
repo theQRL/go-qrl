@@ -43,10 +43,10 @@ type Config struct {
 	Debug       bool
 	QRVMConfig  vm.Config
 	BaseFee     *big.Int
-	Random      *common.Hash
+	Random      *common.Hash512
 
 	State     *state.StateDB
-	GetHashFn func(n uint64) common.Hash
+	GetHashFn func(n uint64) common.Hash512
 }
 
 // sets defaults on the config
@@ -70,15 +70,15 @@ func setDefaults(cfg *Config) {
 		cfg.BlockNumber = new(big.Int)
 	}
 	if cfg.GetHashFn == nil {
-		cfg.GetHashFn = func(n uint64) common.Hash {
-			return common.BytesToHash(crypto.Keccak256([]byte(new(big.Int).SetUint64(n).String())))
+		cfg.GetHashFn = func(n uint64) common.Hash512 {
+			return crypto.Keccak512Hash([]byte(new(big.Int).SetUint64(n).String()))
 		}
 	}
 	if cfg.BaseFee == nil {
 		cfg.BaseFee = big.NewInt(params.InitialBaseFee)
 	}
 	if cfg.Random == nil {
-		cfg.Random = &(common.Hash{})
+		cfg.Random = &(common.Hash512{})
 	}
 }
 
@@ -103,6 +103,7 @@ func Execute(code, input []byte, cfg *Config) ([]byte, *state.StateDB, error) {
 	)
 	// Execute the preparatory steps for state transition which includes:
 	// - prepare accessList
+	// - reset transient storage(eip 1153)
 	cfg.State.Prepare(cfg.Origin, cfg.Coinbase, &address, vm.ActivePrecompiles(), nil)
 	cfg.State.CreateAccount(address)
 	// set the receiver's (the executing contract) code for execution.
@@ -134,6 +135,7 @@ func Create(input []byte, cfg *Config) ([]byte, common.Address, uint64, error) {
 	)
 	// Execute the preparatory steps for state transition which includes:
 	// - prepare accessList
+	// - reset transient storage(eip 1153)
 	cfg.State.Prepare(cfg.Origin, cfg.Coinbase, nil, vm.ActivePrecompiles(), nil)
 	// Call the code with the given configuration.
 	code, address, leftOverGas, err := vmenv.Create(
@@ -160,6 +162,7 @@ func Call(address common.Address, input []byte, cfg *Config) ([]byte, uint64, er
 	)
 	// Execute the preparatory steps for state transition which includes:
 	// - prepare accessList
+	// - reset transient storage(eip 1153)
 	statedb.Prepare(cfg.Origin, cfg.Coinbase, &address, vm.ActivePrecompiles(), nil)
 
 	// Call the code with the given configuration.

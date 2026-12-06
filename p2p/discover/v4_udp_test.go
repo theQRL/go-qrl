@@ -269,7 +269,7 @@ func TestUDPv4_findnode(t *testing.T) {
 		}
 		nodes.push(n, numCandidates)
 	}
-	fillTable(test.table, nodes.entries)
+	fillTable(test.table, nodes.entries, false)
 
 	// ensure there's a bond with the test node,
 	// findnode won't be accepted otherwise.
@@ -302,6 +302,61 @@ func TestUDPv4_findnode(t *testing.T) {
 		want = want[v4wire.MaxNeighbors:]
 	}
 	waitNeighbors(want)
+}
+
+// This test checks that FINDNODE returns only table nodes which have passed a
+// liveness check if there are any, unless the check is turned off.
+func TestUDPv4_findnodeLivenessCheck(t *testing.T) {
+	t.Parallel()
+	test := newUDPTest(t)
+	defer test.close()
+
+	// Insert a few nodes, only half of them verified live.
+	var (
+		nodes []*node
+		live  = make(map[qnode.ID]bool)
+	)
+	for i := range 8 {
+		key := newkey()
+		n := wrapNode(qnode.NewV4(&key.PublicKey, net.IP{10, 13, 0, byte(i)}, 0, 2000))
+		if i%2 == 0 {
+			n.livenessChecks = 1
+			live[n.ID()] = true
+		}
+		nodes = append(nodes, n)
+	}
+	fillTable(test.table, nodes, false)
+
+	// ensure there's a bond with the test node,
+	// findnode won't be accepted otherwise.
+	remoteID := v4wire.EncodePubkey(&test.remotekey.PublicKey).ID()
+	test.table.db.UpdateLastPongReceived(remoteID, test.remoteaddr.IP, time.Now())
+
+	// findnode returns the number of verified and unverified nodes in the reply.
+	findnode := func() (verified, unverified int) {
+		test.packetIn(nil, &v4wire.Findnode{Target: testTarget, Expiration: futureExp})
+		test.waitPacketOut(func(p *v4wire.Neighbors, to *net.UDPAddr, hash []byte) {
+			for _, n := range p.Nodes {
+				if live[n.ID.ID()] {
+					verified++
+				} else {
+					unverified++
+				}
+			}
+		})
+		return verified, unverified
+	}
+
+	// By default, the unverified nodes are left out of the reply.
+	if verified, unverified := findnode(); verified != 4 || unverified != 0 {
+		t.Errorf("wrong results: got %d verified and %d unverified nodes, want 4 and 0", verified, unverified)
+	}
+
+	// With the liveness check turned off, all nodes are returned.
+	test.table.cfg.NoFindnodeLivenessCheck = true
+	if verified, unverified := findnode(); verified != 4 || unverified != 4 {
+		t.Errorf("wrong results: got %d verified and %d unverified nodes, want 4 and 4", verified, unverified)
+	}
 }
 
 func TestUDPv4_findnodeMultiReply(t *testing.T) {
@@ -453,6 +508,41 @@ func TestUDPv4_successfulPing(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Errorf("node was not added within 2 seconds")
+	}
+}
+
+// This test checks that pings from unbonded nodes do not feed the endpoint predictor.
+func TestUDPv4_pingEndpointStatementRequiresBond(t *testing.T) {
+	test := newUDPTest(t)
+	defer test.close()
+
+	var (
+		claimed = v4wire.Endpoint{IP: net.ParseIP("6.6.6.6").To4(), UDP: 6666}
+		keys    []*ecdsa.PrivateKey
+		addrs   []*net.UDPAddr
+	)
+	for i := range 2 * 10 { // 2x iptrackMinStatements
+		keys = append(keys, newkey())
+		addrs = append(addrs, &net.UDPAddr{IP: net.IP{10, 20, 0, byte(i)}, Port: 30303})
+	}
+	ping := &v4wire.Ping{From: testRemote, To: claimed, Version: 4, Expiration: futureExp}
+
+	// Pings from unbonded nodes must not change the local endpoint.
+	for i := range keys {
+		test.packetInFrom(nil, keys[i], addrs[i], ping)
+	}
+	if ip := test.udp.localNode.Node().IP(); ip.Equal(claimed.IP) {
+		t.Fatalf("local endpoint changed by unbonded pings: %v", ip)
+	}
+
+	// Once bonded, the statements are accepted.
+	for i := range keys {
+		id := qnode.PubkeyToIDV4(&keys[i].PublicKey)
+		test.db.UpdateLastPongReceived(id, addrs[i].IP, time.Now())
+		test.packetInFrom(nil, keys[i], addrs[i], ping)
+	}
+	if ip := test.udp.localNode.Node().IP(); !ip.Equal(claimed.IP) {
+		t.Fatalf("local endpoint not updated by bonded pings: %v", ip)
 	}
 }
 

@@ -24,7 +24,7 @@ import (
 
 // syncTransactions starts sending all currently pending transactions to the given peer.
 func (h *handler) syncTransactions(p *qrl.Peer) {
-	var hashes []common.Hash
+	var hashes []common.Hash512
 	for _, batch := range h.txpool.Pending(txpool.PendingFilter{}) {
 		for _, tx := range batch {
 			hashes = append(hashes, tx.Hash)

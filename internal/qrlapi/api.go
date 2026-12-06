@@ -48,6 +48,10 @@ import (
 	"github.com/theQRL/go-qrl/trie"
 )
 
+// maxGetProofKeys is the maximum number of storage keys that can be
+// requested in a single qrl_getProof call.
+const maxGetProofKeys = 1024
+
 // QRLAPI provides an API to access QRL related information.
 type QRLAPI struct {
 	b Backend
@@ -127,7 +131,7 @@ func (s *QRLAPI) Syncing() (any, error) {
 	progress := s.b.SyncProgress()
 
 	// Return not syncing if the synchronisation already completed
-	if progress.CurrentBlock >= progress.HighestBlock {
+	if progress.Done() {
 		return false, nil
 	}
 	// Otherwise gather the block sync stats
@@ -308,9 +312,9 @@ type AccountResult struct {
 	Address      common.Address  `json:"address"`
 	AccountProof []string        `json:"accountProof"`
 	Balance      *hexutil.Big    `json:"balance"`
-	CodeHash     common.Hash     `json:"codeHash"`
+	CodeHash     common.Hash512  `json:"codeHash"`
 	Nonce        hexutil.Uint64  `json:"nonce"`
-	StorageHash  common.Hash     `json:"storageHash"`
+	StorageHash  common.Hash512  `json:"storageHash"`
 	StorageProof []StorageResult `json:"storageProof"`
 }
 
@@ -335,8 +339,11 @@ func (n *proofList) Delete(key []byte) error {
 
 // GetProof returns the Merkle-proof for a given account and optionally some storage keys.
 func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, storageKeys []string, blockNrOrHash rpc.BlockNumberOrHash) (*AccountResult, error) {
+	if len(storageKeys) > maxGetProofKeys {
+		return nil, &invalidParamsError{fmt.Sprintf("too many storage keys requested (max %d, got %d)", maxGetProofKeys, len(storageKeys))}
+	}
 	var (
-		keys         = make([]common.Hash, len(storageKeys))
+		keys         = make([]common.Hash512, len(storageKeys))
 		keyLengths   = make([]int, len(storageKeys))
 		storageProof = make([]StorageResult, len(storageKeys))
 	)
@@ -357,8 +364,8 @@ func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, 
 
 	if len(keys) > 0 {
 		var storageTrie state.Trie
-		if storageRoot != types.EmptyRootHash && storageRoot != (common.Hash{}) {
-			id := trie.StorageTrieID(header.Root, crypto.Keccak256Hash(address.Bytes()), storageRoot)
+		if storageRoot != types.EmptyRootHash && storageRoot != (common.Hash512{}) {
+			id := trie.StorageTrieID(header.Root, crypto.Keccak512Hash(address.Bytes()), storageRoot)
 			st, err := trie.NewStateTrie(id, statedb.Database().TrieDB())
 			if err != nil {
 				return nil, err
@@ -367,12 +374,15 @@ func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, 
 		}
 		// Create the proofs for the storageKeys.
 		for i, key := range keys {
-			// Output key encoding is a bit special: if the input was a 32-byte hash, it is
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			// Output key encoding is a bit special: if the input was a 64-byte hash, it is
 			// returned as such. Otherwise, we apply the QUANTITY encoding mandated by the
 			// JSON-RPC spec for getProof. This behavior exists to preserve backwards
 			// compatibility with older client versions.
 			var outputKey string
-			if keyLengths[i] != 32 {
+			if keyLengths[i] != common.Hash512Length {
 				outputKey = hexutil.EncodeBig(key.Big())
 			} else {
 				outputKey = hexutil.Encode(key[:])
@@ -382,7 +392,7 @@ func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, 
 				continue
 			}
 			var proof proofList
-			if err := storageTrie.Prove(crypto.Keccak256(key.Bytes()), &proof); err != nil {
+			if err := storageTrie.Prove(crypto.Keccak512(key.Bytes()), &proof); err != nil {
 				return nil, err
 			}
 			value := (*hexutil.U512)(statedb.GetState(address, key).Big())
@@ -396,7 +406,7 @@ func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, 
 		return nil, err
 	}
 	var accountProof proofList
-	if err := tr.Prove(crypto.Keccak256(address.Bytes()), &accountProof); err != nil {
+	if err := tr.Prove(crypto.Keccak512(address.Bytes()), &accountProof); err != nil {
 		return nil, err
 	}
 	return &AccountResult{
@@ -410,9 +420,9 @@ func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, 
 	}, statedb.Error()
 }
 
-// decodeHash parses a hex-encoded 32-byte hash. The input may optionally
-// be prefixed by 0x and can have a byte length up to 32.
-func decodeHash(s string) (h common.Hash, inputLength int, err error) {
+// decodeHash parses a hex-encoded 64-byte hash. The input may optionally
+// be prefixed by 0x and can have a byte length up to 64.
+func decodeHash(s string) (h common.Hash512, inputLength int, err error) {
 	if strings.HasPrefix(s, "0x") || strings.HasPrefix(s, "0X") {
 		s = s[2:]
 	}
@@ -421,12 +431,12 @@ func decodeHash(s string) (h common.Hash, inputLength int, err error) {
 	}
 	b, err := hex.DecodeString(s)
 	if err != nil {
-		return common.Hash{}, 0, errors.New("hex string invalid")
+		return common.Hash512{}, 0, errors.New("hex string invalid")
 	}
-	if len(b) > 32 {
-		return common.Hash{}, len(b), errors.New("hex string too long, want at most 32 bytes")
+	if len(b) > common.Hash512Length {
+		return common.Hash512{}, len(b), errors.New("hex string too long, want at most 64 bytes")
 	}
-	return common.BytesToHash(b), len(b), nil
+	return common.BytesToHash512(b), len(b), nil
 }
 
 // GetHeaderByNumber returns the requested canonical block header.
@@ -450,7 +460,7 @@ func (api *BlockChainAPI) GetHeaderByNumber(ctx context.Context, number rpc.Bloc
 }
 
 // GetHeaderByHash returns the requested header by hash.
-func (api *BlockChainAPI) GetHeaderByHash(ctx context.Context, hash common.Hash) map[string]any {
+func (api *BlockChainAPI) GetHeaderByHash(ctx context.Context, hash common.Hash512) map[string]any {
 	header, _ := api.b.HeaderByHash(ctx, hash)
 	if header != nil {
 		return api.rpcMarshalHeader(header)
@@ -482,7 +492,7 @@ func (api *BlockChainAPI) GetBlockByNumber(ctx context.Context, number rpc.Block
 
 // GetBlockByHash returns the requested block. When fullTx is true all transactions in the block are returned in full
 // detail, otherwise only the transaction hash is returned.
-func (api *BlockChainAPI) GetBlockByHash(ctx context.Context, hash common.Hash, fullTx bool) (map[string]any, error) {
+func (api *BlockChainAPI) GetBlockByHash(ctx context.Context, hash common.Hash512, fullTx bool) (map[string]any, error) {
 	block, err := api.b.BlockByHash(ctx, hash)
 	if block != nil {
 		return api.rpcMarshalBlock(block, true, fullTx)
@@ -551,11 +561,11 @@ func (api *BlockChainAPI) GetBlockReceipts(ctx context.Context, blockNrOrHash rp
 // if statDiff is set, all diff will be applied first and then execute the call
 // message.
 type OverrideAccount struct {
-	Nonce     *hexutil.Uint64                        `json:"nonce"`
-	Code      *hexutil.Bytes                         `json:"code"`
-	Balance   **hexutil.Big                          `json:"balance"`
-	State     *map[common.Hash]common.StorageValue64 `json:"state"`
-	StateDiff *map[common.Hash]common.StorageValue64 `json:"stateDiff"`
+	Nonce     *hexutil.Uint64                              `json:"nonce"`
+	Code      *hexutil.Bytes                               `json:"code"`
+	Balance   **hexutil.Big                                `json:"balance"`
+	State     *map[common.StorageKey]common.StorageValue64 `json:"state"`
+	StateDiff *map[common.StorageKey]common.StorageValue64 `json:"stateDiff"`
 }
 
 // StateOverride is the collection of overridden accounts.
@@ -606,7 +616,7 @@ type BlockOverrides struct {
 	Time     *hexutil.Uint64
 	GasLimit *hexutil.Uint64
 	Coinbase *common.Address
-	Random   *common.Hash
+	Random   *common.Hash512
 	BaseFee  *hexutil.Big
 }
 
@@ -657,7 +667,7 @@ func (context *ChainContext) Engine() consensus.Engine {
 	return context.b.Engine()
 }
 
-func (context *ChainContext) GetHeader(hash common.Hash, number uint64) *types.Header {
+func (context *ChainContext) GetHeader(hash common.Hash512, number uint64) *types.Header {
 	// This method is called to get the hash for a block number when executing the BLOCKHASH
 	// opcode. Hence no need to search for non-canonical blocks.
 	header, err := context.b.HeaderByNumber(context.ctx, rpc.BlockNumber(number))
@@ -765,8 +775,12 @@ func (e *revertError) ErrorData() any {
 //
 // Note, this function doesn't make and changes in the state/blockchain and is
 // useful to execute and retrieve values.
-func (api *BlockChainAPI) Call(ctx context.Context, args TransactionArgs, blockNrOrHash rpc.BlockNumberOrHash, overrides *StateOverride, blockOverrides *BlockOverrides) (hexutil.Bytes, error) {
-	result, err := DoCall(ctx, api.b, args, blockNrOrHash, overrides, blockOverrides, api.b.RPCQRVMTimeout(), api.b.RPCGasCap())
+func (api *BlockChainAPI) Call(ctx context.Context, args TransactionArgs, blockNrOrHash *rpc.BlockNumberOrHash, overrides *StateOverride, blockOverrides *BlockOverrides) (hexutil.Bytes, error) {
+	if blockNrOrHash == nil {
+		latest := rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+		blockNrOrHash = &latest
+	}
+	result, err := DoCall(ctx, api.b, args, *blockNrOrHash, overrides, blockOverrides, api.b.RPCQRVMTimeout(), api.b.RPCGasCap())
 	if err != nil {
 		return nil, err
 	}
@@ -937,12 +951,10 @@ func RPCMarshalHeader(head *types.Header) map[string]any {
 		"timestamp":        hexutil.Uint64(head.Time),
 		"transactionsRoot": head.TxHash,
 		"receiptsRoot":     head.ReceiptHash,
+		"withdrawalsRoot":  head.WithdrawalsHash,
 	}
 	if head.BaseFee != nil {
 		result["baseFeePerGas"] = (*hexutil.Big)(head.BaseFee)
-	}
-	if head.WithdrawalsHash != nil {
-		result["withdrawalsRoot"] = head.WithdrawalsHash
 	}
 	return result
 }
@@ -970,9 +982,7 @@ func RPCMarshalBlock(block *types.Block, inclTx bool, fullTx bool, config *param
 		}
 		fields["transactions"] = transactions
 	}
-	if block.Header().WithdrawalsHash != nil {
-		fields["withdrawals"] = block.Withdrawals()
-	}
+	fields["withdrawals"] = block.Withdrawals()
 	return fields
 }
 
@@ -990,24 +1000,24 @@ func (api *BlockChainAPI) rpcMarshalBlock(b *types.Block, inclTx bool, fullTx bo
 
 // RPCTransaction represents a transaction that will serialize to the RPC representation of a transaction
 type RPCTransaction struct {
-	BlockHash   *common.Hash   `json:"blockHash"`
-	BlockNumber *hexutil.Big   `json:"blockNumber"`
-	From        common.Address `json:"from"`
-	Gas         hexutil.Uint64 `json:"gas"`
+	BlockHash   *common.Hash512 `json:"blockHash"`
+	BlockNumber *hexutil.Big    `json:"blockNumber"`
+	From        common.Address  `json:"from"`
+	Gas         hexutil.Uint64  `json:"gas"`
 	// NOTE(rgeraldes24): keeping GasPrice for now because it provides
 	// the effective gas price if the transaction has been included
 	GasPrice         *hexutil.Big      `json:"gasPrice"`
-	GasFeeCap        *hexutil.Big      `json:"maxFeePerGas,omitempty"`
-	GasTipCap        *hexutil.Big      `json:"maxPriorityFeePerGas,omitempty"`
-	Hash             common.Hash       `json:"hash"`
+	GasFeeCap        *hexutil.Big      `json:"maxFeePerGas"`
+	GasTipCap        *hexutil.Big      `json:"maxPriorityFeePerGas"`
+	Hash             common.Hash512    `json:"hash"`
 	Input            hexutil.Bytes     `json:"input"`
 	Nonce            hexutil.Uint64    `json:"nonce"`
 	To               *common.Address   `json:"to"`
 	TransactionIndex *hexutil.Uint64   `json:"transactionIndex"`
 	Value            *hexutil.Big      `json:"value"`
 	Type             hexutil.Uint64    `json:"type"`
-	Accesses         *types.AccessList `json:"accessList,omitempty"`
-	ChainID          *hexutil.Big      `json:"chainId,omitempty"`
+	Accesses         *types.AccessList `json:"accessList"`
+	ChainID          *hexutil.Big      `json:"chainId"`
 	Descriptor       hexutil.Bytes     `json:"descriptor"`
 	ExtraParams      hexutil.Bytes     `json:"extraParams"`
 	PublicKey        hexutil.Bytes     `json:"publicKey"`
@@ -1016,7 +1026,7 @@ type RPCTransaction struct {
 
 // newRPCTransaction returns a transaction that will serialize to the RPC
 // representation, with the given location metadata set (if available).
-func newRPCTransaction(tx *types.Transaction, blockHash common.Hash, blockNumber uint64, index uint64, baseFee *big.Int, config *params.ChainConfig) *RPCTransaction {
+func newRPCTransaction(tx *types.Transaction, blockHash common.Hash512, blockNumber uint64, index uint64, baseFee *big.Int, config *params.ChainConfig) *RPCTransaction {
 	signer := types.NewZondSigner(config.ChainID)
 	from, _ := types.Sender(signer, tx)
 	publicKey := tx.RawPublicKeyValue()
@@ -1041,7 +1051,7 @@ func newRPCTransaction(tx *types.Transaction, blockHash common.Hash, blockNumber
 		// round-tripping to keep signed transaction payloads intact.
 		ExtraParams: hexutil.Bytes(extraParams),
 	}
-	if blockHash != (common.Hash{}) {
+	if blockHash != (common.Hash512{}) {
 		result.BlockHash = &blockHash
 		result.BlockNumber = (*hexutil.Big)(new(big.Int).SetUint64(blockNumber))
 		result.TransactionIndex = (*hexutil.Uint64)(&index)
@@ -1055,7 +1065,7 @@ func newRPCTransaction(tx *types.Transaction, blockHash common.Hash, blockNumber
 		result.GasFeeCap = (*hexutil.Big)(tx.GasFeeCap())
 		result.GasTipCap = (*hexutil.Big)(tx.GasTipCap())
 		// if the transaction has been mined, compute the effective gas price
-		if baseFee != nil && blockHash != (common.Hash{}) {
+		if baseFee != nil && blockHash != (common.Hash512{}) {
 			// price = min(gasTipCap + baseFee, gasFeeCap)
 			result.GasPrice = (*hexutil.Big)(effectiveGasPrice(tx, baseFee))
 		} else {
@@ -1087,7 +1097,7 @@ func NewRPCPendingTransaction(tx *types.Transaction, current *types.Header, conf
 		baseFee = eip1559.CalcBaseFee(config, current)
 		blockNumber = current.Number.Uint64()
 	}
-	return newRPCTransaction(tx, common.Hash{}, blockNumber, 0, baseFee, config)
+	return newRPCTransaction(tx, common.Hash512{}, blockNumber, 0, baseFee, config)
 }
 
 // newRPCTransactionFromBlockIndex returns a transaction that will serialize to the RPC representation.
@@ -1223,7 +1233,7 @@ func (s *TransactionAPI) GetBlockTransactionCountByNumber(ctx context.Context, b
 }
 
 // GetBlockTransactionCountByHash returns the number of transactions in the block with the given hash.
-func (s *TransactionAPI) GetBlockTransactionCountByHash(ctx context.Context, blockHash common.Hash) *hexutil.Uint {
+func (s *TransactionAPI) GetBlockTransactionCountByHash(ctx context.Context, blockHash common.Hash512) *hexutil.Uint {
 	if block, _ := s.b.BlockByHash(ctx, blockHash); block != nil {
 		n := hexutil.Uint(len(block.Transactions()))
 		return &n
@@ -1240,7 +1250,7 @@ func (s *TransactionAPI) GetTransactionByBlockNumberAndIndex(ctx context.Context
 }
 
 // GetTransactionByBlockHashAndIndex returns the transaction for the given block hash and index.
-func (s *TransactionAPI) GetTransactionByBlockHashAndIndex(ctx context.Context, blockHash common.Hash, index hexutil.Uint) *RPCTransaction {
+func (s *TransactionAPI) GetTransactionByBlockHashAndIndex(ctx context.Context, blockHash common.Hash512, index hexutil.Uint) *RPCTransaction {
 	if block, _ := s.b.BlockByHash(ctx, blockHash); block != nil {
 		return newRPCTransactionFromBlockIndex(block, uint64(index), s.b.ChainConfig())
 	}
@@ -1256,7 +1266,7 @@ func (s *TransactionAPI) GetRawTransactionByBlockNumberAndIndex(ctx context.Cont
 }
 
 // GetRawTransactionByBlockHashAndIndex returns the bytes of the transaction for the given block hash and index.
-func (s *TransactionAPI) GetRawTransactionByBlockHashAndIndex(ctx context.Context, blockHash common.Hash, index hexutil.Uint) hexutil.Bytes {
+func (s *TransactionAPI) GetRawTransactionByBlockHashAndIndex(ctx context.Context, blockHash common.Hash512, index hexutil.Uint) hexutil.Bytes {
 	if block, _ := s.b.BlockByHash(ctx, blockHash); block != nil {
 		return newRPCRawTransactionFromBlockIndex(block, uint64(index))
 	}
@@ -1283,7 +1293,7 @@ func (s *TransactionAPI) GetTransactionCount(ctx context.Context, address common
 }
 
 // GetTransactionByHash returns the transaction for the given hash
-func (s *TransactionAPI) GetTransactionByHash(ctx context.Context, hash common.Hash) (*RPCTransaction, error) {
+func (s *TransactionAPI) GetTransactionByHash(ctx context.Context, hash common.Hash512) (*RPCTransaction, error) {
 	// Try to return an already finalized transaction
 	tx, blockHash, blockNumber, index, err := s.b.GetTransaction(ctx, hash)
 	if err != nil {
@@ -1306,7 +1316,7 @@ func (s *TransactionAPI) GetTransactionByHash(ctx context.Context, hash common.H
 }
 
 // GetRawTransactionByHash returns the bytes of the transaction for the given hash.
-func (s *TransactionAPI) GetRawTransactionByHash(ctx context.Context, hash common.Hash) (hexutil.Bytes, error) {
+func (s *TransactionAPI) GetRawTransactionByHash(ctx context.Context, hash common.Hash512) (hexutil.Bytes, error) {
 	// Retrieve a finalized transaction, or a pooled otherwise
 	tx, _, _, _, err := s.b.GetTransaction(ctx, hash)
 	if err != nil {
@@ -1323,7 +1333,7 @@ func (s *TransactionAPI) GetRawTransactionByHash(ctx context.Context, hash commo
 }
 
 // GetTransactionReceipt returns the transaction receipt for the given transaction hash.
-func (s *TransactionAPI) GetTransactionReceipt(ctx context.Context, hash common.Hash) (map[string]any, error) {
+func (s *TransactionAPI) GetTransactionReceipt(ctx context.Context, hash common.Hash512) (map[string]any, error) {
 	tx, blockHash, blockNumber, index, err := s.b.GetTransaction(ctx, hash)
 	if tx == nil || err != nil {
 		// When the transaction doesn't exist, the RPC method should return JSON null
@@ -1345,7 +1355,7 @@ func (s *TransactionAPI) GetTransactionReceipt(ctx context.Context, hash common.
 }
 
 // marshalReceipt marshals a transaction receipt into a JSON object.
-func marshalReceipt(receipt *types.Receipt, blockHash common.Hash, blockNumber uint64, signer types.Signer, tx *types.Transaction, txIndex int) map[string]any {
+func marshalReceipt(receipt *types.Receipt, blockHash common.Hash512, blockNumber uint64, signer types.Signer, tx *types.Transaction, txIndex int) map[string]any {
 	from, _ := types.Sender(signer, tx)
 
 	fields := map[string]any{
@@ -1390,20 +1400,20 @@ func (s *TransactionAPI) sign(addr common.Address, tx *types.Transaction) (*type
 }
 
 // SubmitTransaction is a helper function that submits tx to txPool and logs a message.
-func SubmitTransaction(ctx context.Context, b Backend, tx *types.Transaction) (common.Hash, error) {
+func SubmitTransaction(ctx context.Context, b Backend, tx *types.Transaction) (common.Hash512, error) {
 	// If the transaction fee cap is already specified, ensure the
 	// fee of the given transaction is _reasonable_.
 	if err := checkTxFee(tx.GasPrice(), tx.Gas(), b.RPCTxFeeCap()); err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	if err := b.SendTx(ctx, tx); err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	// Print a log with full tx details for manual investigations and interventions
 	signer := types.NewZondSigner(b.ChainConfig().ChainID)
 	from, err := types.Sender(signer, tx)
 	if err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 
 	if tx.To() == nil {
@@ -1417,13 +1427,13 @@ func SubmitTransaction(ctx context.Context, b Backend, tx *types.Transaction) (c
 
 // SendTransaction creates a transaction for the given argument, sign it and submit it to the
 // transaction pool.
-func (s *TransactionAPI) SendTransaction(ctx context.Context, args TransactionArgs) (common.Hash, error) {
+func (s *TransactionAPI) SendTransaction(ctx context.Context, args TransactionArgs) (common.Hash512, error) {
 	// Look up the wallet containing the requested signer
 	account := accounts.Account{Address: args.from()}
 
 	wallet, err := s.b.AccountManager().Find(account)
 	if err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 
 	if args.Nonce == nil {
@@ -1435,14 +1445,14 @@ func (s *TransactionAPI) SendTransaction(ctx context.Context, args TransactionAr
 
 	// Set some sanity defaults and terminate on failure
 	if err := args.setDefaults(ctx, s.b); err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	// Assemble the transaction and sign with the wallet
 	tx := args.toTransaction()
 
 	signed, err := wallet.SignTx(account, tx, s.b.ChainConfig().ChainID)
 	if err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	return SubmitTransaction(ctx, s.b, signed)
 }
@@ -1466,16 +1476,16 @@ func (s *TransactionAPI) FillTransaction(ctx context.Context, args TransactionAr
 
 // SendRawTransaction will add the signed transaction to the transaction pool.
 // The sender is responsible for signing the transaction and using the correct nonce.
-func (s *TransactionAPI) SendRawTransaction(ctx context.Context, input hexutil.Bytes) (common.Hash, error) {
+func (s *TransactionAPI) SendRawTransaction(ctx context.Context, input hexutil.Bytes) (common.Hash512, error) {
 	tx := new(types.Transaction)
 	if err := tx.UnmarshalBinary(input); err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	return SubmitTransaction(ctx, s.b, tx)
 }
 
 // Sign calculates an ML-DSA-87 signature for:
-// keccak256("\x19QRL Signed Message:\n" + len(message) + message).
+// keccak512("\x19QRL Signed Message:\n" + len(message) + message).
 //
 // The account associated with addr must be unlocked.
 func (s *TransactionAPI) Sign(addr common.Address, data hexutil.Bytes) (hexutil.Bytes, error) {
@@ -1565,7 +1575,7 @@ func NewDebugAPI(b Backend) *DebugAPI {
 
 // GetRawHeader retrieves the RLP encoding for a single header.
 func (api *DebugAPI) GetRawHeader(ctx context.Context, blockNrOrHash rpc.BlockNumberOrHash) (hexutil.Bytes, error) {
-	var hash common.Hash
+	var hash common.Hash512
 	if h, ok := blockNrOrHash.Hash(); ok {
 		hash = h
 	} else {
@@ -1584,7 +1594,7 @@ func (api *DebugAPI) GetRawHeader(ctx context.Context, blockNrOrHash rpc.BlockNu
 
 // GetRawBlock retrieves the RLP encoded for a single block.
 func (api *DebugAPI) GetRawBlock(ctx context.Context, blockNrOrHash rpc.BlockNumberOrHash) (hexutil.Bytes, error) {
-	var hash common.Hash
+	var hash common.Hash512
 	if h, ok := blockNrOrHash.Hash(); ok {
 		hash = h
 	} else {
@@ -1603,7 +1613,7 @@ func (api *DebugAPI) GetRawBlock(ctx context.Context, blockNrOrHash rpc.BlockNum
 
 // GetRawReceipts retrieves the binary-encoded receipts of a single block.
 func (api *DebugAPI) GetRawReceipts(ctx context.Context, blockNrOrHash rpc.BlockNumberOrHash) ([]hexutil.Bytes, error) {
-	var hash common.Hash
+	var hash common.Hash512
 	if h, ok := blockNrOrHash.Hash(); ok {
 		hash = h
 	} else {
@@ -1629,7 +1639,7 @@ func (api *DebugAPI) GetRawReceipts(ctx context.Context, blockNrOrHash rpc.Block
 }
 
 // GetRawTransaction returns the bytes of the transaction for the given hash.
-func (api *DebugAPI) GetRawTransaction(ctx context.Context, hash common.Hash) (hexutil.Bytes, error) {
+func (api *DebugAPI) GetRawTransaction(ctx context.Context, hash common.Hash512) (hexutil.Bytes, error) {
 	// Retrieve a finalized transaction, or a pooled otherwise
 	tx, _, _, _, err := api.b.GetTransaction(ctx, hash)
 	if err != nil {
@@ -1677,8 +1687,16 @@ func (api *DebugAPI) ChaindbCompact() error {
 }
 
 // SetHead rewinds the head of the blockchain to a previous block.
-func (api *DebugAPI) SetHead(number hexutil.Uint64) {
+func (api *DebugAPI) SetHead(number hexutil.Uint64) error {
+	header := api.b.CurrentHeader()
+	if header == nil {
+		return errors.New("current header is not available")
+	}
+	if header.Number.Uint64() <= uint64(number) {
+		return errors.New("not allowed to rewind to a future block")
+	}
 	api.b.SetHead(uint64(number))
+	return nil
 }
 
 // NetAPI offers network related RPC methods

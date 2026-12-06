@@ -110,7 +110,7 @@ func NewMethod(name string, rawName string, funType FunctionType, mutability str
 	)
 	if funType == Function {
 		sig = fmt.Sprintf("%v(%v)", rawName, strings.Join(types, ","))
-		id = crypto.Keccak256([]byte(sig))[:4]
+		id = crypto.Keccak512([]byte(sig))[:4]
 	}
 	identity := fmt.Sprintf("function %v", rawName)
 	switch funType {

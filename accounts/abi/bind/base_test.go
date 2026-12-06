@@ -182,12 +182,12 @@ var hexData = func() []byte {
 }()
 
 func TestUnpackIndexedStringTyLogIntoMap(t *testing.T) {
-	hash := crypto.Keccak256Hash([]byte("testName"))
+	hash := crypto.Keccak512Hash([]byte("testName"))
 	topics := []common.LogTopic{
-		common.HashToLogTopic(crypto.Keccak256Hash([]byte("received(string,address,uint256,bytes)"))),
-		common.HashToLogTopic(hash),
+		common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte("received(string,address,uint256,bytes)"))),
+		common.Hash512ToLogTopic(hash),
 	}
-	mockLog := newMockLog(topics, common.HexToHash("0x0"))
+	mockLog := newMockLog(topics, common.HexToHash512("0x0"))
 
 	abiString := `[{"anonymous":false,"inputs":[{"indexed":true,"name":"name","type":"string"},{"indexed":false,"name":"sender","type":"address"},{"indexed":false,"name":"amount","type":"uint256"},{"indexed":false,"name":"memo","type":"bytes"}],"name":"received","type":"event"}]`
 	parsedAbi, _ := abi.JSON(strings.NewReader(abiString))
@@ -203,7 +203,7 @@ func TestUnpackIndexedStringTyLogIntoMap(t *testing.T) {
 }
 
 func TestUnpackAnonymousLogIntoMap(t *testing.T) {
-	mockLog := newMockLog(nil, common.HexToHash("0x0"))
+	mockLog := newMockLog(nil, common.HexToHash512("0x0"))
 
 	abiString := `[{"anonymous":false,"inputs":[{"indexed":false,"name":"amount","type":"uint256"}],"name":"received","type":"event"}]`
 	parsedAbi, _ := abi.JSON(strings.NewReader(abiString))
@@ -225,12 +225,12 @@ func TestUnpackIndexedSliceTyLogIntoMap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash := crypto.Keccak256Hash(sliceBytes)
+	hash := crypto.Keccak512Hash(sliceBytes)
 	topics := []common.LogTopic{
-		common.HashToLogTopic(crypto.Keccak256Hash([]byte("received(string[],address,uint256,bytes)"))),
-		common.HashToLogTopic(hash),
+		common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte("received(string[],address,uint256,bytes)"))),
+		common.Hash512ToLogTopic(hash),
 	}
-	mockLog := newMockLog(topics, common.HexToHash("0x0"))
+	mockLog := newMockLog(topics, common.HexToHash512("0x0"))
 
 	abiString := `[{"anonymous":false,"inputs":[{"indexed":true,"name":"names","type":"string[]"},{"indexed":false,"name":"sender","type":"address"},{"indexed":false,"name":"amount","type":"uint256"},{"indexed":false,"name":"memo","type":"bytes"}],"name":"received","type":"event"}]`
 	parsedAbi, _ := abi.JSON(strings.NewReader(abiString))
@@ -252,12 +252,12 @@ func TestUnpackIndexedArrayTyLogIntoMap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash := crypto.Keccak256Hash(arrBytes)
+	hash := crypto.Keccak512Hash(arrBytes)
 	topics := []common.LogTopic{
-		common.HashToLogTopic(crypto.Keccak256Hash([]byte("received(address[2],address,uint256,bytes)"))),
-		common.HashToLogTopic(hash),
+		common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte("received(address[2],address,uint256,bytes)"))),
+		common.Hash512ToLogTopic(hash),
 	}
-	mockLog := newMockLog(topics, common.HexToHash("0x0"))
+	mockLog := newMockLog(topics, common.HexToHash512("0x0"))
 
 	abiString := `[{"anonymous":false,"inputs":[{"indexed":true,"name":"addresses","type":"address[2]"},{"indexed":false,"name":"sender","type":"address"},{"indexed":false,"name":"amount","type":"uint256"},{"indexed":false,"name":"memo","type":"bytes"}],"name":"received","type":"event"}]`
 	parsedAbi, _ := abi.JSON(strings.NewReader(abiString))
@@ -274,12 +274,12 @@ func TestUnpackIndexedArrayTyLogIntoMap(t *testing.T) {
 
 func TestUnpackIndexedBytesTyLogIntoMap(t *testing.T) {
 	bytes := []byte{1, 2, 3, 4, 5}
-	hash := crypto.Keccak256Hash(bytes)
+	hash := crypto.Keccak512Hash(bytes)
 	topics := []common.LogTopic{
-		common.HashToLogTopic(crypto.Keccak256Hash([]byte("received(bytes,address,uint256,bytes)"))),
-		common.HashToLogTopic(hash),
+		common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte("received(bytes,address,uint256,bytes)"))),
+		common.Hash512ToLogTopic(hash),
 	}
-	mockLog := newMockLog(topics, common.HexToHash("0x5c698f13940a2153440c6d19660878bc90219d9298fdcf37365aa8d88d40fc42"))
+	mockLog := newMockLog(topics, common.HexToHash512("0x5c698f13940a2153440c6d19660878bc90219d9298fdcf37365aa8d88d40fc42"))
 
 	abiString := `[{"anonymous":false,"inputs":[{"indexed":true,"name":"content","type":"bytes"},{"indexed":false,"name":"sender","type":"address"},{"indexed":false,"name":"amount","type":"uint256"},{"indexed":false,"name":"memo","type":"bytes"}],"name":"received","type":"event"}]`
 	parsedAbi, _ := abi.JSON(strings.NewReader(abiString))
@@ -336,7 +336,7 @@ func unpackAndCheck(t *testing.T, bc *bind.BoundContract, expected map[string]an
 	}
 }
 
-func newMockLog(topics []common.LogTopic, txHash common.Hash) types.Log {
+func newMockLog(topics []common.LogTopic, txHash common.Hash512) types.Log {
 	return types.Log{
 		Address:     common.Address{},
 		Topics:      topics,
@@ -344,7 +344,7 @@ func newMockLog(topics []common.LogTopic, txHash common.Hash) types.Log {
 		BlockNumber: uint64(26),
 		TxHash:      txHash,
 		TxIndex:     111,
-		BlockHash:   common.BytesToHash([]byte{1, 2, 3, 4, 5}),
+		BlockHash:   common.BytesToHash512([]byte{1, 2, 3, 4, 5}),
 		Index:       7,
 		Removed:     false,
 	}

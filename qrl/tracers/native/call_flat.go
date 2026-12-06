@@ -41,13 +41,13 @@ func init() {
 // flatCallFrame is a standalone callframe.
 type flatCallFrame struct {
 	Action              flatCallAction  `json:"action"`
-	BlockHash           *common.Hash    `json:"blockHash"`
+	BlockHash           *common.Hash512 `json:"blockHash"`
 	BlockNumber         uint64          `json:"blockNumber"`
 	Error               string          `json:"error,omitempty"`
 	Result              *flatCallResult `json:"result,omitempty"`
 	Subtraces           int             `json:"subtraces"`
 	TraceAddress        []int           `json:"traceAddress"`
-	TransactionHash     *common.Hash    `json:"transactionHash"`
+	TransactionHash     *common.Hash512 `json:"transactionHash"`
 	TransactionPosition uint64          `json:"transactionPosition"`
 	Type                string          `json:"type"`
 }
@@ -324,13 +324,13 @@ func fillCallFrameFromContext(callFrame *flatCallFrame, ctx *tracers.Context) {
 	if ctx == nil {
 		return
 	}
-	if ctx.BlockHash != (common.Hash{}) {
+	if ctx.BlockHash != (common.Hash512{}) {
 		callFrame.BlockHash = &ctx.BlockHash
 	}
 	if ctx.BlockNumber != nil {
 		callFrame.BlockNumber = ctx.BlockNumber.Uint64()
 	}
-	if ctx.TxHash != (common.Hash{}) {
+	if ctx.TxHash != (common.Hash512{}) {
 		callFrame.TransactionHash = &ctx.TxHash
 	}
 	callFrame.TransactionPosition = uint64(ctx.TxIndex)

@@ -90,7 +90,7 @@ func newTestBackend(t *testing.T, n int, gspec *core.Genesis, generator func(i i
 	return backend
 }
 
-func (b *testBackend) HeaderByHash(ctx context.Context, hash common.Hash) (*types.Header, error) {
+func (b *testBackend) HeaderByHash(ctx context.Context, hash common.Hash512) (*types.Header, error) {
 	return b.chain.GetHeaderByHash(hash), nil
 }
 
@@ -101,7 +101,7 @@ func (b *testBackend) HeaderByNumber(ctx context.Context, number rpc.BlockNumber
 	return b.chain.GetHeaderByNumber(uint64(number)), nil
 }
 
-func (b *testBackend) BlockByHash(ctx context.Context, hash common.Hash) (*types.Block, error) {
+func (b *testBackend) BlockByHash(ctx context.Context, hash common.Hash512) (*types.Block, error) {
 	return b.chain.GetBlockByHash(hash), nil
 }
 
@@ -112,7 +112,7 @@ func (b *testBackend) BlockByNumber(ctx context.Context, number rpc.BlockNumber)
 	return b.chain.GetBlockByNumber(uint64(number)), nil
 }
 
-func (b *testBackend) GetTransaction(ctx context.Context, txHash common.Hash) (*types.Transaction, common.Hash, uint64, uint64, error) {
+func (b *testBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error) {
 	tx, hash, blockNumber, index := rawdb.ReadTransaction(b.chaindb, txHash)
 	return tx, hash, blockNumber, index, nil
 }
@@ -339,7 +339,7 @@ func TestTraceTransaction(t *testing.T) {
 			accounts[1].addr: {Balance: big.NewInt(params.Quanta)},
 		},
 	}
-	target := common.Hash{}
+	target := common.Hash512{}
 	signer := types.ZondSigner{ChainId: big.NewInt(1)}
 	backend := newTestBackend(t, 1, genesis, func(i int, b *core.BlockGen) {
 		// Transfer from account[0] to account[1]
@@ -377,7 +377,7 @@ func TestTraceTransaction(t *testing.T) {
 	}
 
 	// Test non-existent transaction
-	_, err = api.TraceTransaction(t.Context(), common.Hash{42}, nil)
+	_, err = api.TraceTransaction(t.Context(), common.Hash512{42}, nil)
 	if !errors.Is(err, errTxNotFound) {
 		t.Fatalf("want %v, have %v", errTxNotFound, err)
 	}
@@ -398,7 +398,7 @@ func TestTraceBlock(t *testing.T) {
 	}
 	genBlocks := 10
 	signer := types.ZondSigner{ChainId: big.NewInt(1)}
-	var txHash common.Hash
+	var txHash common.Hash512
 	backend := newTestBackend(t, genBlocks, genesis, func(i int, b *core.BlockGen) {
 		// Transfer from account[0] to account[1]
 		//    value: 1000 planck
@@ -488,9 +488,9 @@ func TestTracingWithOverrides(t *testing.T) {
 			// An account with existing storage
 			storageAccount: {
 				Balance: new(big.Int),
-				Storage: map[common.Hash]common.StorageValue64{
-					common.HexToHash("0x03"): common.HexToStorageValue64("0x33"),
-					common.HexToHash("0x04"): common.HexToStorageValue64("0x44"),
+				Storage: map[common.StorageKey]common.StorageValue64{
+					common.HexToHash512("0x03"): common.HexToStorageValue64("0x33"),
+					common.HexToHash512("0x04"): common.HexToStorageValue64("0x44"),
 				},
 			},
 		},
@@ -736,8 +736,8 @@ func TestTracingWithOverrides(t *testing.T) {
 							byte(vm.PUSH1), 32,
 							byte(vm.RETURN),
 						}),
-						StateDiff: &map[common.Hash]common.StorageValue64{
-							common.HexToHash("0x03"): common.HexToStorageValue64("0x11"),
+						StateDiff: &map[common.StorageKey]common.StorageValue64{
+							common.HexToHash512("0x03"): common.HexToStorageValue64("0x11"),
 						},
 					},
 				},
@@ -800,13 +800,13 @@ func newRPCBytes(bytes []byte) *hexutil.Bytes {
 	return &rpcBytes
 }
 
-func newStates(keys []common.Hash, vals []common.Hash) *map[common.Hash]common.StorageValue64 {
+func newStates(keys []common.Hash, vals []common.Hash) *map[common.StorageKey]common.StorageValue64 {
 	if len(keys) != len(vals) {
 		panic("invalid input")
 	}
-	m := make(map[common.Hash]common.StorageValue64)
+	m := make(map[common.StorageKey]common.StorageValue64)
 	for i := range keys {
-		m[keys[i]] = common.BytesToStorageValue64(vals[i].Bytes())
+		m[common.BytesToHash512(keys[i][:])] = common.BytesToStorageValue64(vals[i].Bytes())
 	}
 	return &m
 }
@@ -852,7 +852,7 @@ func TestTraceChain(t *testing.T) {
 	backend.relHook = func() { rel.Add(1) }
 	api := NewAPI(backend)
 
-	single := `{"txHash":"0x0000000000000000000000000000000000000000000000000000000000000000","result":{"gas":21000,"failed":false,"returnValue":"0x","structLogs":[]}}`
+	single := `{"txHash":"0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","result":{"gas":21000,"failed":false,"returnValue":"0x","structLogs":[]}}`
 	var cases = []struct {
 		start  uint64
 		end    uint64
@@ -878,7 +878,7 @@ func TestTraceChain(t *testing.T) {
 				t.Fatalf("unexpected result length, have %d want %d", have, want)
 			}
 			for _, trace := range result.Traces {
-				trace.TxHash = common.Hash{}
+				trace.TxHash = common.Hash512{}
 				blob, _ := json.Marshal(trace)
 				if have, want := string(blob), single; have != want {
 					t.Fatalf("unexpected tracing result, have\n%v\nwant:\n%v", have, want)

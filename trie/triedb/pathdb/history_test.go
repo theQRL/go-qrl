@@ -35,11 +35,11 @@ import (
 func randomStateSet(n int) *triestate.Set {
 	var (
 		accounts = make(map[common.Address][]byte)
-		storages = make(map[common.Address]map[common.Hash][]byte)
+		storages = make(map[common.Address]map[common.Hash512][]byte)
 	)
 	for range n {
 		addr := testutil.RandomAddress()
-		storages[addr] = make(map[common.Hash][]byte)
+		storages[addr] = make(map[common.Hash512][]byte)
 		for range 3 {
 			v, _ := rlp.EncodeToBytes(common.TrimLeftZeroes(testutil.RandBytes(32)))
 			storages[addr][testutil.RandomHash()] = v
@@ -102,7 +102,7 @@ func TestEncodeDecodeHistory(t *testing.T) {
 	}
 }
 
-func checkHistory(t *testing.T, db qrldb.KeyValueReader, freezer *rawdb.ResettableFreezer, id uint64, root common.Hash, exist bool) {
+func checkHistory(t *testing.T, db qrldb.KeyValueReader, freezer *rawdb.ResettableFreezer, id uint64, root common.Hash512, exist bool) {
 	blob := rawdb.ReadStateHistoryMeta(freezer, id)
 	if exist && len(blob) == 0 {
 		t.Fatalf("Failed to load trie history, %d", id)
@@ -118,7 +118,7 @@ func checkHistory(t *testing.T, db qrldb.KeyValueReader, freezer *rawdb.Resettab
 	}
 }
 
-func checkHistoriesInRange(t *testing.T, db qrldb.KeyValueReader, freezer *rawdb.ResettableFreezer, from, to uint64, roots []common.Hash, exist bool) {
+func checkHistoriesInRange(t *testing.T, db qrldb.KeyValueReader, freezer *rawdb.ResettableFreezer, from, to uint64, roots []common.Hash512, exist bool) {
 	for i, j := from, 0; i <= to; i, j = i+1, j+1 {
 		checkHistory(t, db, freezer, i, roots[j], exist)
 	}
@@ -126,7 +126,7 @@ func checkHistoriesInRange(t *testing.T, db qrldb.KeyValueReader, freezer *rawdb
 
 func TestTruncateHeadHistory(t *testing.T) {
 	var (
-		roots      []common.Hash
+		roots      []common.Hash512
 		hs         = makeHistories(10)
 		db         = rawdb.NewMemoryDatabase()
 		freezer, _ = openFreezer(t.TempDir(), false)
@@ -154,7 +154,7 @@ func TestTruncateHeadHistory(t *testing.T) {
 
 func TestTruncateTailHistory(t *testing.T) {
 	var (
-		roots      []common.Hash
+		roots      []common.Hash512
 		hs         = makeHistories(10)
 		db         = rawdb.NewMemoryDatabase()
 		freezer, _ = openFreezer(t.TempDir(), false)
@@ -197,7 +197,7 @@ func TestTruncateTailHistories(t *testing.T) {
 	}
 	for i, c := range cases {
 		var (
-			roots      []common.Hash
+			roots      []common.Hash512
 			hs         = makeHistories(10)
 			db         = rawdb.NewMemoryDatabase()
 			freezer, _ = openFreezer(t.TempDir()+fmt.Sprintf("%d", i), false)
@@ -220,6 +220,50 @@ func TestTruncateTailHistories(t *testing.T) {
 			tail := 10 - int(c.limit)
 			checkHistoriesInRange(t, db, freezer, uint64(1), c.maxPruned, roots[:tail], false)
 			checkHistoriesInRange(t, db, freezer, c.minUnpruned, uint64(10), roots[tail:], true)
+		}
+	}
+}
+
+func TestTruncateOutOfRange(t *testing.T) {
+	var (
+		hs         = makeHistories(10)
+		db         = rawdb.NewMemoryDatabase()
+		freezer, _ = openFreezer(t.TempDir(), false)
+	)
+	defer freezer.Close()
+
+	for i := 0; i < len(hs); i++ {
+		accountData, storageData, accountIndex, storageIndex := hs[i].encode()
+		rawdb.WriteStateHistory(freezer, uint64(i+1), hs[i].meta.encode(), accountIndex, storageIndex, accountData, storageData)
+		rawdb.WriteStateID(db, hs[i].meta.root, uint64(i+1))
+	}
+	truncateFromTail(db, freezer, uint64(len(hs)/2))
+
+	// Ensure of-out-range truncations are rejected correctly.
+	head, _ := freezer.Ancients()
+	tail, _ := freezer.Tail()
+
+	cases := []struct {
+		mode   int
+		target uint64
+		expErr error
+	}{
+		{0, head, nil}, // nothing to delete
+		{0, head + 1, fmt.Errorf("out of range, tail: %d, head: %d, target: %d", tail, head, head+1)},
+		{0, tail - 1, fmt.Errorf("out of range, tail: %d, head: %d, target: %d", tail, head, tail-1)},
+		{1, tail, nil}, // nothing to delete
+		{1, head + 1, fmt.Errorf("out of range, tail: %d, head: %d, target: %d", tail, head, head+1)},
+		{1, tail - 1, fmt.Errorf("out of range, tail: %d, head: %d, target: %d", tail, head, tail-1)},
+	}
+	for _, c := range cases {
+		var gotErr error
+		if c.mode == 0 {
+			_, gotErr = truncateFromHead(db, freezer, c.target)
+		} else {
+			_, gotErr = truncateFromTail(db, freezer, c.target)
+		}
+		if !reflect.DeepEqual(gotErr, c.expErr) {
+			t.Errorf("Unexpected error, want: %v, got: %v", c.expErr, gotErr)
 		}
 	}
 }
@@ -257,7 +301,7 @@ func compareList[k comparable](a, b []k) bool {
 	return true
 }
 
-func compareStorages(a, b map[common.Address]map[common.Hash][]byte) bool {
+func compareStorages(a, b map[common.Address]map[common.Hash512][]byte) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -273,7 +317,7 @@ func compareStorages(a, b map[common.Address]map[common.Hash][]byte) bool {
 	return true
 }
 
-func compareStorageList(a, b map[common.Address][]common.Hash) bool {
+func compareStorageList(a, b map[common.Address][]common.Hash512) bool {
 	if len(a) != len(b) {
 		return false
 	}

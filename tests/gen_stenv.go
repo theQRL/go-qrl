@@ -17,7 +17,7 @@ var _ = (*stEnvMarshaling)(nil)
 func (s stEnv) MarshalJSON() ([]byte, error) {
 	type stEnv struct {
 		Coinbase  common.Address        `json:"currentCoinbase"   gencodec:"required"`
-		Random    *math.HexOrDecimal256 `json:"currentRandom"     gencodec:"optional"`
+		Random    *math.HexOrDecimal512 `json:"currentRandom"     gencodec:"optional"`
 		GasLimit  math.HexOrDecimal64   `json:"currentGasLimit"   gencodec:"required"`
 		Number    math.HexOrDecimal64   `json:"currentNumber"     gencodec:"required"`
 		Timestamp math.HexOrDecimal64   `json:"currentTimestamp"  gencodec:"required"`
@@ -25,7 +25,7 @@ func (s stEnv) MarshalJSON() ([]byte, error) {
 	}
 	var enc stEnv
 	enc.Coinbase = s.Coinbase
-	enc.Random = (*math.HexOrDecimal256)(s.Random)
+	enc.Random = (*math.HexOrDecimal512)(s.Random)
 	enc.GasLimit = math.HexOrDecimal64(s.GasLimit)
 	enc.Number = math.HexOrDecimal64(s.Number)
 	enc.Timestamp = math.HexOrDecimal64(s.Timestamp)
@@ -37,7 +37,7 @@ func (s stEnv) MarshalJSON() ([]byte, error) {
 func (s *stEnv) UnmarshalJSON(input []byte) error {
 	type stEnv struct {
 		Coinbase  *common.Address       `json:"currentCoinbase"   gencodec:"required"`
-		Random    *math.HexOrDecimal256 `json:"currentRandom"     gencodec:"optional"`
+		Random    *math.HexOrDecimal512 `json:"currentRandom"     gencodec:"optional"`
 		GasLimit  *math.HexOrDecimal64  `json:"currentGasLimit"   gencodec:"required"`
 		Number    *math.HexOrDecimal64  `json:"currentNumber"     gencodec:"required"`
 		Timestamp *math.HexOrDecimal64  `json:"currentTimestamp"  gencodec:"required"`

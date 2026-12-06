@@ -63,7 +63,7 @@ type Alloc map[common.Address]Account
 // Genesis account. Each field is optional.
 type Account struct {
     Code    []byte                                `json:"code"`
-    Storage map[common.Hash]common.StorageValue64 `json:"storage"`
+    Storage map[common.StorageKey]common.StorageValue64 `json:"storage"`
     Balance *big.Int                              `json:"balance"`
     Nonce   uint64                                `json:"nonce"`
     Seed    []byte                                `json:"seed"`
@@ -89,7 +89,7 @@ type Env struct {
     ParentGasUsed     uint64             `json:"parentGasUsed"`
     ParentGasLimit    uint64             `json:"parentGasLimit"`
     ParentTimestamp   uint64             `json:"parentTimestamp"`
-    BlockHashes       map[uint64]common.Hash `json:"blockHashes"`
+    BlockHashes       map[uint64]common.Hash512 `json:"blockHashes"`
 }
 type Withdrawal struct {
     Index          uint64         `json:"index"`
@@ -107,7 +107,7 @@ The `txs` object is an array of any of the transaction types: `DynamicFeeTx`.
 type AccessList []AccessTuple
 type AccessTuple struct {
 	Address     common.Address `json:"address"        gencodec:"required"`
-	StorageKeys []common.Hash  `json:"storageKeys"    gencodec:"required"`
+	StorageKeys []common.StorageKey  `json:"storageKeys"    gencodec:"required"`
 }
 type DynamicFeeTx struct {
 	ChainID    *big.Int        `json:"chainId"`
@@ -132,9 +132,9 @@ information about the post-transition environment.
 
 ```go
 type ExecutionResult struct {
-    StateRoot   common.Hash    `json:"stateRoot"`
-    TxRoot      common.Hash    `json:"txRoot"`
-    ReceiptRoot common.Hash    `json:"receiptsRoot"`
+    StateRoot   common.Hash512    `json:"stateRoot"`
+    TxRoot      common.Hash512    `json:"txRoot"`
+    ReceiptRoot common.Hash512    `json:"receiptsRoot"`
     LogsHash    common.Hash    `json:"logsHash"`
     Bloom       types.Bloom    `json:"logsBloom"`
     Receipts    types.Receipts `json:"receipts"`
@@ -212,11 +212,11 @@ Two resulting files:
       "cumulativeGasUsed": "0x5208",
       "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
       "logs": null,
-      "transactionHash": "0x6973b7b3c04e2bd83821853ea3022a57604d903dd644f4a6289555a8c886c21d",
+      "transactionHash": "0xce4108675c4b2e2c37f7afb94d73e7826ca514d3e04208c0a780d91ce5b9ac24bc01de8226b4920590110ea737b78df69201d4cd25dc50545f6e548492bfb18f",
       "contractAddress": "Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
       "gasUsed": "0x5208",
-      "effectiveGasPrice": null,
-      "blockHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "effectiveGasPrice": "0x1",
+      "blockHash": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
       "transactionIndex": "0x0"
     }
   ],
@@ -264,10 +264,10 @@ Output:
         "cumulativeGasUsed": "0x5208",
         "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
         "logs": null,
-        "transactionHash": "0x0557bacce3375c98d806609b8d5043072f0b6a8bae45ae5a67a00d3a1a18d673",
+        "transactionHash": "0xce4108675c4b2e2c37f7afb94d73e7826ca514d3e04208c0a780d91ce5b9ac24bc01de8226b4920590110ea737b78df69201d4cd25dc50545f6e548492bfb18f",
         "contractAddress": "Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
         "gasUsed": "0x5208",
-        "blockHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "blockHash": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
         "transactionIndex": "0x0"
       }
     ],
@@ -301,7 +301,7 @@ Example where blockhashes are provided:
 ```
 
 ```
-cat trace-0-0x72fadbef39cd251a437eea619cfeda752271a5faaaa2147df012e112159ffb81.jsonl | grep BLOCKHASH -C2
+cat trace-0-*.jsonl | grep BLOCKHASH -C2
 ```
 ```
 {"pc":0,"op":96,"gas":"0x5f58ef8","gasCost":"0x3","memSize":0,"stack":[],"depth":1,"refund":0,"opName":"PUSH1"}
@@ -392,12 +392,12 @@ The transaction tool is used to perform static validity checks on transactions s
 [
   {
     "address": "Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000002014ae9f42335b44f94ee97d6248c0f55f0ee16e",
-    "hash": "0x815bdb20d68fb0844a6efc5fa63ceecfdf1dbf920ab4f088bdcefbe33e402e52",
+    "hash": "0x2fa57cb031dfe75ef7e3de8a96bff95f9ff63eb4ce3c4f3d22776b66bb5d9ba4923b903035fb591892234bb444422c976f2c973edaa523420758553328eb6d20",
     "intrinsicGas": "0x5208"
   },
   {
     "address": "Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000002014ae9f42335b44f94ee97d6248c0f55f0ee16e",
-    "hash": "0x4e91af0609b40a35c409645a201f7c07f5bba8c51f853356ba92f459ce8821e7",
+    "hash": "0xee1b890c217f50ec9813d3e9fee8c4efdb01bdce867b21151f4ca8f0432903c202ead3fa80585a08ad25d31b8d8ab439745c38ced9bbc740f5b476515f5ac2c3",
     "intrinsicGas": "0x5208"
   }
 ]
@@ -431,20 +431,20 @@ The `header` object is a consensus header.
 
 ```go=
 type Header struct {
-        ParentHash      common.Hash     `json:"parentHash"`
+        ParentHash      common.Hash512  `json:"parentHash"`
         Coinbase        *common.Address `json:"miner"`
-        Root            common.Hash     `json:"stateRoot"        gencodec:"required"`
-        TxHash          *common.Hash    `json:"transactionsRoot"`
-        ReceiptHash     *common.Hash    `json:"receiptsRoot"`
+        Root            common.Hash512     `json:"stateRoot"        gencodec:"required"`
+        TxHash          *common.Hash512    `json:"transactionsRoot"`
+        ReceiptHash     *common.Hash512    `json:"receiptsRoot"`
         Bloom           types.Bloom     `json:"logsBloom"`
         Number          *big.Int        `json:"number"           gencodec:"required"`
         GasLimit        uint64          `json:"gasLimit"         gencodec:"required"`
         GasUsed         uint64          `json:"gasUsed"`
         Time            uint64          `json:"timestamp"        gencodec:"required"`
         Extra           []byte          `json:"extraData"`
-        Random          common.Hash     `json:"prevRandao"`
+        Random          common.Hash512  `json:"prevRandao"`
         BaseFee         *big.Int        `json:"baseFeePerGas"`
-        WithdrawalsHash *common.Hash    `json:"withdrawalsRoot"`
+        WithdrawalsHash *common.Hash512    `json:"withdrawalsRoot"`
 }
 ```
 #### `txs`
@@ -462,7 +462,7 @@ The `output` object contains two values, the block RLP and the block hash.
 ```go=
 type BlockInfo struct {
     Rlp  []byte      `json:"rlp"`
-    Hash common.Hash `json:"hash"`
+    Hash common.Hash512 `json:"hash"`
 }
 ```
 
@@ -473,8 +473,70 @@ generally supports hex-encoded or decimal-encoded numeric values, and
 hex-encoded byte values where applicable. Numeric and generic hex encodings may
 follow the [`execution-apis`](https://github.com/ethereum/execution-apis)
 conventions where they still apply, but VM64 fixed-width fields must use QRL
-widths: Q-prefixed 64-byte addresses, 64-byte topics/storage values, and
-32-byte hashes/storage keys.
+widths: Q-prefixed 64-byte addresses; 64-byte topics, storage keys, storage
+values, code hashes, trie roots, block hashes and transaction hashes.
+
+## 512-bit state format
+
+This protocol format starts at fresh genesis. Existing chain databases and state
+roots must be rebuilt; it does not implement an in-place migration or fork.
+The database version is 1, and compatible peers negotiate `qrl/1` and `snap/1`.
+
+`SLOAD`, `SSTORE`, `TLOAD` and `TSTORE` use all 512 bits of their slot operand.
+Keys differing above bit 255 address distinct slots and have independent access
+list warmth. Access-list keys are encoded as exactly 64 bytes. Storage RPC
+queries accept quantities up to 512 bits; fixed-width proof keys use 64 bytes.
+
+`KECCAK512` (`0x21`) takes the same offset and length operands as `KECCAK256`,
+and returns the full legacy Keccak-512 digest. It costs 60 gas plus 12 gas per
+64-byte input word, plus normal memory expansion. `KECCAK256` remains `0x20`.
+Compilers targeting this format must derive mapping slots with
+`Keccak512(encode64(key) || encode64(slot))`, recursively retaining 64 bytes for
+nested mappings. Dynamic-array bases must likewise use Keccak-512, with slot
+arithmetic modulo 2^512. Updating the VM alone does not change old bytecode's
+explicit `KECCAK256` operations.
+
+Account trie paths hash the complete 64-byte address with Keccak-512. Storage
+trie paths hash the complete 64-byte slot identifier with Keccak-512. Trie node
+commitments are Keccak-512 of the node's RLP; embedded nodes must be shorter than
+64 bytes, and hash references are exactly 64 bytes. The empty root is
+`Keccak512(0x80)`. Transaction, receipt and withdrawal trie roots use this same
+trie format. Code commitments, `EXTCODEHASH`, and `CREATE2`'s init-code digest
+also use Keccak-512. CREATE2 charges 12 hash gas per 64-byte init-code word.
+
+A block hash is the Keccak-512 digest of the header RLP, and `parentHash` is 64
+bytes. `BLOCKHASH` returns the full 64-byte hash. The engine API fields
+`blockHash`, `parentHash`, `latestValidHash` and the fork-choice hashes, JSON-RPC
+block hash parameters and results, and block hashes in `qrl/1` messages are all
+64 bytes. `prevRandao` is 64 bytes as well, in the header, the engine API and
+genesis `mixHash`, and `PREVRANDAO` pushes all of it.
+
+A transaction hash is the Keccak-512 digest of the typed transaction encoding,
+`Keccak512(0x02 || rlp(tx))`. The digest that a transaction signature covers is
+`Keccak512(0x02 || rlp([chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gas,
+to, value, data, accessList, descriptor, extraParams]))`. Both are 64 bytes, as
+are `transactionHash` in receipts and logs, JSON-RPC transaction hash parameters
+and results, and transaction hashes in `qrl/1` messages. Signed messages and
+typed data are hashed with Keccak-512 as well: the digest of a message is
+`Keccak512("\x19QRL Signed Message:\n" || len(message) || message)`, and typed
+data uses Keccak-512 for its type, struct and domain hashes, each of which fills
+one 64-byte word. Signatures made over the earlier 32-byte digests do not verify.
+
+The contract ABI hashes with Keccak-512 too. The selector of a function or of an
+error is the first four bytes of `Keccak512(signature)`. The first topic of a
+non-anonymous event is `Keccak512(signature)`, all 64 bytes of it. An indexed
+event argument of a dynamic type (`string`, `bytes`, an array or a struct) or of
+an external function type is logged as the Keccak-512 digest of its encoding,
+which fills the topic as well. The built-in errors are `Error(string)`, selector
+`0x2b24bd42`, and `Panic(uint512)`, selector `0x137f82bd`. The VM does not
+interpret selectors or topics: this is the convention of the Hyperion compiler,
+which `accounts/abi`, the generated bindings, the console and the signer's
+selector database follow. Selectors and topics that were derived with Keccak-256
+are not recognized, and neither is the revert data of bytecode compiled that way.
+
+These changes strengthen state, block and transaction hashing; they are not a
+claim that every cryptographic component in the protocol has the same quantum
+security level.
 
 ## Testing
 

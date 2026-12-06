@@ -25,11 +25,40 @@ import (
 	"testing"
 
 	"github.com/theQRL/go-qrl/cmd/qrvm/internal/t8ntool"
+	"github.com/theQRL/go-qrl/core/types"
+	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 	"github.com/theQRL/go-qrl/internal/cmdtest"
 	"github.com/theQRL/go-qrl/internal/reexec"
 )
 
+// deterministicWallet signs in the deterministic mode of ML-DSA-87 instead of
+// the hedged default, so that signing a transaction twice gives the same
+// signature, and with it the same transaction hash.
+type deterministicWallet struct {
+	wallet.Wallet
+}
+
+func (w deterministicWallet) Sign(message []uint8) ([]byte, error) {
+	mldsa87, ok := w.Wallet.(*wallet.MLDSA87Wallet)
+	if !ok {
+		return nil, wallet.ErrBadWalletType
+	}
+	sig, err := mldsa87.SignDeterministic(message)
+	if err != nil {
+		return nil, err
+	}
+	return sig[:], nil
+}
+
+func signTxDeterministic(tx *types.Transaction, s types.Signer, w wallet.Wallet) (*types.Transaction, error) {
+	return types.SignTx(tx, s, deterministicWallet{w})
+}
+
 func TestMain(m *testing.M) {
+	// Sign the input transactions deterministically, so that the expected
+	// outputs can pin their hashes. The tool runs in the re-exec'd child, so
+	// this has to be set before reexec.Init.
+	t8ntool.SignTx = signTxDeterministic
 	// Run the app if we've been exec'd as "qrlkey-test" in runQRLkey.
 	reexec.Register("qrvm-test", func() {
 		if err := app.Run(os.Args); err != nil {
@@ -101,98 +130,143 @@ func (args *t8nOutput) get() (out []string) {
 	return out
 }
 
+type t8nTestCase struct {
+	base        string
+	input       t8nInput
+	output      t8nOutput
+	expExitCode int
+	expOut      string
+}
+
+// args returns the arguments the tool runs with in the case.
+func (tc t8nTestCase) args() []string {
+	args := []string{"t8n"}
+	args = append(args, tc.output.get()...)
+	args = append(args, tc.input.get(tc.base)...)
+	return args
+}
+
+// t8nTestCases are the cases of TestT8n. TestRegenerateT8nFixtures goes over them as
+// well, to write their expected outputs.
+var t8nTestCases = []t8nTestCase{
+	{ // Exit 3 on bad config — bad fork name
+		base: "./testdata/1",
+		input: t8nInput{
+			"alloc.json", "txs.json", "env.json", "Zond+1346",
+		},
+		output:      t8nOutput{alloc: true, result: true},
+		expExitCode: 3,
+	},
+	{
+		base: "./testdata/1",
+		input: t8nInput{
+			"alloc.json", "txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
+	{ // The signed form of the transactions gives the same result
+		base: "./testdata/1",
+		input: t8nInput{
+			"alloc.json", "signed_txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
+	{
+		base: "./testdata/3",
+		input: t8nInput{
+			"alloc.json", "txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
+	{ // The signed form of the transactions gives the same result
+		base: "./testdata/3",
+		input: t8nInput{
+			"alloc.json", "signed_txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
+	{
+		base: "./testdata/13",
+		input: t8nInput{
+			"alloc.json", "txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{body: true},
+	},
+	{
+		base: "./testdata/13",
+		input: t8nInput{
+			"alloc.json", "signed_txs.rlp", "env.json", "Zond",
+		},
+		output: t8nOutput{result: true},
+		expOut: "exp2.json",
+	},
+	{
+		base: "./testdata/24",
+		input: t8nInput{
+			"alloc.json", "txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
+	{ // The signed form of the transactions gives the same result
+		base: "./testdata/24",
+		input: t8nInput{
+			"alloc.json", "signed_txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
+	{ // Post-merge/Zond env must include currentRandom
+		base: "./testdata/24",
+		input: t8nInput{
+			"alloc.json", "txs.json", "env-missingrandom.json", "Zond",
+		},
+		output:      t8nOutput{alloc: false, result: false},
+		expExitCode: t8ntool.ErrorConfig,
+	},
+	{
+		base: "./testdata/25",
+		input: t8nInput{
+			"alloc.json", "txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
+	{ // The signed form of the transactions gives the same result
+		base: "./testdata/25",
+		input: t8nInput{
+			"alloc.json", "signed_txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
+	{ // A parent that used gas must have a gas limit, to compute the base fee from
+		base: "./testdata/25",
+		input: t8nInput{
+			"alloc.json", "txs.json", "env-missingparentgaslimit.json", "Zond",
+		},
+		output:      t8nOutput{alloc: false, result: false},
+		expExitCode: t8ntool.ErrorConfig,
+	},
+	{
+		base: "./testdata/26",
+		input: t8nInput{
+			"alloc.json", "txs.json", "env.json", "Zond",
+		},
+		output: t8nOutput{alloc: true, result: true},
+		expOut: "exp.json",
+	},
+}
+
 func TestT8n(t *testing.T) {
 	tt := new(testT8n)
 	tt.TestCmd = cmdtest.NewTestCmd(t, tt)
-	for i, tc := range []struct {
-		base                 string
-		input                t8nInput
-		output               t8nOutput
-		expExitCode          int
-		expOut               string
-		ignoreSignedTxHashes bool
-	}{
-		{ // Exit 3 on bad config — bad fork name
-			base: "./testdata/1",
-			input: t8nInput{
-				"alloc.json", "txs.json", "env.json", "Zond+1346",
-			},
-			output:      t8nOutput{alloc: true, result: true},
-			expExitCode: 3,
-		},
-		{
-			base: "./testdata/1",
-			input: t8nInput{
-				"alloc.json", "txs.json", "env.json", "Zond",
-			},
-			output:               t8nOutput{alloc: true, result: true},
-			expOut:               "exp.json",
-			ignoreSignedTxHashes: true,
-		},
-		{
-			base: "./testdata/3",
-			input: t8nInput{
-				"alloc.json", "txs.json", "env.json", "Zond",
-			},
-			output:               t8nOutput{alloc: true, result: true},
-			expOut:               "exp.json",
-			ignoreSignedTxHashes: true,
-		},
-		{
-			base: "./testdata/13",
-			input: t8nInput{
-				"alloc.json", "txs.json", "env.json", "Zond",
-			},
-			output: t8nOutput{body: true},
-		},
-		{
-			base: "./testdata/13",
-			input: t8nInput{
-				"alloc.json", "signed_txs.rlp", "env.json", "Zond",
-			},
-			output:               t8nOutput{result: true},
-			expOut:               "exp2.json",
-			ignoreSignedTxHashes: true,
-		},
-		{
-			base: "./testdata/24",
-			input: t8nInput{
-				"alloc.json", "txs.json", "env.json", "Zond",
-			},
-			output:               t8nOutput{alloc: true, result: true},
-			expOut:               "exp.json",
-			ignoreSignedTxHashes: true,
-		},
-		{ // Post-merge/Zond env must include currentRandom
-			base: "./testdata/24",
-			input: t8nInput{
-				"alloc.json", "txs.json", "env-missingrandom.json", "Zond",
-			},
-			output:      t8nOutput{alloc: false, result: false},
-			expExitCode: t8ntool.ErrorConfig,
-		},
-		{
-			base: "./testdata/25",
-			input: t8nInput{
-				"alloc.json", "txs.json", "env.json", "Zond",
-			},
-			output:               t8nOutput{alloc: true, result: true},
-			expOut:               "exp.json",
-			ignoreSignedTxHashes: true,
-		},
-		{
-			base: "./testdata/26",
-			input: t8nInput{
-				"alloc.json", "txs.json", "env.json", "Zond",
-			},
-			output:               t8nOutput{alloc: true, result: true},
-			expOut:               "exp.json",
-			ignoreSignedTxHashes: true,
-		},
-	} {
-		args := []string{"t8n"}
-		args = append(args, tc.output.get()...)
-		args = append(args, tc.input.get(tc.base)...)
+	for i, tc := range t8nTestCases {
+		args := tc.args()
 		var qArgs []string // quoted args for debugging purposes
 		for _, arg := range args {
 			if len(arg) == 0 {
@@ -211,9 +285,7 @@ func TestT8n(t *testing.T) {
 				t.Fatalf("test %d: could not read expected output: %v", i, err)
 			}
 			have := tt.Output()
-			ok, err := cmpJsonWithOptions(have, want, cmpOptions{
-				ignoreSignedTxHashes: tc.ignoreSignedTxHashes,
-			})
+			ok, err := cmpJson(have, want)
 			switch {
 			case err != nil:
 				t.Fatalf("test %d, file %v: json parsing failed: %v", i, file, err)
@@ -245,46 +317,58 @@ func (args *t9nInput) get(base string) []string {
 	return out
 }
 
+type t9nTestCase struct {
+	base        string
+	input       t9nInput
+	expExitCode int
+	expOut      string
+}
+
+// args returns the arguments the tool runs with in the case.
+func (tc t9nTestCase) args() []string {
+	args := []string{"t9n"}
+	args = append(args, tc.input.get(tc.base)...)
+	return args
+}
+
+// t9nTestCases are the cases of TestT9n. TestRegenerateT8nFixtures goes over them as
+// well, to write their expected outputs.
+var t9nTestCases = []t9nTestCase{
+	{
+		base: "./testdata/15",
+		input: t9nInput{
+			inTxs: "signed_txs.rlp",
+		},
+		expOut: "exp2.json",
+	},
+	{
+		base: "./testdata/16",
+		input: t9nInput{
+			inTxs: "signed_txs.rlp",
+		},
+		expOut: "exp.json",
+	},
+	{
+		base: "./testdata/17",
+		input: t9nInput{
+			inTxs: "signed_txs.rlp",
+		},
+		expOut: "exp.json",
+	},
+	{ // Invalid RLP
+		base: "./testdata/18",
+		input: t9nInput{
+			inTxs: "invalid.rlp",
+		},
+		expExitCode: t8ntool.ErrorIO,
+	},
+}
+
 func TestT9n(t *testing.T) {
 	tt := new(testT8n)
 	tt.TestCmd = cmdtest.NewTestCmd(t, tt)
-	for i, tc := range []struct {
-		base        string
-		input       t9nInput
-		expExitCode int
-		expOut      string
-	}{
-		{
-			base: "./testdata/15",
-			input: t9nInput{
-				inTxs: "signed_txs.rlp",
-			},
-			expOut: "exp2.json",
-		},
-		{
-			base: "./testdata/16",
-			input: t9nInput{
-				inTxs: "signed_txs.rlp",
-			},
-			expOut: "exp.json",
-		},
-		{
-			base: "./testdata/17",
-			input: t9nInput{
-				inTxs: "signed_txs.rlp",
-			},
-			expOut: "exp.json",
-		},
-		{ // Invalid RLP
-			base: "./testdata/18",
-			input: t9nInput{
-				inTxs: "invalid.rlp",
-			},
-			expExitCode: t8ntool.ErrorIO,
-		},
-	} {
-		args := []string{"t9n"}
-		args = append(args, tc.input.get(tc.base)...)
+	for i, tc := range t9nTestCases {
+		args := tc.args()
 
 		tt.Run("qrvm-test", args...)
 		tt.Logf("args:\n go run . %v\n", strings.Join(args, " "))
@@ -336,35 +420,47 @@ func (args *b11rInput) get(base string) []string {
 	return out
 }
 
+type b11rTestCase struct {
+	base        string
+	input       b11rInput
+	expExitCode int
+	expOut      string
+}
+
+// args returns the arguments the tool runs with in the case.
+func (tc b11rTestCase) args() []string {
+	args := []string{"b11r"}
+	args = append(args, tc.input.get(tc.base)...)
+	return args
+}
+
+// b11rTestCases are the cases of TestB11r. TestRegenerateT8nFixtures goes over them as
+// well, to write their expected outputs.
+var b11rTestCases = []b11rTestCase{
+	{ // unsealed block, one tx
+		base: "./testdata/20",
+		input: b11rInput{
+			inEnv:    "header.json",
+			inTxsRlp: "txs.rlp",
+		},
+		expOut: "exp.json",
+	},
+	{ // unsealed block, one tx, one withdrawal
+		base: "./testdata/27",
+		input: b11rInput{
+			inEnv:         "header.json",
+			inWithdrawals: "withdrawals.json",
+			inTxsRlp:      "txs.rlp",
+		},
+		expOut: "exp.json",
+	},
+}
+
 func TestB11r(t *testing.T) {
 	tt := new(testT8n)
 	tt.TestCmd = cmdtest.NewTestCmd(t, tt)
-	for i, tc := range []struct {
-		base        string
-		input       b11rInput
-		expExitCode int
-		expOut      string
-	}{
-		{ // unsealed block, one tx
-			base: "./testdata/20",
-			input: b11rInput{
-				inEnv:    "header.json",
-				inTxsRlp: "txs.rlp",
-			},
-			expOut: "exp.json",
-		},
-		{ // unsealed block, one tx, one withdrawal
-			base: "./testdata/27",
-			input: b11rInput{
-				inEnv:         "header.json",
-				inWithdrawals: "withdrawals.json",
-				inTxsRlp:      "txs.rlp",
-			},
-			expOut: "exp.json",
-		},
-	} {
-		args := []string{"b11r"}
-		args = append(args, tc.input.get(tc.base)...)
+	for i, tc := range b11rTestCases {
+		args := tc.args()
 
 		tt.Run("qrvm-test", args...)
 		tt.Logf("args:\n go run . %v\n", strings.Join(args, " "))
@@ -393,14 +489,6 @@ func TestB11r(t *testing.T) {
 
 // cmpJson compares the JSON in two byte slices.
 func cmpJson(a, b []byte) (bool, error) {
-	return cmpJsonWithOptions(a, b, cmpOptions{})
-}
-
-type cmpOptions struct {
-	ignoreSignedTxHashes bool
-}
-
-func cmpJsonWithOptions(a, b []byte, opts cmpOptions) (bool, error) {
 	var j, j2 any
 	if err := json.Unmarshal(a, &j); err != nil {
 		return false, err
@@ -408,27 +496,5 @@ func cmpJsonWithOptions(a, b []byte, opts cmpOptions) (bool, error) {
 	if err := json.Unmarshal(b, &j2); err != nil {
 		return false, err
 	}
-	if opts.ignoreSignedTxHashes {
-		normalizeSignedTxHashes(j)
-		normalizeSignedTxHashes(j2)
-	}
 	return reflect.DeepEqual(j2, j), nil
-}
-
-func normalizeSignedTxHashes(v any) {
-	root, ok := v.(map[string]any)
-	if !ok {
-		return
-	}
-	result, ok := root["result"].(map[string]any)
-	if !ok {
-		return
-	}
-	result["txRoot"] = "<nondeterministic ML-DSA-87 signature>"
-	receipts, _ := result["receipts"].([]any)
-	for _, receipt := range receipts {
-		if r, ok := receipt.(map[string]any); ok {
-			r["transactionHash"] = "<nondeterministic ML-DSA-87 signature>"
-		}
-	}
 }

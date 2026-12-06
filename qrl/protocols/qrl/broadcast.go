@@ -32,7 +32,7 @@ const (
 // node internals and at the same time rate limits queued data.
 func (p *Peer) broadcastTransactions() {
 	var (
-		queue  []common.Hash         // Queue of hashes to broadcast as full transactions
+		queue  []common.Hash512      // Queue of hashes to broadcast as full transactions
 		done   chan struct{}         // Non-nil if background broadcaster is running
 		fail   = make(chan error, 1) // Channel used to receive network error
 		failed bool                  // Flag whether a send failed, discard everything onward
@@ -99,7 +99,7 @@ func (p *Peer) broadcastTransactions() {
 // node internals and at the same time rate limits queued data.
 func (p *Peer) announceTransactions() {
 	var (
-		queue  []common.Hash         // Queue of hashes to announce as transaction stubs
+		queue  []common.Hash512      // Queue of hashes to announce as transaction stubs
 		done   chan struct{}         // Non-nil if background announcer is running
 		fail   = make(chan error, 1) // Channel used to receive network error
 		failed bool                  // Flag whether a send failed, discard everything onward
@@ -110,7 +110,7 @@ func (p *Peer) announceTransactions() {
 			// Pile transaction hashes until we reach our allowed network limit
 			var (
 				count        int
-				pending      []common.Hash
+				pending      []common.Hash512
 				pendingTypes []byte
 				pendingSizes []uint32
 				size         common.StorageSize
@@ -120,7 +120,7 @@ func (p *Peer) announceTransactions() {
 					pending = append(pending, queue[count])
 					pendingTypes = append(pendingTypes, tx.Type())
 					pendingSizes = append(pendingSizes, uint32(tx.Size()))
-					size += common.HashLength
+					size += common.Hash512Length
 				}
 			}
 			// Shift and trim queue

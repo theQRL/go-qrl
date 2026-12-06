@@ -17,7 +17,9 @@
 package discover
 
 import (
+	"container/list"
 	"crypto/ecdsa"
+	"iter"
 	"net"
 	"time"
 
@@ -49,9 +51,10 @@ type Config struct {
 	V5RespTimeout time.Duration     // timeout for v5 queries
 
 	// Node table configuration:
-	Bootnodes       []*qnode.Node // list of bootstrap nodes
-	PingInterval    time.Duration // speed of node liveness check
-	RefreshInterval time.Duration // used in bucket refresh
+	Bootnodes               []*qnode.Node // list of bootstrap nodes
+	PingInterval            time.Duration // speed of node liveness check
+	RefreshInterval         time.Duration // used in bucket refresh
+	NoFindnodeLivenessCheck bool          // turns off validation of table nodes in FINDNODE handler
 
 	// The options below are useful in very specific cases, like in unit tests.
 	V5ProtocolID *[6]byte
@@ -95,4 +98,17 @@ func ListenUDP(c UDPConn, ln *qnode.LocalNode, cfg Config) (*UDPv4, error) {
 type ReadPacket struct {
 	Data []byte
 	Addr *net.UDPAddr
+}
+
+// iterList iterates over the elements of the given list.
+func iterList[T any](l *list.List) iter.Seq2[T, *list.Element] {
+	return func(yield func(T, *list.Element) bool) {
+		for el := l.Front(); el != nil; {
+			next := el.Next()
+			if !yield(el.Value.(T), el) {
+				return
+			}
+			el = next
+		}
+	}
 }

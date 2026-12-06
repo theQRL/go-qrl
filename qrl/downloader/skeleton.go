@@ -99,9 +99,9 @@ func init() {
 // second one first. This combined buffer model is used to avoid having to move
 // data on disk when two subchains are joined together.
 type subchain struct {
-	Head uint64      // Block number of the newest header in the subchain
-	Tail uint64      // Block number of the oldest header in the subchain
-	Next common.Hash // Block hash of the next oldest header in the subchain
+	Head uint64         // Block number of the newest header in the subchain
+	Tail uint64         // Block number of the oldest header in the subchain
+	Next common.Hash512 // Block hash of the next oldest header in the subchain
 }
 
 // skeletonProgress is a database entry to allow suspending and resuming a chain
@@ -1150,6 +1150,9 @@ func (s *skeleton) cleanStales(filled *types.Header) error {
 	if number < s.progress.Subchains[0].Head {
 		// The skeleton chain is partially consumed, set the new tail as filled+1.
 		tail := rawdb.ReadSkeletonHeader(s.db, number+1)
+		if tail == nil {
+			return fmt.Errorf("filled header is missing: %d", number+1)
+		}
 		if tail.ParentHash != filled.Hash() {
 			return fmt.Errorf("filled header is discontinuous with subchain: %d %s, please file an issue", number, filled.Hash())
 		}

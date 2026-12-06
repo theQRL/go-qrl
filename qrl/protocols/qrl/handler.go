@@ -32,7 +32,9 @@ import (
 
 const (
 	// softResponseLimit is the target maximum size of replies to data retrievals.
-	softResponseLimit = 10 * 1024 * 1024
+	// A reply can overshoot it by one item, so it must leave room below
+	// maxMessageSize for the largest block body (~7 MB).
+	softResponseLimit = 2 * 1024 * 1024
 
 	// maxHeadersServe is the maximum number of block headers to serve. This number
 	// is there to limit the number of disk lookups.
@@ -48,6 +50,12 @@ const (
 	// containing 200+ transactions nowadays, the practical limit will always
 	// be softResponseLimit.
 	maxReceiptsServe = 1024
+
+	// maxPooledTxServe is the maximum number of pooled transaction lookups to
+	// perform per request. Lookups for unknown hashes do not contribute to the
+	// response size, so this number is there to bound the work done on requests
+	// stuffed with junk hashes.
+	maxPooledTxServe = 4096
 )
 
 // Handler is a callback to invoke from an outside runner after the boilerplate
@@ -85,7 +93,7 @@ type Backend interface {
 // TxPool defines the methods needed by the protocol handler to serve transactions.
 type TxPool interface {
 	// Get retrieves the transaction from the local txpool with the given hash.
-	Get(hash common.Hash) *types.Transaction
+	Get(hash common.Hash512) *types.Transaction
 }
 
 // MakeProtocols constructs the P2P protocol definitions for `qrl`.
@@ -121,9 +129,9 @@ func MakeProtocols(backend Backend, network uint64, dnsdisc qnode.Iterator) []p2
 // known about the host peer.
 type NodeInfo struct {
 	Network uint64              `json:"network"` // QRL network ID (1=Mainnet)
-	Genesis common.Hash         `json:"genesis"` // SHA3 hash of the host's genesis block
+	Genesis common.Hash512      `json:"genesis"` // SHA3 hash of the host's genesis block
 	Config  *params.ChainConfig `json:"config"`  // Chain configuration for the fork rules
-	Head    common.Hash         `json:"head"`    // Hex hash of the host's best owned block
+	Head    common.Hash512      `json:"head"`    // Hex hash of the host's best owned block
 }
 
 // nodeInfo retrieves some `qrl` protocol metadata about the running host node.
@@ -178,10 +186,10 @@ func handleMessage(backend Backend, peer *Peer) error {
 	if err != nil {
 		return err
 	}
+	defer msg.Discard()
 	if msg.Size > maxMessageSize {
 		return fmt.Errorf("%w: %v > %v", errMsgTooLarge, msg.Size, maxMessageSize)
 	}
-	defer msg.Discard()
 
 	var handlers = qrl1
 

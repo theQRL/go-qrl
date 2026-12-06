@@ -144,7 +144,7 @@ func (miner *Miner) getPending() *newPayloadResult {
 		forceTime:   false,
 		parentHash:  header.Hash(),
 		coinbase:    miner.config.PendingFeeRecipient,
-		random:      common.Hash{},
+		random:      common.Hash512{},
 		withdrawals: []*types.Withdrawal{},
 		noTxs:       false,
 	})

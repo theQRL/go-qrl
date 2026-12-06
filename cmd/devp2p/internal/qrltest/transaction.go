@@ -56,7 +56,7 @@ func (s *Suite) sendTxs(t *utesting.T, txs []*types.Transaction) error {
 	}
 
 	var (
-		got = make(map[common.Hash]bool)
+		got = make(map[common.Hash512]bool)
 		end = time.Now().Add(timeout)
 	)
 
@@ -133,7 +133,7 @@ func (s *Suite) sendInvalidTxs(t *utesting.T, txs []*types.Transaction) error {
 	}
 
 	// Make map of invalid txs.
-	invalids := make(map[common.Hash]struct{})
+	invalids := make(map[common.Hash512]struct{})
 	for _, tx := range txs {
 		invalids[tx.Hash()] = struct{}{}
 	}

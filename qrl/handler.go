@@ -63,11 +63,11 @@ var syncChallengeTimeout = 15 * time.Second // Time allowance for a node to repl
 type txPool interface {
 	// Has returns an indicator whether txpool has a transaction
 	// cached with the given hash.
-	Has(hash common.Hash) bool
+	Has(hash common.Hash512) bool
 
 	// Get retrieves the transaction from local txpool with given
 	// tx hash.
-	Get(hash common.Hash) *types.Transaction
+	Get(hash common.Hash512) *types.Transaction
 
 	// Add should add the given transactions to the pool.
 	Add(txs []*types.Transaction, local bool, sync bool) []error
@@ -85,15 +85,15 @@ type txPool interface {
 // handlerConfig is the collection of initialization parameters to create a full
 // node network handler.
 type handlerConfig struct {
-	NodeID         qnode.ID               // P2P node ID used for tx propagation topology
-	Database       qrldb.Database         // Database for direct sync insertions
-	Chain          *core.BlockChain       // Blockchain to serve data from
-	TxPool         txPool                 // Transaction pool to propagate from
-	Network        uint64                 // Network identifier to advertise
-	Sync           downloader.SyncMode    // Whether to snap or full sync
-	BloomCache     uint64                 // Megabytes to alloc for snap sync bloom
-	EventMux       *event.TypeMux         // Legacy event mux, deprecate for `feed`
-	RequiredBlocks map[uint64]common.Hash // Hard coded map of required block hashes for sync challenges
+	NodeID         qnode.ID                  // P2P node ID used for tx propagation topology
+	Database       qrldb.Database            // Database for direct sync insertions
+	Chain          *core.BlockChain          // Blockchain to serve data from
+	TxPool         txPool                    // Transaction pool to propagate from
+	Network        uint64                    // Network identifier to advertise
+	Sync           downloader.SyncMode       // Whether to snap or full sync
+	BloomCache     uint64                    // Megabytes to alloc for snap sync bloom
+	EventMux       *event.TypeMux            // Legacy event mux, deprecate for `feed`
+	RequiredBlocks map[uint64]common.Hash512 // Hard coded map of required block hashes for sync challenges
 }
 
 type handler struct {
@@ -117,7 +117,7 @@ type handler struct {
 	txsCh    chan core.NewTxsEvent
 	txsSub   event.Subscription
 
-	requiredBlocks map[uint64]common.Hash
+	requiredBlocks map[uint64]common.Hash512
 
 	// channels for fetcher, syncer, txsyncLoop
 	quitSync chan struct{}
@@ -168,8 +168,7 @@ func newHandler(config *handlerConfig) (*handler, error) {
 	} else {
 		head := h.chain.CurrentBlock()
 		if head.Number.Uint64() > 0 && h.chain.HasState(head.Root) {
-			// Print warning log if database is not empty to run snap sync.
-			log.Warn("Switch sync mode from snap sync to full sync", "reason", "snap sync complete")
+			log.Info("Switch sync mode from snap sync to full sync", "reason", "snap sync complete")
 		} else {
 			// If snap sync was requested and our database is empty, grant it
 			h.snapSync.Store(true)
@@ -183,7 +182,7 @@ func newHandler(config *handlerConfig) (*handler, error) {
 	// Construct the downloader (long sync)
 	h.downloader = downloader.New(config.Database, h.eventMux, h.chain, h.removePeer, h.enableSyncedFeatures)
 
-	fetchTx := func(peer string, hashes []common.Hash) error {
+	fetchTx := func(peer string, hashes []common.Hash512) error {
 		p := h.peers.peer(peer)
 		if p == nil {
 			return errors.New("unknown peer")
@@ -319,7 +318,7 @@ func (h *handler) runQRLPeer(peer *qrl.Peer, handler qrl.Handler) error {
 		if err != nil {
 			return err
 		}
-		go func(number uint64, hash common.Hash, req *qrl.Request) {
+		go func(number uint64, hash common.Hash512, req *qrl.Request) {
 			// Ensure the request gets cancelled in case of error/drop
 			defer req.Close()
 
@@ -467,8 +466,8 @@ func (h *handler) BroadcastTransactions(txs types.Transactions) {
 		directCount int // Number of transactions sent directly to peers (duplicates included)
 		annCount    int // Number of transactions announced across all peers (duplicates included)
 
-		txset = make(map[*qrlPeer][]common.Hash) // Set peer->hash to transfer directly
-		annos = make(map[*qrlPeer][]common.Hash) // Set peer->hash to announce
+		txset = make(map[*qrlPeer][]common.Hash512) // Set peer->hash to transfer directly
+		annos = make(map[*qrlPeer][]common.Hash512) // Set peer->hash to announce
 
 	)
 	// Broadcast transactions to a batch of peers not knowing about it

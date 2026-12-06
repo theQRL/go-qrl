@@ -221,9 +221,9 @@ func TestUDPv5_findnodeHandling(t *testing.T) {
 	nodes253 := nodesAtDistance(test.table.self().ID(), 253, 16)
 	nodes249 := nodesAtDistance(test.table.self().ID(), 249, 4)
 	nodes248 := nodesAtDistance(test.table.self().ID(), 248, 10)
-	fillTable(test.table, wrapNodes(nodes253))
-	fillTable(test.table, wrapNodes(nodes249))
-	fillTable(test.table, wrapNodes(nodes248))
+	fillTable(test.table, wrapNodes(nodes253), true)
+	fillTable(test.table, wrapNodes(nodes249), true)
+	fillTable(test.table, wrapNodes(nodes248), true)
 
 	// Requesting with distance zero should return the node's own record.
 	test.packetIn(&v5wire.Findnode{ReqID: []byte{0}, Distances: []uint{0}})
@@ -252,6 +252,29 @@ func TestUDPv5_findnodeHandling(t *testing.T) {
 	nodes = append(nodes, nodes249...)
 	nodes = append(nodes, nodes248[:10]...)
 	test.expectNodes([]byte{5}, 1, nodes)
+}
+
+// This test checks that FINDNODE only returns table nodes which have passed a
+// liveness check, unless the check is turned off.
+func TestUDPv5_findnodeLivenessCheck(t *testing.T) {
+	t.Parallel()
+	test := newUDPV5Test(t)
+	defer test.close()
+
+	// Insert nodes at the same distance, only half of them verified live.
+	nodes := nodesAtDistance(test.table.self().ID(), 253, 10)
+	live, unverified := nodes[:5], nodes[5:]
+	fillTable(test.table, wrapNodes(live), true)
+	fillTable(test.table, wrapNodes(unverified), false)
+
+	// By default, the unverified nodes are left out of the response.
+	test.packetIn(&v5wire.Findnode{ReqID: []byte{0}, Distances: []uint{253}})
+	test.expectNodes([]byte{0}, 1, live)
+
+	// With the liveness check turned off, all nodes are returned.
+	test.table.cfg.NoFindnodeLivenessCheck = true
+	test.packetIn(&v5wire.Findnode{ReqID: []byte{1}, Distances: []uint{253}})
+	test.expectNodes([]byte{1}, 1, nodes)
 }
 
 func (test *udpV5Test) expectNodes(wantReqID []byte, wantTotal uint8, wantNodes []*qnode.Node) {
@@ -734,7 +757,7 @@ func TestUDPv5_lookup(t *testing.T) {
 
 	// Seed table with initial node.
 	initialNode := lookupTestnet.node(256, 0)
-	fillTable(test.table, []*node{wrapNode(initialNode)})
+	fillTable(test.table, []*node{wrapNode(initialNode)}, true)
 
 	// Start the lookup.
 	resultC := make(chan []*qnode.Node, 1)

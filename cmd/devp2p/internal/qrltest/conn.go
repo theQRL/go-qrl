@@ -66,9 +66,9 @@ func (s *Suite) dialAs(key *ecdsa.PrivateKey) (*Conn, error) {
 		return nil, err
 	}
 	conn.caps = []p2p.Cap{
-		{Name: "qrl", Version: 1},
+		{Name: "qrl", Version: qrl.QRL1},
 	}
-	conn.ourHighestProtoVersion = 1
+	conn.ourHighestProtoVersion = qrl.QRL1
 	return &conn, nil
 }
 
@@ -78,8 +78,8 @@ func (s *Suite) dialSnap() (*Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("dial failed: %v", err)
 	}
-	conn.caps = append(conn.caps, p2p.Cap{Name: "snap", Version: 1})
-	conn.ourHighestSnapProtoVersion = 1
+	conn.caps = append(conn.caps, p2p.Cap{Name: "snap", Version: snap.SNAP1})
+	conn.ourHighestSnapProtoVersion = snap.SNAP1
 	return conn, nil
 }
 

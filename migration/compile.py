@@ -6,6 +6,37 @@ import json
 from pathlib import Path
 import subprocess
 
+
+def check_storage_hashes(runtime):
+    """Refuse a runtime that derives a storage slot with KECCAK256.
+
+    The source hashes with SHA-256 explicitly, so every Keccak instruction the
+    compiler emits is the slot of a mapping value. A Hyperion that follows the
+    512-bit state format emits KECCAK512 (0x21) there and keeps all 64 bytes of
+    the digest. An earlier one emits KECCAK256 (0x20) and masks the slot to 256
+    bits, which this chain cannot use. PUSH data and the compiler's trailing
+    CBOR metadata are skipped.
+    """
+    code = bytes.fromhex(runtime)
+    metadata_size = int.from_bytes(code[-2:], "big")
+    end = len(code) - metadata_size - 2
+    if end < 1 or code[end - 1] != 0xFE or code[end] != 0xA1:
+        raise ValueError("unrecognized compiler metadata; review the storage hash check")
+    pc = 0
+    keccak512 = 0
+    while pc < end:
+        opcode = code[pc]
+        if opcode == 0x20:
+            raise SystemExit("the compiler derives storage slots with KECCAK256; use a Hyperion that emits KECCAK512")
+        keccak512 += opcode == 0x21
+        pc += 1 + (opcode - 0x5F if 0x60 <= opcode <= 0x9F else 0)
+    if pc != end:
+        raise ValueError("truncated PUSH in contract runtime")
+    if keccak512 == 0:
+        raise SystemExit("no KECCAK512 in the contract runtime; review the storage hash check")
+    return runtime
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--hypc", required=True, help="path to Hyperion hypc")
 args = parser.parse_args()
@@ -58,7 +89,8 @@ artifact = {
     "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
     "settings": request["settings"],
     "abi": contract["abi"],
-    "runtime": contract["qrvm"]["deployedBytecode"]["object"],
+    "runtime": check_storage_hashes(contract["qrvm"]["deployedBytecode"]["object"]),
+    "storage_hash": "keccak512",
     "storageLayout": contract["storageLayout"],
 }
 (directory / "LegacyQRLMigration.json").write_text(json.dumps(artifact, indent=2) + "\n")

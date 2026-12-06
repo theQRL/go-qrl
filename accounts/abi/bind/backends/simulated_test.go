@@ -48,7 +48,7 @@ func TestSimulatedBackend(t *testing.T) {
 	defer sim.Close()
 
 	// should return an error if the tx is not found
-	txHash := common.HexToHash("2")
+	txHash := common.HexToHash512("2")
 	_, isPending, err := sim.TransactionByHash(t.Context(), txHash)
 
 	if isPending {
@@ -487,25 +487,25 @@ func TestEstimateGas(t *testing.T) {
 	// Hand-rolled GasEstimation replacement. 12-byte init copies a 131-byte
 	// runtime that dispatches on the top 4 bytes of CALLDATALOAD(0) (SHR
 	// 480) and branches to:
-	//   Valid()      (0xe09fface) → STOP
-	//   Revert()     (0xd8b98391) → REVERT Error("revert reason") in 64-byte
+	//   Valid()      (0x2181ba07) → STOP
+	//   Revert()     (0xb11da09a) → REVERT Error("revert reason") in 64-byte
 	//                                slot layout (196 bytes payload)
-	//   PureRevert() (0xaa8b1d30) → REVERT(0,0)
-	//   OOG()        (0x50f6fe34) → tight JUMP loop → OOG
-	//   Assert()     (0xb9b046f9) → INVALID (consumes all gas)
+	//   PureRevert() (0x5673c4a6) → REVERT(0,0)
+	//   OOG()        (0xa45d42a4) → tight JUMP loop → OOG
+	//   Assert()     (0x4d384a76) → INVALID (consumes all gas)
 	// Unknown selectors (including a plain-value transfer with empty
 	// calldata) fall through to a bare REVERT(0,0), matching the Solidity
 	// original's behaviour when no receive/fallback matches.
 	const contractBin = "0x6083600c60003960836000f3" +
 		"6000356101e01c" + // selector = CALLDATALOAD(0) >> 480
-		"a063e09fface1461004357" + // DUP1 == Valid?     → 0x43
-		"a063d8b983911461004557" + // DUP1 == Revert?    → 0x45
-		"a063aa8b1d301461007657" + // DUP1 == PureRevert?→ 0x76
-		"a06350f6fe341461007c57" + // DUP1 == OOG?       → 0x7c
-		"a063b9b046f91461008157" + // DUP1 == Assert?    → 0x81
+		"a0632181ba071461004357" + // DUP1 == Valid?     → 0x43
+		"a063b11da09a1461004557" + // DUP1 == Revert?    → 0x45
+		"a0635673c4a61461007657" + // DUP1 == PureRevert?→ 0x76
+		"a063a45d42a41461007c57" + // DUP1 == OOG?       → 0x7c
+		"a0634d384a761461008157" + // DUP1 == Assert?    → 0x81
 		"60006000fd" + // fallback REVERT(0,0)
 		"5b00" + // 0x43 Valid: STOP
-		"5b6308c379a06101e01b600052" + // 0x45 Revert: MSTORE selector<<480 at 0
+		"5b632b24bd426101e01b600052" + // 0x45 Revert: MSTORE selector<<480 at 0
 		"6040600452" + // offset=0x40 at memory[4:68]
 		"600d604452" + // length=13 at memory[68:132]
 		"6c72657665727420726561736f6e" + // PUSH13 "revert reason"
@@ -558,11 +558,11 @@ func TestEstimateGas(t *testing.T) {
 			Gas:       0,
 			GasFeeCap: big.NewInt(0),
 			Value:     nil,
-			Data:      common.Hex2Bytes("d8b98391"),
+			Data:      common.Hex2Bytes("b11da09a"),
 		}, 0, errors.New("execution reverted: revert reason"),
 			// 64-byte slot ABI-encoded Error("revert reason"):
 			//   selector(4) | offset=0x40(64) | length=13(64) | "revert reason" + 51 zero pad(64)
-			"0x08c379a0" +
+			"0x2b24bd42" +
 				"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040" +
 				"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d" +
 				"72657665727420726561736f6e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"},
@@ -573,7 +573,7 @@ func TestEstimateGas(t *testing.T) {
 			Gas:       0,
 			GasFeeCap: big.NewInt(0),
 			Value:     nil,
-			Data:      common.Hex2Bytes("aa8b1d30"),
+			Data:      common.Hex2Bytes("5673c4a6"),
 		}, 0, errors.New("execution reverted"), nil},
 
 		{"OOG", qrl.CallMsg{
@@ -582,7 +582,7 @@ func TestEstimateGas(t *testing.T) {
 			Gas:       100000,
 			GasFeeCap: big.NewInt(0),
 			Value:     nil,
-			Data:      common.Hex2Bytes("50f6fe34"),
+			Data:      common.Hex2Bytes("a45d42a4"),
 		}, 0, errors.New("gas required exceeds allowance (100000)"), nil},
 
 		{"Assert", qrl.CallMsg{
@@ -591,7 +591,7 @@ func TestEstimateGas(t *testing.T) {
 			Gas:       100000,
 			GasFeeCap: big.NewInt(0),
 			Value:     nil,
-			Data:      common.Hex2Bytes("b9b046f9"),
+			Data:      common.Hex2Bytes("4d384a76"),
 		}, 0, errors.New("invalid opcode: INVALID"), nil},
 
 		{"Valid", qrl.CallMsg{
@@ -600,7 +600,7 @@ func TestEstimateGas(t *testing.T) {
 			Gas:       100000,
 			GasFeeCap: big.NewInt(0),
 			Value:     nil,
-			Data:      common.Hex2Bytes("e09fface"),
+			Data:      common.Hex2Bytes("2181ba07"),
 			// Intrinsic 21064 + 35 dispatcher gas (PUSH/CALLDATALOAD/SHR +
 			// one matched DUP1/PUSH4/EQ/JUMPI + JUMPDEST/STOP) = 21099.
 		}, 21099, nil, nil},
@@ -1204,7 +1204,7 @@ contract Reverter {
 	function noRevert() public pure {
 		assembly {
 			// Assembles something that looks like require(false, "some error") but is not reverted
-			mstore(0x0, 0x08c379a000000000000000000000000000000000000000000000000000000000)
+			mstore(0x0, 0x2b24bd4200000000000000000000000000000000000000000000000000000000)
 			mstore(0x4, 0x0000000000000000000000000000000000000000000000000000000000000020)
 			mstore(0x24, 0x000000000000000000000000000000000000000000000000000000000000000a)
 			mstore(0x44, 0x736f6d65206572726f7200000000000000000000000000000000000000000000)
@@ -1222,28 +1222,28 @@ func TestCallContractRevert(t *testing.T) {
 	// Hand-rolled replacement for the Solidity Reverter fixture. Under the
 	// 64-byte ABI slot layout the Error(string) payload becomes
 	//   selector(4) | offset=0x40(64) | length(64) | data(64 padded)
-	// for a total of 196 bytes (132 for an empty string). Selectors match
-	// Solidity's keccak256(sig)[:4]:
-	//   revertString()   → 0x9bd61037  (Error("some error"))
-	//   revertNoString() → 0x4b409e01  (Error(""))
-	//   revertASM()      → 0x9b340e36  (REVERT(0,0))
-	//   noRevert()       → 0xb7246fc1  (RETURN 32 zero bytes)
+	// for a total of 196 bytes (132 for an empty string). Selectors are the
+	// first four bytes of keccak512(sig), as Hyperion derives them:
+	//   revertString()   → 0xb2f48b5a  (Error("some error"))
+	//   revertNoString() → 0xb4ea8816  (Error(""))
+	//   revertASM()      → 0x4001a0f4  (REVERT(0,0))
+	//   noRevert()       → 0xcf5bcab9  (RETURN 32 zero bytes)
 	// 12-byte init copies a 137-byte runtime that dispatches on the top 4
 	// bytes of the 64-byte CALLDATALOAD word (SHR 480) and falls through
 	// to a bare REVERT for unknown selectors.
 	reverterBin := "6089600c60003960896000f3" + // init: CODECOPY 137 / RETURN
 		"6000356101e01c" + // selector = CALLDATALOAD(0) >> 480
-		"a0639bd6103714610038" + "57" + // DUP1 → revertString
-		"a0634b409e0114610066" + "57" + // DUP1 → revertNoString
-		"a0639b340e361461007d" + "57" + // DUP1 → revertASM
-		"a063b7246fc114610083" + "57" + // DUP1 → noRevert
+		"a063b2f48b5a14610038" + "57" + // DUP1 → revertString
+		"a063b4ea881614610066" + "57" + // DUP1 → revertNoString
+		"a0634001a0f41461007d" + "57" + // DUP1 → revertASM
+		"a063cf5bcab914610083" + "57" + // DUP1 → noRevert
 		"60006000fd" + // fallback REVERT(0,0)
-		"5b" + "6308c379a06101e01b600052" + // 0x38 revertString: MSTORE selector<<480 at 0
+		"5b" + "632b24bd426101e01b600052" + // 0x38 revertString: MSTORE selector<<480 at 0
 		"6040600452" + // offset=0x40 at memory[4:68]
 		"600a604452" + // length=0x0a at memory[68:132]
 		"69736f6d65206572726f72" + "6101b01b" + "608452" + // "some error"<<432 at memory[132:196]
 		"60c46000fd" + // REVERT(0, 196)
-		"5b" + "6308c379a06101e01b600052" + // 0x66 revertNoString: selector
+		"5b" + "632b24bd426101e01b600052" + // 0x66 revertNoString: selector
 		"6040600452" + // offset=0x40
 		"60846000fd" + // REVERT(0, 132)  (length slot stays zero from fresh memory)
 		"5b60006000fd" + // 0x7d revertASM: REVERT(0,0)
@@ -1377,17 +1377,18 @@ const callableAbi = "[{\"anonymous\":false,\"inputs\":[],\"name\":\"Called\",\"t
 
 // Hand-rolled replacement for the Solidity fixture above. The original
 // bytecode depended on LOG/DUP/SWAP opcodes that shifted when the VM
-// widened to 512-bit words. 12-byte init copies a 62-byte runtime that
+// widened to 512-bit words. 12-byte init copies a 90-byte runtime that
 //   - reads calldata[0:4] (shifted in from the 64-byte CALLDATALOAD word),
-//   - dispatches on selector 0x34e22921 (keccak256("Call()")[:4]),
-//   - and, on match, emits LOG1 with topic0 = keccak256("Called()") << 256,
-//     left-aligning the hash in the 64-byte topic like Hyperion's bytes32
-//     event-signature layout, so contract.WatchLogs(nil, "Called") resolves
+//   - dispatches on selector 0x364039f4 (keccak512("Call()")[:4]),
+//   - and, on match, emits LOG1 with topic0 = keccak512("Called()"), pushed
+//     with PUSH64: the hash fills the 64-byte topic, as Hyperion's event
+//     signature topic does, so contract.WatchLogs(nil, "Called") resolves
 //     the event.
-const callableBin = "603e600c600039603e6000f36000356101e01c63" +
-	"34e22921146100125700" +
-	"5b7f81fab7a4a0aa961db47eefc81f143a5220e8c8495260dd65b1356f1d19d3c7b8" +
-	"6101001b60006000c100"
+const callableBin = "605a600c600039605a6000f36000356101e01c63" +
+	"364039f4146100125700" +
+	"5b9f5b295ef490990968b304e26e288190cc49899857bbbe780ed1321089ad26ae63" +
+	"512db52e269b8b078cce491c60eca465039dd4fd93fde66903bacdb51624b746" +
+	"60006000c100"
 
 // TestForkLogsReborn check that the simulated reorgs
 // correctly remove and reborn logs.

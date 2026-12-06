@@ -37,7 +37,7 @@ import (
 type result struct {
 	Error        error
 	Address      common.Address
-	Hash         common.Hash
+	Hash         common.Hash512
 	IntrinsicGas uint64
 }
 
@@ -46,7 +46,7 @@ func (r *result) MarshalJSON() ([]byte, error) {
 	type xx struct {
 		Error        string          `json:"error,omitempty"`
 		Address      *common.Address `json:"address,omitempty"`
-		Hash         *common.Hash    `json:"hash,omitempty"`
+		Hash         *common.Hash512 `json:"hash,omitempty"`
 		IntrinsicGas hexutil.Uint64  `json:"intrinsicGas,omitempty"`
 	}
 	var out xx
@@ -56,7 +56,7 @@ func (r *result) MarshalJSON() ([]byte, error) {
 	if r.Address != (common.Address{}) {
 		out.Address = &r.Address
 	}
-	if r.Hash != (common.Hash{}) {
+	if r.Hash != (common.Hash512{}) {
 		out.Hash = &r.Hash
 	}
 	out.IntrinsicGas = hexutil.Uint64(r.IntrinsicGas)

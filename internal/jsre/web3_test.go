@@ -107,5 +107,5 @@ func abiWordHex(value uint64) string {
 }
 
 func methodSelector(signature string) string {
-	return common.Bytes2Hex(crypto.Keccak256([]byte(signature))[:4])
+	return common.Bytes2Hex(crypto.Keccak512([]byte(signature))[:4])
 }

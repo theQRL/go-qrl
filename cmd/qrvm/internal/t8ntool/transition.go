@@ -87,7 +87,7 @@ func Transition(ctx *cli.Context) error {
 		err    error
 		tracer vm.QRVMLogger
 	)
-	var getTracer func(txIndex int, txHash common.Hash) (vm.QRVMLogger, error)
+	var getTracer func(txIndex int, txHash common.Hash512) (vm.QRVMLogger, error)
 
 	baseDir, err := createBasedir(ctx)
 	if err != nil {
@@ -108,7 +108,7 @@ func Transition(ctx *cli.Context) error {
 				prevFile.Close()
 			}
 		}()
-		getTracer = func(txIndex int, txHash common.Hash) (vm.QRVMLogger, error) {
+		getTracer = func(txIndex int, txHash common.Hash512) (vm.QRVMLogger, error) {
 			if prevFile != nil {
 				prevFile.Close()
 			}
@@ -120,7 +120,7 @@ func Transition(ctx *cli.Context) error {
 			return logger.NewJSONLogger(logConfig, traceFile), nil
 		}
 	} else {
-		getTracer = func(txIndex int, txHash common.Hash) (tracer vm.QRVMLogger, err error) {
+		getTracer = func(txIndex int, txHash common.Hash512) (tracer vm.QRVMLogger, err error) {
 			return nil, nil
 		}
 	}
@@ -231,6 +231,12 @@ func (t *txWithKey) UnmarshalJSON(input []byte) error {
 	return nil
 }
 
+// SignTx signs the input transactions that come with a `seed`. It is a variable
+// only so that the tests of cmd/qrvm can swap in deterministic signing, which
+// makes the hashes of those transactions reproducible. The tool itself never
+// reassigns it.
+var SignTx = types.SignTx
+
 // signUnsignedTransactions converts the input txs to canonical transactions.
 //
 // The transactions can have two forms, either
@@ -257,7 +263,7 @@ func signUnsignedTransactions(txs []*txWithKey, signer types.Signer) (types.Tran
 			signedTxs = append(signedTxs, tx.tx)
 			continue
 		}
-		signed, err = types.SignTx(tx.tx, signer, tx.key)
+		signed, err = SignTx(tx.tx, signer, tx.key)
 		if err != nil {
 			return nil, NewError(ErrorJson, fmt.Errorf("tx %d: failed to sign tx: %v", i, err))
 		}
@@ -315,6 +321,11 @@ func applyBaseFeeChecks(env *stEnv, chainConfig *params.ChainConfig) error {
 	if env.ParentBaseFee == nil || env.Number == 0 {
 		return NewError(ErrorConfig, errors.New("missing 'parentBaseFee' in env section"))
 	}
+	// Sanity check, to not `panic` in CalcBaseFee: it divides by the parent gas
+	// target, unless the parent used exactly that much gas.
+	if elasticity := chainConfig.ElasticityMultiplier(); env.ParentGasUsed != 0 && env.ParentGasLimit < elasticity {
+		return NewError(ErrorConfig, fmt.Errorf("'parentGasUsed' needs a 'parentGasLimit' of at least %d in env section", elasticity))
+	}
 	env.BaseFee = eip1559.CalcBaseFee(chainConfig, &types.Header{
 		Number:   new(big.Int).SetUint64(env.Number - 1),
 		BaseFee:  env.ParentBaseFee,
@@ -340,16 +351,16 @@ func applyRandomChecks(env *stEnv, chainConfig *params.ChainConfig) error {
 
 type Alloc map[common.Address]core.GenesisAccount
 
-func (g Alloc) OnRoot(common.Hash) {}
+func (g Alloc) OnRoot(common.Hash512) {}
 
 func (g Alloc) OnAccount(addr *common.Address, dumpAccount state.DumpAccount) {
 	if addr == nil {
 		return
 	}
 	balance, _ := new(big.Int).SetString(dumpAccount.Balance, 10)
-	var storage map[common.Hash]common.StorageValue64
+	var storage map[common.StorageKey]common.StorageValue64
 	if dumpAccount.Storage != nil {
-		storage = make(map[common.Hash]common.StorageValue64)
+		storage = make(map[common.StorageKey]common.StorageValue64)
 		for k, v := range dumpAccount.Storage {
 			storage[k] = common.HexToStorageValue64(v)
 		}

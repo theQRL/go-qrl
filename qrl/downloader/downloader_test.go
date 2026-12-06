@@ -102,7 +102,8 @@ func (dl *downloadTester) newPeer(id string, version uint, blocks []*types.Block
 		dl:             dl,
 		id:             id,
 		chain:          newTestBlockchain(blocks),
-		withholdBodies: make(map[common.Hash]struct{}),
+		withholdBodies: make(map[common.Hash512]struct{}),
+		dropped:        make(chan error, 1),
 	}
 	dl.peers[id] = peer
 
@@ -127,9 +128,12 @@ func (dl *downloadTester) dropPeer(id string) {
 
 type downloadTesterPeer struct {
 	dl             *downloadTester
-	withholdBodies map[common.Hash]struct{}
+	withholdBodies map[common.Hash512]struct{}
+	corruptBodies  bool // if set, the peer serves incorrect blocks
 	id             string
 	chain          *core.BlockChain
+
+	dropped chan error // signaled when res.Done receives an error
 }
 
 func unmarshalRlpHeaders(rlpdata []rlp.RawValue) []*types.Header {
@@ -147,7 +151,7 @@ func unmarshalRlpHeaders(rlpdata []rlp.RawValue) []*types.Header {
 // RequestHeadersByHash constructs a GetBlockHeaders function based on a hashed
 // origin; associated with a particular peer in the download tester. The returned
 // function can be used to retrieve batches of headers from the particular peer.
-func (dlp *downloadTesterPeer) RequestHeadersByHash(origin common.Hash, amount int, skip int, reverse bool, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
+func (dlp *downloadTesterPeer) RequestHeadersByHash(origin common.Hash512, amount int, skip int, reverse bool, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
 	// Service the header query via the live handler code
 	rlpHeaders := qrlproto.ServiceGetBlockHeadersQuery(dlp.chain, &qrlproto.GetBlockHeadersRequest{
 		Origin: qrlproto.HashOrNumber{
@@ -158,7 +162,7 @@ func (dlp *downloadTesterPeer) RequestHeadersByHash(origin common.Hash, amount i
 		Reverse: reverse,
 	}, nil)
 	headers := unmarshalRlpHeaders(rlpHeaders)
-	hashes := make([]common.Hash, len(headers))
+	hashes := make([]common.Hash512, len(headers))
 	for i, header := range headers {
 		hashes[i] = header.Hash()
 	}
@@ -193,7 +197,7 @@ func (dlp *downloadTesterPeer) RequestHeadersByNumber(origin uint64, amount int,
 		Reverse: reverse,
 	}, nil)
 	headers := unmarshalRlpHeaders(rlpHeaders)
-	hashes := make([]common.Hash, len(headers))
+	hashes := make([]common.Hash512, len(headers))
 	for i, header := range headers {
 		hashes[i] = header.Hash()
 	}
@@ -217,7 +221,7 @@ func (dlp *downloadTesterPeer) RequestHeadersByNumber(origin uint64, amount int,
 // RequestBodies constructs a getBlockBodies method associated with a particular
 // peer in the download tester. The returned function can be used to retrieve
 // batches of block bodies from the particularly requested peer.
-func (dlp *downloadTesterPeer) RequestBodies(hashes []common.Hash, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
+func (dlp *downloadTesterPeer) RequestBodies(hashes []common.Hash512, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
 	blobs := qrlproto.ServiceGetBlockBodiesQuery(dlp.chain, hashes)
 
 	bodies := make([]*qrlproto.BlockBody, len(blobs))
@@ -226,8 +230,8 @@ func (dlp *downloadTesterPeer) RequestBodies(hashes []common.Hash, sink chan *qr
 		rlp.DecodeBytes(blob, bodies[i])
 	}
 	var (
-		txsHashes        = make([]common.Hash, len(bodies))
-		withdrawalHashes = make([]common.Hash, len(bodies))
+		txsHashes        = make([]common.Hash512, len(bodies))
+		withdrawalHashes = make([]common.Hash512, len(bodies))
 	)
 	hasher := trie.NewStackTrie(nil)
 	for i, body := range bodies {
@@ -241,18 +245,29 @@ func (dlp *downloadTesterPeer) RequestBodies(hashes []common.Hash, sink chan *qr
 		hash = types.DeriveSha(types.Withdrawals(body.Withdrawals), hasher)
 		withdrawalHashes[i] = hash
 	}
+	if dlp.corruptBodies {
+		for i := range txsHashes {
+			txsHashes[i] = common.Hash512{0xff}
+		}
+	}
 	req := &qrlproto.Request{
 		Peer: dlp.id,
 	}
 	res := &qrlproto.Response{
 		Req:  req,
 		Res:  (*qrlproto.BlockBodiesResponse)(&bodies),
-		Meta: [][]common.Hash{txsHashes, withdrawalHashes},
+		Meta: [][]common.Hash512{txsHashes, withdrawalHashes},
 		Time: 1,
-		Done: make(chan error, 1), // Ignore the returned status
+		Done: make(chan error),
 	}
 	go func() {
 		sink <- res
+		if err := <-res.Done; err != nil {
+			select {
+			case dlp.dropped <- err:
+			default:
+			}
+		}
 	}()
 	return req, nil
 }
@@ -260,7 +275,7 @@ func (dlp *downloadTesterPeer) RequestBodies(hashes []common.Hash, sink chan *qr
 // RequestReceipts constructs a getReceipts method associated with a particular
 // peer in the download tester. The returned function can be used to retrieve
 // batches of block receipts from the particularly requested peer.
-func (dlp *downloadTesterPeer) RequestReceipts(hashes []common.Hash, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
+func (dlp *downloadTesterPeer) RequestReceipts(hashes []common.Hash512, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
 	blobs := qrlproto.ServiceGetReceiptsQuery(dlp.chain, hashes)
 
 	receipts := make([][]*types.Receipt, len(blobs))
@@ -268,9 +283,9 @@ func (dlp *downloadTesterPeer) RequestReceipts(hashes []common.Hash, sink chan *
 		rlp.DecodeBytes(blob, &receipts[i])
 	}
 	hasher := trie.NewStackTrie(nil)
-	hashes = make([]common.Hash, len(receipts))
+	receiptHashes := make([]common.Hash512, len(receipts))
 	for i, receipt := range receipts {
-		hashes[i] = types.DeriveSha(types.Receipts(receipt), hasher)
+		receiptHashes[i] = types.DeriveSha(types.Receipts(receipt), hasher)
 	}
 	req := &qrlproto.Request{
 		Peer: dlp.id,
@@ -278,7 +293,7 @@ func (dlp *downloadTesterPeer) RequestReceipts(hashes []common.Hash, sink chan *
 	res := &qrlproto.Response{
 		Req:  req,
 		Res:  (*qrlproto.ReceiptsResponse)(&receipts),
-		Meta: hashes,
+		Meta: receiptHashes,
 		Time: 1,
 		Done: make(chan error, 1), // Ignore the returned status
 	}
@@ -295,7 +310,7 @@ func (dlp *downloadTesterPeer) ID() string {
 
 // RequestAccountRange fetches a batch of accounts rooted in a specific account
 // trie, starting with the origin.
-func (dlp *downloadTesterPeer) RequestAccountRange(id uint64, root, origin, limit common.Hash, bytes uint64) error {
+func (dlp *downloadTesterPeer) RequestAccountRange(id uint64, root, origin, limit common.Hash512, bytes uint64) error {
 	// Create the request and service it
 	req := &snap.GetAccountRangePacket{
 		ID:     id,
@@ -321,7 +336,7 @@ func (dlp *downloadTesterPeer) RequestAccountRange(id uint64, root, origin, limi
 // RequestStorageRanges fetches a batch of storage slots belonging to one or
 // more accounts. If slots from only one account is requested, an origin marker
 // may also be used to retrieve from there.
-func (dlp *downloadTesterPeer) RequestStorageRanges(id uint64, root common.Hash, accounts []common.Hash, origin, limit []byte, bytes uint64) error {
+func (dlp *downloadTesterPeer) RequestStorageRanges(id uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, bytes uint64) error {
 	// Create the request and service it
 	req := &snap.GetStorageRangesPacket{
 		ID:       id,
@@ -346,7 +361,7 @@ func (dlp *downloadTesterPeer) RequestStorageRanges(id uint64, root common.Hash,
 }
 
 // RequestByteCodes fetches a batch of bytecodes by hash.
-func (dlp *downloadTesterPeer) RequestByteCodes(id uint64, hashes []common.Hash, bytes uint64) error {
+func (dlp *downloadTesterPeer) RequestByteCodes(id uint64, hashes []common.Hash512, bytes uint64) error {
 	req := &snap.GetByteCodesPacket{
 		ID:     id,
 		Hashes: hashes,
@@ -359,7 +374,7 @@ func (dlp *downloadTesterPeer) RequestByteCodes(id uint64, hashes []common.Hash,
 
 // RequestTrieNodes fetches a batch of account or storage trie nodes rooted in
 // a specific state trie.
-func (dlp *downloadTesterPeer) RequestTrieNodes(id uint64, root common.Hash, paths []snap.TrieNodePathSet, bytes uint64) error {
+func (dlp *downloadTesterPeer) RequestTrieNodes(id uint64, root common.Hash512, paths []snap.TrieNodePathSet, bytes uint64) error {
 	req := &snap.GetTrieNodesPacket{
 		ID:    id,
 		Root:  root,
@@ -708,7 +723,7 @@ func testSyncProgress(t *testing.T, protocol uint, mode SyncMode) {
 	// Connect to peer that provides all headers and part of the bodies
 	faultyPeer := tester.newPeer("peer-half", protocol, shortChain)
 	for _, header := range shortChain {
-		faultyPeer.withholdBodies[header.Hash()] = struct{}{}
+		faultyPeer.withholdBodies[common.BytesToHash512(header.Hash().Bytes())] = struct{}{}
 	}
 
 	if err := tester.downloader.BeaconSync(mode, chain.blocks[len(chain.blocks)/2-1].Header(), nil); err != nil {
@@ -742,5 +757,23 @@ func testSyncProgress(t *testing.T, protocol uint, mode SyncMode) {
 		})
 	case <-time.NewTimer(time.Second * 3).C:
 		t.Fatalf("Failed to sync chain in three seconds")
+	}
+}
+
+func TestInvalidBodyPeerDrop(t *testing.T) {
+	tester := newTester(t)
+	defer tester.terminate()
+
+	chain := testChainBase.shorten(blockCacheMaxItems - 15)
+	peer := tester.newPeer("corrupt", qrlproto.QRL1, chain.blocks[1:])
+	peer.corruptBodies = true
+
+	if err := tester.downloader.BeaconSync(FullSync, chain.blocks[len(chain.blocks)-1].Header(), nil); err != nil {
+		t.Fatalf("failed to beacon-sync chain: %v", err)
+	}
+	select {
+	case <-peer.dropped:
+	case <-time.After(1 * time.Minute):
+		t.Fatal("peer was not dropped")
 	}
 }

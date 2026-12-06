@@ -22,12 +22,12 @@ func (g Genesis) MarshalJSON() ([]byte, error) {
 		Timestamp  math.HexOrDecimal64               `json:"timestamp"`
 		ExtraData  hexutil.Bytes                     `json:"extraData"`
 		GasLimit   math.HexOrDecimal64               `json:"gasLimit"   gencodec:"required"`
-		Mixhash    common.Hash                       `json:"mixHash"`
+		Mixhash    common.Hash512                    `json:"mixHash"`
 		Coinbase   common.Address                    `json:"coinbase"`
 		Alloc      map[common.Address]GenesisAccount `json:"alloc"      gencodec:"required"`
 		Number     math.HexOrDecimal64               `json:"number"`
 		GasUsed    math.HexOrDecimal64               `json:"gasUsed"`
-		ParentHash common.Hash                       `json:"parentHash"`
+		ParentHash common.Hash512                    `json:"parentHash"`
 		BaseFee    *math.HexOrDecimal256             `json:"baseFeePerGas"`
 	}
 	var enc Genesis
@@ -52,12 +52,12 @@ func (g *Genesis) UnmarshalJSON(input []byte) error {
 		Timestamp  *math.HexOrDecimal64              `json:"timestamp"`
 		ExtraData  *hexutil.Bytes                    `json:"extraData"`
 		GasLimit   *math.HexOrDecimal64              `json:"gasLimit"   gencodec:"required"`
-		Mixhash    *common.Hash                      `json:"mixHash"`
+		Mixhash    *common.Hash512                   `json:"mixHash"`
 		Coinbase   *common.Address                   `json:"coinbase"`
 		Alloc      map[common.Address]GenesisAccount `json:"alloc"      gencodec:"required"`
 		Number     *math.HexOrDecimal64              `json:"number"`
 		GasUsed    *math.HexOrDecimal64              `json:"gasUsed"`
-		ParentHash *common.Hash                      `json:"parentHash"`
+		ParentHash *common.Hash512                   `json:"parentHash"`
 		BaseFee    *math.HexOrDecimal256             `json:"baseFeePerGas"`
 	}
 	var dec Genesis

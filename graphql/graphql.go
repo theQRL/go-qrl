@@ -131,7 +131,7 @@ func (a *Account) Code(ctx context.Context) (hexutil.Bytes, error) {
 	return state.GetCode(a.address), nil
 }
 
-func (a *Account) Storage(ctx context.Context, args struct{ Slot common.Hash }) (common.StorageValue64, error) {
+func (a *Account) Storage(ctx context.Context, args struct{ Slot common.StorageKey }) (common.StorageValue64, error) {
 	state, err := a.getState(ctx)
 	if err != nil {
 		return common.StorageValue64{}, err
@@ -172,14 +172,14 @@ func (l *Log) Data(ctx context.Context) hexutil.Bytes {
 
 type AccessTuple struct {
 	address     common.Address
-	storageKeys []common.Hash
+	storageKeys []common.StorageKey
 }
 
 func (at *AccessTuple) Address(ctx context.Context) common.Address {
 	return at.address
 }
 
-func (at *AccessTuple) StorageKeys(ctx context.Context) []common.Hash {
+func (at *AccessTuple) StorageKeys(ctx context.Context) []common.StorageKey {
 	return at.storageKeys
 }
 
@@ -212,7 +212,7 @@ func (w *Withdrawal) Amount(ctx context.Context) hexutil.Uint64 {
 // backend and hash are mandatory; all others will be fetched when required.
 type Transaction struct {
 	r    *Resolver
-	hash common.Hash // Must be present after initialization
+	hash common.Hash512 // Must be present after initialization
 	mu   sync.Mutex
 	// mu protects following resources
 	tx    *types.Transaction
@@ -246,7 +246,7 @@ func (t *Transaction) resolve(ctx context.Context) (*types.Transaction, *Block) 
 	return t.tx, nil
 }
 
-func (t *Transaction) Hash(ctx context.Context) common.Hash {
+func (t *Transaction) Hash(ctx context.Context) common.Hash512 {
 	return t.hash
 }
 
@@ -264,23 +264,6 @@ func (t *Transaction) Gas(ctx context.Context) hexutil.Uint64 {
 		return 0
 	}
 	return hexutil.Uint64(tx.Gas())
-}
-
-func (t *Transaction) GasPrice(ctx context.Context) hexutil.Big {
-	tx, block := t.resolve(ctx)
-	if tx == nil {
-		return hexutil.Big{}
-	}
-	switch tx.Type() {
-	default:
-		if block != nil {
-			if baseFee, _ := block.BaseFeePerGas(ctx); baseFee != nil {
-				// price = min(gasTipCap + baseFee, gasFeeCap)
-				return (hexutil.Big)(*math.BigMin(new(big.Int).Add(tx.GasTipCap(), baseFee.ToInt()), tx.GasFeeCap()))
-			}
-		}
-		return hexutil.Big(*tx.GasPrice())
-	}
 }
 
 func (t *Transaction) EffectiveGasPrice(ctx context.Context) (*hexutil.Big, error) {
@@ -302,30 +285,20 @@ func (t *Transaction) EffectiveGasPrice(ctx context.Context) (*hexutil.Big, erro
 	return (*hexutil.Big)(math.BigMin(new(big.Int).Add(tx.GasTipCap(), header.BaseFee), tx.GasFeeCap())), nil
 }
 
-func (t *Transaction) MaxFeePerGas(ctx context.Context) *hexutil.Big {
+func (t *Transaction) MaxFeePerGas(ctx context.Context) hexutil.Big {
 	tx, _ := t.resolve(ctx)
 	if tx == nil {
-		return nil
+		return hexutil.Big{}
 	}
-	switch tx.Type() {
-	case types.DynamicFeeTxType:
-		return (*hexutil.Big)(tx.GasFeeCap())
-	default:
-		return nil
-	}
+	return hexutil.Big(*tx.GasFeeCap())
 }
 
-func (t *Transaction) MaxPriorityFeePerGas(ctx context.Context) *hexutil.Big {
+func (t *Transaction) MaxPriorityFeePerGas(ctx context.Context) hexutil.Big {
 	tx, _ := t.resolve(ctx)
 	if tx == nil {
-		return nil
+		return hexutil.Big{}
 	}
-	switch tx.Type() {
-	case types.DynamicFeeTxType:
-		return (*hexutil.Big)(tx.GasTipCap())
-	default:
-		return nil
-	}
+	return hexutil.Big(*tx.GasTipCap())
 }
 
 func (t *Transaction) EffectiveTip(ctx context.Context) (*hexutil.Big, error) {
@@ -484,7 +457,7 @@ func (t *Transaction) Logs(ctx context.Context) (*[]*Log, error) {
 
 // getLogs returns log objects for the given tx.
 // Assumes block hash is resolved.
-func (t *Transaction) getLogs(ctx context.Context, hash common.Hash) (*[]*Log, error) {
+func (t *Transaction) getLogs(ctx context.Context, hash common.Hash512) (*[]*Log, error) {
 	var (
 		filter    = t.r.filterSystem.NewBlockFilter(hash, nil, nil)
 		logs, err = filter.Logs(ctx)
@@ -506,19 +479,18 @@ func (t *Transaction) getLogs(ctx context.Context, hash common.Hash) (*[]*Log, e
 	return &ret, nil
 }
 
-func (t *Transaction) Type(ctx context.Context) *hexutil.Uint64 {
+func (t *Transaction) Type(ctx context.Context) hexutil.Uint64 {
 	tx, _ := t.resolve(ctx)
 	if tx == nil {
-		return nil
+		return 0
 	}
-	txType := hexutil.Uint64(tx.Type())
-	return &txType
+	return hexutil.Uint64(tx.Type())
 }
 
-func (t *Transaction) AccessList(ctx context.Context) *[]*AccessTuple {
+func (t *Transaction) AccessList(ctx context.Context) []*AccessTuple {
 	tx, _ := t.resolve(ctx)
 	if tx == nil {
-		return nil
+		return []*AccessTuple{}
 	}
 	accessList := tx.AccessList()
 	ret := make([]*AccessTuple, 0, len(accessList))
@@ -528,7 +500,7 @@ func (t *Transaction) AccessList(ctx context.Context) *[]*AccessTuple {
 			storageKeys: al.StorageKeys,
 		})
 	}
-	return &ret
+	return ret
 }
 func (t *Transaction) PublicKey(ctx context.Context) (hexutil.Bytes, error) {
 	tx, _ := t.resolve(ctx)
@@ -588,7 +560,7 @@ type Block struct {
 	numberOrHash *rpc.BlockNumberOrHash // Field resolvers assume numberOrHash is always present
 	mu           sync.Mutex
 	// mu protects following resources
-	hash     common.Hash // Must be resolved during initialization
+	hash     common.Hash512 // Must be resolved during initialization
 	header   *types.Header
 	block    *types.Block
 	receipts []*types.Receipt
@@ -626,7 +598,7 @@ func (b *Block) resolveHeader(ctx context.Context) (*types.Header, error) {
 	if b.header != nil {
 		return b.header, nil
 	}
-	if b.numberOrHash == nil && b.hash == (common.Hash{}) {
+	if b.numberOrHash == nil && b.hash == (common.Hash512{}) {
 		return nil, errBlockInvariant
 	}
 	var err error
@@ -637,7 +609,7 @@ func (b *Block) resolveHeader(ctx context.Context) (*types.Header, error) {
 	if b.header == nil {
 		return nil, nil
 	}
-	if b.hash == (common.Hash{}) {
+	if b.hash == (common.Hash512{}) {
 		b.hash = b.header.Hash()
 	}
 	return b.header, nil
@@ -668,7 +640,7 @@ func (b *Block) Number(ctx context.Context) (hexutil.Uint64, error) {
 	return hexutil.Uint64(header.Number.Uint64()), nil
 }
 
-func (b *Block) Hash(ctx context.Context) (common.Hash, error) {
+func (b *Block) Hash(ctx context.Context) (common.Hash512, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.hash, nil
@@ -690,25 +662,22 @@ func (b *Block) GasUsed(ctx context.Context) (hexutil.Uint64, error) {
 	return hexutil.Uint64(header.GasUsed), nil
 }
 
-func (b *Block) BaseFeePerGas(ctx context.Context) (*hexutil.Big, error) {
+func (b *Block) BaseFeePerGas(ctx context.Context) (hexutil.Big, error) {
 	header, err := b.resolveHeader(ctx)
 	if err != nil {
-		return nil, err
+		return hexutil.Big{}, err
 	}
-	if header.BaseFee == nil {
-		return nil, nil
-	}
-	return (*hexutil.Big)(header.BaseFee), nil
+	return hexutil.Big(*header.BaseFee), nil
 }
 
-func (b *Block) NextBaseFeePerGas(ctx context.Context) (*hexutil.Big, error) {
+func (b *Block) NextBaseFeePerGas(ctx context.Context) (hexutil.Big, error) {
 	header, err := b.resolveHeader(ctx)
 	if err != nil {
-		return nil, err
+		return hexutil.Big{}, err
 	}
 	chaincfg := b.r.backend.ChainConfig()
 	nextBaseFee := eip1559.CalcBaseFee(chaincfg, header)
-	return (*hexutil.Big)(nextBaseFee), nil
+	return hexutil.Big(*nextBaseFee), nil
 }
 
 func (b *Block) Parent(ctx context.Context) (*Block, error) {
@@ -741,34 +710,34 @@ func (b *Block) Timestamp(ctx context.Context) (hexutil.Uint64, error) {
 	return hexutil.Uint64(header.Time), nil
 }
 
-func (b *Block) Random(ctx context.Context) (common.Hash, error) {
+func (b *Block) Random(ctx context.Context) (common.Hash512, error) {
 	header, err := b.resolveHeader(ctx)
 	if err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	return header.Random, nil
 }
 
-func (b *Block) TransactionsRoot(ctx context.Context) (common.Hash, error) {
+func (b *Block) TransactionsRoot(ctx context.Context) (common.Hash512, error) {
 	header, err := b.resolveHeader(ctx)
 	if err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	return header.TxHash, nil
 }
 
-func (b *Block) StateRoot(ctx context.Context) (common.Hash, error) {
+func (b *Block) StateRoot(ctx context.Context) (common.Hash512, error) {
 	header, err := b.resolveHeader(ctx)
 	if err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	return header.Root, nil
 }
 
-func (b *Block) ReceiptsRoot(ctx context.Context) (common.Hash, error) {
+func (b *Block) ReceiptsRoot(ctx context.Context) (common.Hash512, error) {
 	header, err := b.resolveHeader(ctx)
 	if err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	return header.ReceiptHash, nil
 }
@@ -887,14 +856,10 @@ func (b *Block) TransactionAt(ctx context.Context, args struct{ Index Long }) (*
 	}, nil
 }
 
-func (b *Block) WithdrawalsRoot(ctx context.Context) (*common.Hash, error) {
+func (b *Block) WithdrawalsRoot(ctx context.Context) (common.Hash512, error) {
 	header, err := b.resolveHeader(ctx)
 	if err != nil {
-		return nil, err
-	}
-	// Pre-zond blocks
-	if header.WithdrawalsHash == nil {
-		return nil, nil
+		return common.Hash512{}, err
 	}
 	return header.WithdrawalsHash, nil
 }
@@ -903,10 +868,6 @@ func (b *Block) Withdrawals(ctx context.Context) (*[]*Withdrawal, error) {
 	block, err := b.resolve(ctx)
 	if err != nil || block == nil {
 		return nil, err
-	}
-	// Pre-zond blocks
-	if block.Header().WithdrawalsHash == nil {
-		return nil, nil
 	}
 	ret := make([]*Withdrawal, 0, len(block.Withdrawals()))
 	for _, w := range block.Withdrawals() {
@@ -1115,7 +1076,7 @@ type Resolver struct {
 
 func (r *Resolver) Block(ctx context.Context, args struct {
 	Number *Long
-	Hash   *common.Hash
+	Hash   *common.Hash512
 }) (*Block, error) {
 	if args.Number != nil && args.Hash != nil {
 		return nil, errors.New("only one of number or hash must be specified")
@@ -1195,7 +1156,7 @@ func (r *Resolver) Pending(ctx context.Context) *Pending {
 	return &Pending{r}
 }
 
-func (r *Resolver) Transaction(ctx context.Context, args struct{ Hash common.Hash }) *Transaction {
+func (r *Resolver) Transaction(ctx context.Context, args struct{ Hash common.Hash512 }) *Transaction {
 	tx := &Transaction{
 		r:    r,
 		hash: args.Hash,
@@ -1208,10 +1169,10 @@ func (r *Resolver) Transaction(ctx context.Context, args struct{ Hash common.Has
 	return tx
 }
 
-func (r *Resolver) SendRawTransaction(ctx context.Context, args struct{ Data hexutil.Bytes }) (common.Hash, error) {
+func (r *Resolver) SendRawTransaction(ctx context.Context, args struct{ Data hexutil.Bytes }) (common.Hash512, error) {
 	tx := new(types.Transaction)
 	if err := tx.UnmarshalBinary(args.Data); err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	hash, err := qrlapi.SubmitTransaction(ctx, r.backend, tx)
 	return hash, err
@@ -1259,7 +1220,7 @@ func (r *Resolver) Logs(ctx context.Context, args struct{ Filter FilterCriteria 
 		topics = *args.Filter.Topics
 	}
 	// Construct the range filter
-	filter := r.filterSystem.NewRangeFilter(begin, end, addresses, topics)
+	filter := r.filterSystem.NewRangeFilter(begin, end, addresses, topics, 0)
 	return runFilter(ctx, r, filter)
 }
 
@@ -1358,7 +1319,7 @@ func (r *Resolver) Syncing() (*SyncState, error) {
 	progress := r.backend.SyncProgress()
 
 	// Return not syncing if the synchronisation already completed
-	if progress.CurrentBlock >= progress.HighestBlock {
+	if progress.Done() {
 		return nil, nil
 	}
 	// Otherwise gather the block sync stats

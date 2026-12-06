@@ -87,7 +87,7 @@ func (chain *chainData) Len() int {
 func dummyPeer(id string) *peerConnection {
 	p := &peerConnection{
 		id:      id,
-		lacking: make(map[common.Hash]struct{}),
+		lacking: make(map[common.Hash512]struct{}),
 	}
 	return p
 }
@@ -107,7 +107,7 @@ func TestBasics(t *testing.T) {
 
 	// Schedule a batch of headers
 	headers := chain.headers()
-	hashes := make([]common.Hash, len(headers))
+	hashes := make([]common.Hash512, len(headers))
 	for i, header := range headers {
 		hashes[i] = header.Hash()
 	}
@@ -201,7 +201,7 @@ func TestEmptyBlocks(t *testing.T) {
 
 	// Schedule a batch of headers
 	headers := emptyChain.headers()
-	hashes := make([]common.Hash, len(headers))
+	hashes := make([]common.Hash512, len(headers))
 	for i, header := range headers {
 		hashes[i] = header.Hash()
 	}
@@ -283,7 +283,7 @@ func XTestDelivery(t *testing.T) {
 		for {
 			//fmt.Printf("getting headers from %d\n", c)
 			headers := world.headers(c)
-			hashes := make([]common.Hash, len(headers))
+			hashes := make([]common.Hash512, len(headers))
 			for i, header := range headers {
 				hashes[i] = header.Hash()
 			}
@@ -320,7 +320,7 @@ func XTestDelivery(t *testing.T) {
 					txset = append(txset, world.getTransactions(hdr.Number.Uint64()))
 				}
 				var (
-					txsHashes = make([]common.Hash, len(txset))
+					txsHashes = make([]common.Hash512, len(txset))
 				)
 				hasher := trie.NewStackTrie(nil)
 				for i, txs := range txset {
@@ -349,7 +349,7 @@ func XTestDelivery(t *testing.T) {
 					rcs = append(rcs, world.getReceipts(hdr.Number.Uint64()))
 				}
 				hasher := trie.NewStackTrie(nil)
-				hashes := make([]common.Hash, len(rcs))
+				hashes := make([]common.Hash512, len(rcs))
 				for i, receipt := range rcs {
 					hashes[i] = types.DeriveSha(types.Receipts(receipt), hasher)
 				}

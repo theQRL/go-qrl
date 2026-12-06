@@ -36,13 +36,34 @@ func TestSetupGenesis(t *testing.T) {
 	testSetupGenesis(t, rawdb.PathScheme)
 }
 
+func TestRejectOldStateFormat(t *testing.T) {
+	db := rawdb.NewMemoryDatabase()
+	defer db.Close()
+	// Version 9 was the last database version before the numbering restarted
+	// at 1 for the 512-bit format.
+	rawdb.WriteDatabaseVersion(db, 9)
+	tdb := trie.NewDatabase(db, nil)
+	defer tdb.Close()
+	if _, _, err := SetupGenesisBlock(db, tdb, DefaultGenesisBlock()); err == nil {
+		t.Fatal("accepted a database from before 512-bit block hashes")
+	}
+	if rawdb.ReadCanonicalHash(db, 0) != (common.Hash512{}) || *rawdb.ReadDatabaseVersion(db) != 9 {
+		t.Fatal("changed an incompatible database")
+	}
+	rawdb.WriteDatabaseVersion(db, BlockChainVersion)
+	rawdb.WriteCanonicalHash(db, common.Hash512{1}, 0)
+	if _, _, err := SetupGenesisBlock(db, tdb, nil); err == nil {
+		t.Fatal("accepted an undecodable genesis header")
+	}
+}
+
 func testSetupGenesis(t *testing.T, scheme string) {
 	var (
-		customghash = common.HexToHash("0x1856ad799c28a5f8f726255d7fe1e02648749baa6a2194836756a63e1e24f463")
+		customghash = common.HexToHash512("0xd29ed8dc8e9821539387de02eb97d988e2245a9da3f7077535e50ab369eb044b44e0203359248d8a66173da644d5b4f359dba7143b582d6c9f8ceaa80f98e08f")
 		customg     = Genesis{
 			Config: &params.ChainConfig{},
 			Alloc: GenesisAlloc{
-				{1}: {Balance: big.NewInt(1), Storage: map[common.Hash]common.StorageValue64{{1}: {1}}},
+				{1}: {Balance: big.NewInt(1), Storage: map[common.StorageKey]common.StorageValue64{{1}: {1}}},
 			},
 		}
 		oldcustomg = customg
@@ -51,14 +72,14 @@ func testSetupGenesis(t *testing.T, scheme string) {
 
 	tests := []struct {
 		name       string
-		fn         func(qrldb.Database) (*params.ChainConfig, common.Hash, error)
+		fn         func(qrldb.Database) (*params.ChainConfig, common.Hash512, error)
 		wantConfig *params.ChainConfig
-		wantHash   common.Hash
+		wantHash   common.Hash512
 		wantErr    error
 	}{
 		{
 			name: "genesis without ChainConfig",
-			fn: func(db qrldb.Database) (*params.ChainConfig, common.Hash, error) {
+			fn: func(db qrldb.Database) (*params.ChainConfig, common.Hash512, error) {
 				return SetupGenesisBlock(db, trie.NewDatabase(db, newDbConfig(scheme)), new(Genesis))
 			},
 			wantErr:    errGenesisNoConfig,
@@ -68,16 +89,16 @@ func testSetupGenesis(t *testing.T, scheme string) {
 		/*
 			{
 				name: "no block in DB, genesis == nil",
-				fn: func(db qrldb.Database) (*params.ChainConfig, common.Hash, error) {
+				fn: func(db qrldb.Database) (*params.ChainConfig, common.Hash512, error) {
 					return SetupGenesisBlock(db, trie.NewDatabase(db, newDbConfig(scheme)), nil)
 				},
 				// wantHash:   params.MainnetGenesisHash,
-				wantHash:   common.HexToHash("b3de630542cf9acf842e24f428c7c21b7824b38a7718a632e424b58ba0f562c6"),
+				wantHash:   common.HexToHash512("b3de630542cf9acf842e24f428c7c21b7824b38a7718a632e424b58ba0f562c6"),
 				wantConfig: params.MainnetChainConfig,
 			},
 			{
 				name: "mainnet block in DB, genesis == nil",
-				fn: func(db qrldb.Database) (*params.ChainConfig, common.Hash, error) {
+				fn: func(db qrldb.Database) (*params.ChainConfig, common.Hash512, error) {
 					DefaultGenesisBlock().MustCommit(db, trie.NewDatabase(db, newDbConfig(scheme)))
 					return SetupGenesisBlock(db, trie.NewDatabase(db, newDbConfig(scheme)), nil)
 				},
@@ -87,7 +108,7 @@ func testSetupGenesis(t *testing.T, scheme string) {
 		*/
 		{
 			name: "custom block in DB, genesis == nil",
-			fn: func(db qrldb.Database) (*params.ChainConfig, common.Hash, error) {
+			fn: func(db qrldb.Database) (*params.ChainConfig, common.Hash512, error) {
 				tdb := trie.NewDatabase(db, newDbConfig(scheme))
 				customg.Commit(db, tdb)
 				return SetupGenesisBlock(db, tdb, nil)
@@ -97,7 +118,7 @@ func testSetupGenesis(t *testing.T, scheme string) {
 		},
 		{
 			name: "compatible config in DB",
-			fn: func(db qrldb.Database) (*params.ChainConfig, common.Hash, error) {
+			fn: func(db qrldb.Database) (*params.ChainConfig, common.Hash512, error) {
 				tdb := trie.NewDatabase(db, newDbConfig(scheme))
 				oldcustomg.Commit(db, tdb)
 				return SetupGenesisBlock(db, tdb, &customg)
@@ -109,7 +130,7 @@ func testSetupGenesis(t *testing.T, scheme string) {
 		/*
 			{
 				name: "incompatible config in DB",
-				fn: func(db qrldb.Database) (*params.ChainConfig, common.Hash, error) {
+				fn: func(db qrldb.Database) (*params.ChainConfig, common.Hash512, error) {
 					// Commit the 'old' genesis block with Homestead transition at #2.
 					// Advance to block #4, past the homestead transition block of customg.
 					tdb := trie.NewDatabase(db, newDbConfig(scheme))
@@ -164,7 +185,7 @@ func testSetupGenesis(t *testing.T, scheme string) {
 func TestGenesisHashes(t *testing.T) {
 	for i, c := range []struct {
 		genesis *Genesis
-		want    common.Hash
+		want    common.Hash512
 	}{
 		// TODO(now.youtrack.cloud/issue/TGZ-16)
 		{DefaultGenesisBlock(), params.MainnetGenesisHash},
@@ -248,10 +269,10 @@ func TestReadWriteGenesisAlloc(t *testing.T) {
 	var (
 		db    = rawdb.NewMemoryDatabase()
 		alloc = &GenesisAlloc{
-			{1}: {Balance: big.NewInt(1), Storage: map[common.Hash]common.StorageValue64{{1}: {1}}},
-			{2}: {Balance: big.NewInt(2), Storage: map[common.Hash]common.StorageValue64{{2}: {2}}},
+			{1}: {Balance: big.NewInt(1), Storage: map[common.StorageKey]common.StorageValue64{{1}: {1}}},
+			{2}: {Balance: big.NewInt(2), Storage: map[common.StorageKey]common.StorageValue64{{2}: {2}}},
 		}
-		hash, _ = alloc.deriveHash()
+		hash = (&Genesis{Alloc: *alloc}).ToBlock().Hash()
 	)
 	blob, _ := json.Marshal(alloc)
 	rawdb.WriteGenesisStateSpec(db, hash, blob)

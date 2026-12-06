@@ -18,7 +18,7 @@ const (
 	DescriptorSize         = descriptor.DescriptorSize
 
 	// DigestLength sets the signature digest exact length
-	DigestLength = 32
+	DigestLength = 64
 )
 
 var ErrBadSignature = errors.New("invalid ML-DSA-87 signature")

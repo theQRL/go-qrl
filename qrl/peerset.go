@@ -192,7 +192,7 @@ func (ps *peerSet) peer(id string) *qrlPeer {
 
 // peersWithoutTransaction retrieves a list of peers that do not have a given
 // transaction in their set of known hashes.
-func (ps *peerSet) peersWithoutTransaction(hash common.Hash) []*qrlPeer {
+func (ps *peerSet) peersWithoutTransaction(hash common.Hash512) []*qrlPeer {
 	ps.lock.RLock()
 	defer ps.lock.RUnlock()
 

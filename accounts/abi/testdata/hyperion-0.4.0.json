@@ -1,0 +1,805 @@
+{
+	"compiler": "0.4.0-ci.2026.10.17+commit.c6b6db4b.Linux.g++",
+	"compilerNote": "Development build, not a release: Hyperion main 9d839f96 with the uncommitted change that derives selectors and topics with Keccak-512. Regenerate with the release that carries it.",
+	"vm": "go-qrl 706988a402959859e099cfe926f8f27c26cef6bd",
+	"compilerInput": {
+		"language": "Hyperion",
+		"settings": {
+			"optimizer": {
+				"enabled": true,
+				"runs": 200
+			},
+			"outputSelection": {
+				"*": {
+					"*": [
+						"abi",
+						"qrvm.deployedBytecode.object",
+						"qrvm.methodIdentifiers"
+					]
+				}
+			}
+		},
+		"sources": {
+			"AbiCompatibility.hyp": {
+				"content": "// SPDX-License-Identifier: LGPL-3.0\npragma hyperion >0.3.1;\n\ninterface CallbackTarget {\n    function ping() external;\n}\n\ncontract AbiCompatibility {\n    struct Bundle {\n        function() external callback;\n        bytes payload;\n    }\n\n    error Custom(uint code, address who, string note);\n\n    event Indexed(address indexed who, bytes64 indexed wide, uint indexed id, int value, string note);\n\n    uint256[] public narrowValues;\n    mapping(address => uint) public balances;\n    mapping(bytes64 => mapping(uint => bool)) public wideKeys;\n\n    function pointer() private pure returns (function() external) {\n        return CallbackTarget(account()).ping;\n    }\n\n    function account() private pure returns (address) {\n        return address(uint512(\n            0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n        ));\n    }\n\n    function wide() private pure returns (bytes64) {\n        return bytes64(uint512(\n            0xfedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210\n        ));\n    }\n\n    function aliases() external pure returns (bytes memory) {\n        return abi.encode(type(uint).max, type(int).min);\n    }\n\n    function narrowIntegers() external pure returns (bytes memory) {\n        return abi.encode(type(uint256).max, type(int256).min);\n    }\n\n    function wideIntegers() external pure returns (bytes memory) {\n        return abi.encode(uint512(1) << 400, -(int512(1) << 400));\n    }\n\n    function functionAndString() external pure returns (bytes memory) {\n        return abi.encode(pointer(), uint(7), \"hello\");\n    }\n\n    function fixedFunctions() external pure returns (bytes memory) {\n        function() external[2] memory callbacks = [pointer(), pointer()];\n        return abi.encode(callbacks, uint(9));\n    }\n\n    function dynamicFunctions() external pure returns (bytes memory) {\n        function() external[] memory callbacks = new function() external[](2);\n        callbacks[0] = pointer();\n        callbacks[1] = pointer();\n        return abi.encode(callbacks, uint(9));\n    }\n\n    function nestedFunction() external pure returns (bytes memory) {\n        return abi.encode(Bundle(pointer(), hex\"010203\"), uint(9));\n    }\n\n    function packed() external pure returns (bytes memory) {\n        return abi.encodePacked(uint(1), int(-2), pointer());\n    }\n\n    function packedNarrow() external pure returns (bytes memory) {\n        return abi.encodePacked(uint256(1), int256(-2), account(), wide());\n    }\n\n    function packedFunctions() external pure returns (bytes memory) {\n        function() external[2] memory callbacks = [pointer(), pointer()];\n        return abi.encodePacked(callbacks);\n    }\n\n    function packedIntegers() external pure returns (bytes memory) {\n        uint[2] memory unsigned = [uint(1), type(uint).max];\n        int[2] memory signed = [int(-2), type(int).min];\n        return abi.encodePacked(unsigned, signed);\n    }\n\n    // Echoes its arguments, so that an SDK's selector and argument encoding is\n    // checked against the compiler's decoder.\n    function echo(uint a, int b, uint256 c, address d, bytes64 e, string calldata f)\n        external\n        pure\n        returns (bytes memory)\n    {\n        return abi.encode(a, b, c, d, e, f);\n    }\n\n    function emitIndexed() external {\n        emit Indexed(account(), wide(), type(uint).max, -2, \"hello\");\n    }\n\n    function revertCustom() external pure {\n        revert Custom(type(uint).max, account(), \"hello\");\n    }\n\n    function revertString() external pure {\n        revert(\"hello\");\n    }\n\n    function panicAssert() external pure {\n        assert(false);\n    }\n\n    function panicDivision() external pure returns (uint) {\n        uint zero;\n        return 1 / zero;\n    }\n\n    function panicIndex() external view returns (uint256) {\n        return narrowValues[0];\n    }\n}\n"
+			}
+		}
+	},
+	"bytecode": "0x61010060805234a015610010575fa0fd5b5060043610610134575f356101e01ca06378aeef2f116100b657a063b2f48b5a1161007b57a063b2f48b5a1461025157a063c838817e1461025957a063e199e9d71461026157a063eeda4d2f1461026957a063f38ebf501461027157a063f8ead92114610279575fa0fd5ba06378aeef2f146101d057a063830c3109146101d857a0638f4e79d0146101f957a063a794a7941461020c57a063ae5643f114610249575fa0fd5ba0632d96d95e116100fc57a0632d96d95e1461018157a0635414fe8a146101ae57a0636259d464146101b657a0636960dcdc146101c057a063772fccbc146101c8575fa0fd5ba0630fc133b71461013857a06310ce3c871461015657a0631334c4e41461015e57a06321ae57811461016657a06325f33b2f14610179575b5fa0fd5b610140610281565b60805161014db1b0610855565b608051a0b103b0f35b6101406102db565b6101406102ff565b61014061017436600461086e565b610364565b61014061039f565b6101a061018f366004610920565b60016040525fb0a1526080b02154a1565b608051b0a15260400161014d565b6101406103f2565b6101be610410565b005b6101a061041a565b61014061042d565b610140610455565b6101e06104ad565b608051600160016101001b03b0b116a15260400161014d565b6101e0610207366004610920565b6104ed565b61023961021a366004610937565b60026040b0a1525fb2a3526080a0a421b0b152b0a252b0215460ff16a1565b608051b01515a15260400161014d565b610140610527565b6101be610593565b6101406105b6565b6101406105e2565b610140610626565b6101be6106da565b6101be610747565b60c0600160011961029061076d565b6102986107b1565b6080a051600160016101001b0319610100b6a71b166040a20152b3a51b6060a50152a301b1b0b15260c0a20152015b6080516040a1a30303a152b0608052b050b0565b60c05f1960016101ff1b6080516040016102c7b2b1b0b1a2526040a20152608001b0565b60c05f608051a061010001608052a06103166107f5565b63ffffffff16a260400152a15260800161032e6107f5565b63ffffffff16a260400152a15250b050a060805160400161034fb1b0610957565b6080516040a1a30303a152b0608052b15050b0565b60c0a7a7a7a7a7a7a7608051604001610383b7b6b5b4b3b2b1b061099e565b6080516040a1a30303a152b0608052b050b7b650505050505050565b60c05f608051a061010001608052a06103b66107f5565b63ffffffff16a260400152a1526080016103ce6107f5565b63ffffffff16a260400152a15250b050a0600960805160400161034fb2b1b0610a02565b60c06103fc6107f5565b60076080516040016102c7b3b2b1b0610a67565b610418610a9b565b565b5fa0610427a16001610ab0565bb15050b0565b60c060016101901b61043ea1610ad0565b6080a0516040a101b3b0b352a2015260c0016102c7565b6080a051a0a201a2526001a1525f196040a0a301b1b0b152a251a0a401a452600119a15260016101ff1ba1a30152b25160c0b3b1610497b1a4b1a4b101610af8565b6080516040a1a30303a152b0608052b2505050b0565b5fa05fa154a1106104c0576104c0610b56565bb05f5260405f21b06002b1a2a20401b1b006602002b054b06101000ab004600160016101001b0316b050b0565b5fa1a154a1106104fb575fa0fd5bb05f5260405f21b06002b1a2a20401b1b006602002b15054b06101000ab004600160016101001b0316a1565b60c0608051a060c001608052a061053c6107f5565b63ffffffff16a260400152a152608001608051a0608001608052a06003600160016101001b0316a152604001620102036101e81ba15250600160016101001b0316a1525060096080516040016102c7b2b1b0610b6b565b6080516315925ea16101e11ba1526004016105adb0610bbf565b608051a0b103b0fd5b6080a051600160016101001b036040a201526001600160ff1b0319b1a101b1b0b15260c0b0a1016102c7565b60c060016001196105f16107f5565b6080a0516040a101b5b0b552a401b2b0b25260c0a301526101e01b600160016101e01b031916610100a20152610104016102c7565b6080a0516002a0a252610140a201b0b25260c0b15fb1b0a16040015b5f6040a201a1b052a1525f19b0b101b0608001a161064257b05050b0506106676107f5565ba25fa151a11061067957610679610b56565b60800260400101a2a263ffffffff16a260400152a15250505061069a6107f5565ba26001a151a1106106ad576106ad610b56565b60800260400101a2a263ffffffff16a260400152a152505050a0600960805160400161034fb2b1b0610bd6565b5f196106e46107b1565b6106ec61076d565b9fe03999850028dc4546eebcfeb78e080a166aba50b89e0d5207857e69ee4db01a15f4f73dc509a9e444099b7e9074d4e6a809586b838c9b50e195936b3cebe80360011960805161073db1b0610c36565b608051a0b103b0c4565b5f1961075161076d565b60805163118ab5bf6101e31ba1526004016105adb2b1b0610c4d565b9f0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefb0565b9ffedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210b0565b5fa06107ff61076d565bb263d1114ad4b250b050565b5fa151a0a452a06040a4016040a6015e603fa116a01561084057a0a203a501604001a0515f196003a5b01b6101f8161c1916b0525b50603f01603f1916b2b0b201604001b2b15050565b6040a1525f6108676040a301a461080b565bb3b2505050565b5fa05fa05fa05f610180a8aa031215610885575fa0fd5ba735b6506040a80135b5506080a80135600160016101001b03a116a1146108aa575fa0fd5bb45060c0a80135b350610100a80135b250610140a8013567ffffffffffffffffa0a211156108d6575fa0fd5ba1aa01b150aa603fa301126108e9575fa0fd5ba135a1a111156108f7575fa0fd5bab6040a2a501011115610908575fa0fd5b6040a301b450a0b350505050b2b5b8b1b4b750b2b550565b5f6040a2a4031215610930575fa0fd5b5035b1b050565b5fa06080a3a5031215610948575fa0fd5b5050a035b26040b0b10135b150565b5fa1a3a25b6002a1101561098e57a1516040a0a40151b1a55263ffffffffb0b116b0a401526080b2a301b2b0b101b060010161095c565b505050610100a201b050b2b15050565ba7a1526040a101a7b052600160016101001b03a6166080a2015260c0a101a5b052610100a101a4b052610180610140a201a1b052a101a2b0525f6101c0a3a5a2a501375fa3a501a20152603fb0b301603f1916b0b101b0b101b7b650505050505050565b610140a101a1a45f5b6002a11015610a3d57a1516040a0a40151b1a55263ffffffffb0b116b0a401526080b2a301b2b0b101b0600101610a0b565b505050a2610100a30152b3b2505050565b6005a1526468656c6c6f6101d81b6040a20152608001b0565ba3a15263ffffffffa3166040a201525f610100a36080a40152a060c0a40152610a91a1a401610a4e565bb6b5505050505050565b63137f82bd6101e01b5f52600160045260445ffd5b5fa2610acb5763137f82bd6101e01b5f52601260045260445ffd5b5004b0565b5f60016101ff1ba201610af25763137f82bd6101e01b5f52601160045260445ffd5b505f03b0565b5fa1a4a25b6002a11015610b1c57a151a3526040b2a301b2b0b101b0600101610afd565b5050506080a201a35f5b6002a11015610b4557a151a3526040b2a301b2b0b101b0600101610b26565b505050610100a201b050b3b2505050565b63137f82bd6101e01b5f52603260045260445ffd5b6080a152a2516040a401515fb1b063ffffffff166080a401a2b05263ffffffffa11660c0a5015250506080a4015160c0610100a40152610baf610140a401a261080b565bb15050a26040a30152b3b2505050565b6040a1525f610bd06040a301610a4e565bb2b15050565b6080a0a252a351a2a201a1b0525fb1b06040a601b060c0a501b0a45ba1a11015610c2157a3516040a0a60151b1a55263ffffffffb0b116b0a40152b2a401b2b1a401b1600101610bf2565b5050a0b350505050a26040a30152b3b2505050565ba1a15260806040a201525f6108676080a301610a4e565ba2a152a16040a2015260c06080a201525f610c6a60c0a301610a4e565bb4b35050505056fea26469706673582212201855006298345e6bb5dade23818c2a1b6acdb44e6515ede925e2e18e8fe8954164687970637823302e342e302d63692e323032362e31302e31372b636f6d6d69742e63366236646234620054",
+	"abi": [
+		{
+			"inputs": [
+				{
+					"internalType": "uint512",
+					"name": "code",
+					"type": "uint512"
+				},
+				{
+					"internalType": "address",
+					"name": "who",
+					"type": "address"
+				},
+				{
+					"internalType": "string",
+					"name": "note",
+					"type": "string"
+				}
+			],
+			"name": "Custom",
+			"type": "error"
+		},
+		{
+			"anonymous": false,
+			"inputs": [
+				{
+					"indexed": true,
+					"internalType": "address",
+					"name": "who",
+					"type": "address"
+				},
+				{
+					"indexed": true,
+					"internalType": "bytes64",
+					"name": "wide",
+					"type": "bytes64"
+				},
+				{
+					"indexed": true,
+					"internalType": "uint512",
+					"name": "id",
+					"type": "uint512"
+				},
+				{
+					"indexed": false,
+					"internalType": "int512",
+					"name": "value",
+					"type": "int512"
+				},
+				{
+					"indexed": false,
+					"internalType": "string",
+					"name": "note",
+					"type": "string"
+				}
+			],
+			"name": "Indexed",
+			"type": "event"
+		},
+		{
+			"inputs": [],
+			"name": "aliases",
+			"outputs": [
+				{
+					"internalType": "bytes",
+					"name": "",
+					"type": "bytes"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [
+				{
+					"internalType": "address",
+					"name": "",
+					"type": "address"
+				}
+			],
+			"name": "balances",
+			"outputs": [
+				{
+					"internalType": "uint512",
+					"name": "",
+					"type": "uint512"
+				}
+			],
+			"stateMutability": "view",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "dynamicFunctions",
+			"outputs": [
+				{
+					"internalType": "bytes",
+					"name": "",
+					"type": "bytes"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [
+				{
+					"internalType": "uint512",
+					"name": "a",
+					"type": "uint512"
+				},
+				{
+					"internalType": "int512",
+					"name": "b",
+					"type": "int512"
+				},
+				{
+					"internalType": "uint256",
+					"name": "c",
+					"type": "uint256"
+				},
+				{
+					"internalType": "address",
+					"name": "d",
+					"type": "address"
+				},
+				{
+					"internalType": "bytes64",
+					"name": "e",
+					"type": "bytes64"
+				},
+				{
+					"internalType": "string",
+					"name": "f",
+					"type": "string"
+				}
+			],
+			"name": "echo",
+			"outputs": [
+				{
+					"internalType": "bytes",
+					"name": "",
+					"type": "bytes"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "emitIndexed",
+			"outputs": [],
+			"stateMutability": "nonpayable",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "fixedFunctions",
+			"outputs": [
+				{
+					"internalType": "bytes",
+					"name": "",
+					"type": "bytes"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "functionAndString",
+			"outputs": [
+				{
+					"internalType": "bytes",
+					"name": "",
+					"type": "bytes"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "narrowIntegers",
+			"outputs": [
+				{
+					"internalType": "bytes",
+					"name": "",
+					"type": "bytes"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [
+				{
+					"internalType": "uint512",
+					"name": "",
+					"type": "uint512"
+				}
+			],
+			"name": "narrowValues",
+			"outputs": [
+				{
+					"internalType": "uint256",
+					"name": "",
+					"type": "uint256"
+				}
+			],
+			"stateMutability": "view",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "nestedFunction",
+			"outputs": [
+				{
+					"internalType": "bytes",
+					"name": "",
+					"type": "bytes"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "packed",
+			"outputs": [
+				{
+					"internalType": "bytes",
+					"name": "",
+					"type": "bytes"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "packedFunctions",
+			"outputs": [
+				{
+					"internalType": "bytes",
+					"name": "",
+					"type": "bytes"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "packedIntegers",
+			"outputs": [
+				{
+					"internalType": "bytes",
+					"name": "",
+					"type": "bytes"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "packedNarrow",
+			"outputs": [
+				{
+					"internalType": "bytes",
+					"name": "",
+					"type": "bytes"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "panicAssert",
+			"outputs": [],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "panicDivision",
+			"outputs": [
+				{
+					"internalType": "uint512",
+					"name": "",
+					"type": "uint512"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "panicIndex",
+			"outputs": [
+				{
+					"internalType": "uint256",
+					"name": "",
+					"type": "uint256"
+				}
+			],
+			"stateMutability": "view",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "revertCustom",
+			"outputs": [],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "revertString",
+			"outputs": [],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [],
+			"name": "wideIntegers",
+			"outputs": [
+				{
+					"internalType": "bytes",
+					"name": "",
+					"type": "bytes"
+				}
+			],
+			"stateMutability": "pure",
+			"type": "function"
+		},
+		{
+			"inputs": [
+				{
+					"internalType": "bytes64",
+					"name": "",
+					"type": "bytes64"
+				},
+				{
+					"internalType": "uint512",
+					"name": "",
+					"type": "uint512"
+				}
+			],
+			"name": "wideKeys",
+			"outputs": [
+				{
+					"internalType": "bool",
+					"name": "",
+					"type": "bool"
+				}
+			],
+			"stateMutability": "view",
+			"type": "function"
+		}
+	],
+	"methodIdentifiers": {
+		"aliases()": "10ce3c87",
+		"balances(address)": "2d96d95e",
+		"dynamicFunctions()": "eeda4d2f",
+		"echo(uint512,int512,uint256,address,bytes64,string)": "21ae5781",
+		"emitIndexed()": "f38ebf50",
+		"fixedFunctions()": "25f33b2f",
+		"functionAndString()": "5414fe8a",
+		"narrowIntegers()": "c838817e",
+		"narrowValues(uint512)": "8f4e79d0",
+		"nestedFunction()": "ae5643f1",
+		"packed()": "e199e9d7",
+		"packedFunctions()": "1334c4e4",
+		"packedIntegers()": "78aeef2f",
+		"packedNarrow()": "0fc133b7",
+		"panicAssert()": "6259d464",
+		"panicDivision()": "6960dcdc",
+		"panicIndex()": "830c3109",
+		"revertCustom()": "f8ead921",
+		"revertString()": "b2f48b5a",
+		"wideIntegers()": "772fccbc",
+		"wideKeys(bytes64,uint512)": "a794a794"
+	},
+	"cases": [
+		{
+			"name": "aliases",
+			"inputs": [
+				{
+					"type": "uint512"
+				},
+				{
+					"type": "int512"
+				}
+			],
+			"values": [
+				"13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084095",
+				"-6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042048"
+			],
+			"callData": "0x10ce3c87",
+			"encoded": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+		},
+		{
+			"name": "narrowIntegers",
+			"inputs": [
+				{
+					"type": "uint256"
+				},
+				{
+					"type": "int256"
+				}
+			],
+			"values": [
+				"115792089237316195423570985008687907853269984665640564039457584007913129639935",
+				"-57896044618658097711785492504343953926634992332820282019728792003956564819968"
+			],
+			"callData": "0xc838817e",
+			"encoded": "0x0000000000000000000000000000000000000000000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8000000000000000000000000000000000000000000000000000000000000000"
+		},
+		{
+			"name": "wideIntegers",
+			"inputs": [
+				{
+					"type": "uint512"
+				},
+				{
+					"type": "int512"
+				}
+			],
+			"values": [
+				"2582249878086908589655919172003011874329705792829223512830659356540647622016841194629645353280137831435903171972747493376",
+				"-2582249878086908589655919172003011874329705792829223512830659356540647622016841194629645353280137831435903171972747493376"
+			],
+			"callData": "0x772fccbc",
+			"encoded": "0x00000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+		},
+		{
+			"name": "functionAndString",
+			"inputs": [
+				{
+					"type": "function"
+				},
+				{
+					"type": "uint512"
+				},
+				{
+					"type": "string"
+				}
+			],
+			"values": [
+				"0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefd1114ad4",
+				"7",
+				"hello"
+			],
+			"callData": "0x5414fe8a",
+			"encoded": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d1114ad400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000568656c6c6f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+		},
+		{
+			"name": "fixedFunctions",
+			"inputs": [
+				{
+					"type": "function[2]"
+				},
+				{
+					"type": "uint512"
+				}
+			],
+			"values": [
+				[
+					"0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefd1114ad4",
+					"0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefd1114ad4"
+				],
+				"9"
+			],
+			"callData": "0x25f33b2f",
+			"encoded": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d1114ad40123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d1114ad400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000009"
+		},
+		{
+			"name": "dynamicFunctions",
+			"inputs": [
+				{
+					"type": "function[]"
+				},
+				{
+					"type": "uint512"
+				}
+			],
+			"values": [
+				[
+					"0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefd1114ad4",
+					"0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefd1114ad4"
+				],
+				"9"
+			],
+			"callData": "0xeeda4d2f",
+			"encoded": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000009000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d1114ad40123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d1114ad4"
+		},
+		{
+			"name": "nestedFunction",
+			"inputs": [
+				{
+					"components": [
+						{
+							"name": "callback",
+							"type": "function"
+						},
+						{
+							"name": "payload",
+							"type": "bytes"
+						}
+					],
+					"type": "tuple"
+				},
+				{
+					"type": "uint512"
+				}
+			],
+			"values": [
+				[
+					"0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefd1114ad4",
+					"0x010203"
+				],
+				"9"
+			],
+			"callData": "0xae5643f1",
+			"encoded": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000090123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d1114ad4000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000301020300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+		},
+		{
+			"name": "packed",
+			"packed": true,
+			"inputs": [
+				{
+					"type": "uint"
+				},
+				{
+					"type": "int"
+				},
+				{
+					"type": "function"
+				}
+			],
+			"values": [
+				"1",
+				"-2",
+				"0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefd1114ad4"
+			],
+			"callData": "0xe199e9d7",
+			"encoded": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefd1114ad4"
+		},
+		{
+			"name": "packedNarrow",
+			"packed": true,
+			"inputs": [
+				{
+					"type": "uint256"
+				},
+				{
+					"type": "int256"
+				},
+				{
+					"type": "address"
+				},
+				{
+					"type": "bytes64"
+				}
+			],
+			"values": [
+				"1",
+				"-2",
+				"Q0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+				"0xfedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+			],
+			"callData": "0x0fc133b7",
+			"encoded": "0x0000000000000000000000000000000000000000000000000000000000000001fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeffedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+		},
+		{
+			"name": "packedFunctions",
+			"packed": true,
+			"inputs": [
+				{
+					"type": "function[2]"
+				}
+			],
+			"values": [
+				[
+					"0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefd1114ad4",
+					"0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefd1114ad4"
+				]
+			],
+			"callData": "0x1334c4e4",
+			"encoded": "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d1114ad40123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d1114ad4"
+		},
+		{
+			"name": "packedIntegers",
+			"packed": true,
+			"inputs": [
+				{
+					"type": "uint[2]"
+				},
+				{
+					"type": "int[2]"
+				}
+			],
+			"values": [
+				[
+					"1",
+					"13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084095"
+				],
+				[
+					"-2",
+					"-6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042048"
+				]
+			],
+			"callData": "0x78aeef2f",
+			"encoded": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe80000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+		},
+		{
+			"name": "panicAssert",
+			"code": "1",
+			"reason": "assert(false)",
+			"panic": true,
+			"callData": "0x6259d464",
+			"encoded": "0x137f82bd00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+		},
+		{
+			"name": "panicDivision",
+			"code": "18",
+			"reason": "division or modulo by zero",
+			"panic": true,
+			"callData": "0x6960dcdc",
+			"encoded": "0x137f82bd00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000012"
+		},
+		{
+			"name": "panicIndex",
+			"code": "50",
+			"reason": "out-of-bounds access of an array or bytesN",
+			"panic": true,
+			"callData": "0x830c3109",
+			"encoded": "0x137f82bd00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000032"
+		}
+	],
+	"calls": [
+		{
+			"name": "echo",
+			"signature": "echo(uint,int,uint256,address,bytes64,string)",
+			"canonical": "echo(uint512,int512,uint256,address,bytes64,string)",
+			"values": [
+				"13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084095",
+				"-6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042048",
+				"115792089237316195423570985008687907853269984665640564039457584007913129639935",
+				"Q0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+				"0xfedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+				"hello"
+			],
+			"callData": "0x21ae5781ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeffedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000568656c6c6f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+			"reverted": false,
+			"returned": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000200ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeffedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000568656c6c6f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+		},
+		{
+			"name": "narrowValues",
+			"signature": "narrowValues(uint)",
+			"canonical": "narrowValues(uint512)",
+			"values": [
+				"0"
+			],
+			"callData": "0x8f4e79d000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+			"reverted": true,
+			"returned": "0x"
+		},
+		{
+			"name": "balances",
+			"signature": "balances(address)",
+			"canonical": "balances(address)",
+			"values": [
+				"Q0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+			],
+			"callData": "0x2d96d95e0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			"reverted": false,
+			"returned": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+		},
+		{
+			"name": "wideKeys",
+			"signature": "wideKeys(bytes64,uint)",
+			"canonical": "wideKeys(bytes64,uint512)",
+			"values": [
+				"0xfedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+				"13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084095"
+			],
+			"callData": "0xa794a794fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+			"reverted": false,
+			"returned": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+		}
+	],
+	"errors": [
+		{
+			"name": "revertCustom",
+			"error": "Custom",
+			"values": [
+				"13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084095",
+				"Q0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+				"hello"
+			],
+			"callData": "0xf8ead921",
+			"encoded": "0x8c55adf8ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000568656c6c6f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+		},
+		{
+			"name": "revertString",
+			"error": "Error",
+			"values": [
+				"hello"
+			],
+			"callData": "0xb2f48b5a",
+			"encoded": "0x2b24bd42000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000568656c6c6f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+		}
+	],
+	"events": [
+		{
+			"name": "emitIndexed",
+			"event": "Indexed",
+			"signature": "Indexed(address,bytes64,uint,int,string)",
+			"values": {
+				"who": "Q0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+				"wide": "0xfedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+				"id": "13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084095",
+				"value": "-2",
+				"note": "hello"
+			},
+			"abi": {
+				"anonymous": false,
+				"inputs": [
+					{
+						"indexed": true,
+						"internalType": "address",
+						"name": "who",
+						"type": "address"
+					},
+					{
+						"indexed": true,
+						"internalType": "bytes64",
+						"name": "wide",
+						"type": "bytes64"
+					},
+					{
+						"indexed": true,
+						"internalType": "uint512",
+						"name": "id",
+						"type": "uint512"
+					},
+					{
+						"indexed": false,
+						"internalType": "int512",
+						"name": "value",
+						"type": "int512"
+					},
+					{
+						"indexed": false,
+						"internalType": "string",
+						"name": "note",
+						"type": "string"
+					}
+				],
+				"name": "Indexed",
+				"type": "event"
+			},
+			"callData": "0xf38ebf50",
+			"topics": [
+				"0xe03999850028dc4546eebcfeb78e080a166aba50b89e0d5207857e69ee4db01a15f4f73dc509a9e444099b7e9074d4e6a809586b838c9b50e195936b3cebe803",
+				"0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+				"0xfedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+				"0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+			],
+			"data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000568656c6c6f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+		}
+	]
+}

@@ -39,7 +39,7 @@ import (
 type ChainIndexerBackend interface {
 	// Reset initiates the processing of a new chain segment, potentially terminating
 	// any partially completed operations (in case of a reorg).
-	Reset(ctx context.Context, section uint64, prevHead common.Hash) error
+	Reset(ctx context.Context, section uint64, prevHead common.Hash512) error
 
 	// Process crunches through the next header in the chain segment. The caller
 	// will ensure a sequential order of headers.
@@ -89,8 +89,8 @@ type ChainIndexer struct {
 	knownSections  uint64 // Number of sections known to be complete (block wise)
 	cascadedHead   uint64 // Block number of the last completed section cascaded to subindexers
 
-	checkpointSections uint64      // Number of sections covered by the checkpoint
-	checkpointHead     common.Hash // Section head belonging to the checkpoint
+	checkpointSections uint64         // Number of sections covered by the checkpoint
+	checkpointHead     common.Hash512 // Section head belonging to the checkpoint
 
 	throttling time.Duration // Disk throttling to prevent a heavy upgrade from hogging resources
 
@@ -128,7 +128,7 @@ func NewChainIndexer(chainDb qrldb.Database, indexDb qrldb.Database, backend Cha
 //
 // Note: knownSections == 0 and storedSections == checkpointSections until
 // syncing reaches the checkpoint
-func (c *ChainIndexer) AddCheckpoint(section uint64, shead common.Hash) {
+func (c *ChainIndexer) AddCheckpoint(section uint64, shead common.Hash512) {
 	c.lock.Lock()
 	defer c.lock.Unlock()
 
@@ -330,7 +330,7 @@ func (c *ChainIndexer) updateLoop() {
 				// Cache the current section count and head to allow unlocking the mutex
 				c.verifyLastHead()
 				section := c.storedSections
-				var oldHead common.Hash
+				var oldHead common.Hash512
 				if section > 0 {
 					oldHead = c.SectionHead(section - 1)
 				}
@@ -386,33 +386,33 @@ func (c *ChainIndexer) updateLoop() {
 // ensuring the continuity of the passed headers. Since the chain mutex is not
 // held while processing, the continuity can be broken by a long reorg, in which
 // case the function returns with an error.
-func (c *ChainIndexer) processSection(section uint64, lastHead common.Hash) (common.Hash, error) {
+func (c *ChainIndexer) processSection(section uint64, lastHead common.Hash512) (common.Hash512, error) {
 	c.log.Trace("Processing new chain section", "section", section)
 
 	// Reset and partial processing
 	if err := c.backend.Reset(c.ctx, section, lastHead); err != nil {
 		c.setValidSections(0)
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 
 	for number := section * c.sectionSize; number < (section+1)*c.sectionSize; number++ {
 		hash := rawdb.ReadCanonicalHash(c.chainDb, number)
-		if hash == (common.Hash{}) {
-			return common.Hash{}, fmt.Errorf("canonical block #%d unknown", number)
+		if hash == (common.Hash512{}) {
+			return common.Hash512{}, fmt.Errorf("canonical block #%d unknown", number)
 		}
 		header := rawdb.ReadHeader(c.chainDb, hash, number)
 		if header == nil {
-			return common.Hash{}, fmt.Errorf("block #%d [%x..] not found", number, hash[:4])
+			return common.Hash512{}, fmt.Errorf("block #%d [%x..] not found", number, hash[:4])
 		} else if header.ParentHash != lastHead {
-			return common.Hash{}, errors.New("chain reorged during section processing")
+			return common.Hash512{}, errors.New("chain reorged during section processing")
 		}
 		if err := c.backend.Process(c.ctx, header); err != nil {
-			return common.Hash{}, err
+			return common.Hash512{}, err
 		}
 		lastHead = header.Hash()
 	}
 	if err := c.backend.Commit(); err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	return lastHead, nil
 }
@@ -432,7 +432,7 @@ func (c *ChainIndexer) verifyLastHead() {
 // Sections returns the number of processed sections maintained by the indexer
 // and also the information about the last header indexed for potential canonical
 // verifications.
-func (c *ChainIndexer) Sections() (uint64, uint64, common.Hash) {
+func (c *ChainIndexer) Sections() (uint64, uint64, common.Hash512) {
 	c.lock.Lock()
 	defer c.lock.Unlock()
 
@@ -490,20 +490,20 @@ func (c *ChainIndexer) setValidSections(sections uint64) {
 
 // SectionHead retrieves the last block hash of a processed section from the
 // index database.
-func (c *ChainIndexer) SectionHead(section uint64) common.Hash {
+func (c *ChainIndexer) SectionHead(section uint64) common.Hash512 {
 	var data [8]byte
 	binary.BigEndian.PutUint64(data[:], section)
 
 	hash, _ := c.indexDb.Get(append([]byte("shead"), data[:]...))
-	if len(hash) == len(common.Hash{}) {
-		return common.BytesToHash(hash)
+	if len(hash) == len(common.Hash512{}) {
+		return common.BytesToHash512(hash)
 	}
-	return common.Hash{}
+	return common.Hash512{}
 }
 
 // setSectionHead writes the last block hash of a processed section to the index
 // database.
-func (c *ChainIndexer) setSectionHead(section uint64, hash common.Hash) {
+func (c *ChainIndexer) setSectionHead(section uint64, hash common.Hash512) {
 	var data [8]byte
 	binary.BigEndian.PutUint64(data[:], section)
 

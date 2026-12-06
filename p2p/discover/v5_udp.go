@@ -864,6 +864,7 @@ func (t *UDPv5) handleFindnode(p *v5wire.Findnode, fromID qnode.ID, fromAddr *ne
 
 // collectTableNodes creates a FINDNODE result set for the given distances.
 func (t *UDPv5) collectTableNodes(rip net.IP, distances []uint, limit int) []*qnode.Node {
+	var bn []*qnode.Node
 	var nodes []*qnode.Node
 	var processed = make(map[uint]struct{})
 	for _, dist := range distances {
@@ -872,21 +873,12 @@ func (t *UDPv5) collectTableNodes(rip net.IP, distances []uint, limit int) []*qn
 		if seen || dist > 256 {
 			continue
 		}
-
-		// Get the nodes.
-		var bn []*qnode.Node
-		if dist == 0 {
-			bn = []*qnode.Node{t.Self()}
-		} else if dist <= 256 {
-			t.tab.mutex.Lock()
-			bn = unwrapNodes(t.tab.bucketAtDistance(int(dist)).entries)
-			t.tab.mutex.Unlock()
-		}
 		processed[dist] = struct{}{}
 
-		// Apply some pre-checks to avoid sending invalid nodes.
-		for _, n := range bn {
-			// TODO livenessChecks > 1
+		checkLive := !t.tab.cfg.NoFindnodeLivenessCheck
+		for _, n := range t.tab.appendBucketNodes(dist, bn[:0], checkLive) {
+			// Apply some pre-checks to avoid sending invalid nodes.
+			// Note liveness is checked by appendLiveNodes.
 			if netutil.CheckRelayIP(rip, n.IP()) != nil {
 				continue
 			}

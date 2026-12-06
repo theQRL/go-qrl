@@ -41,7 +41,7 @@ type BloomIndexer struct {
 	db      qrldb.Database       // database instance to write index data and metadata into
 	gen     *bloombits.Generator // generator to rotate the bloom bits crating the bloom index
 	section uint64               // Section is the section number being processed currently
-	head    common.Hash          // Head is the hash of the last header processed
+	head    common.Hash512       // Head is the hash of the last header processed
 }
 
 // NewBloomIndexer returns a chain indexer that generates bloom bits data for the
@@ -58,9 +58,9 @@ func NewBloomIndexer(db qrldb.Database, size, confirms uint64) *ChainIndexer {
 
 // Reset implements core.ChainIndexerBackend, starting a new bloombits index
 // section.
-func (b *BloomIndexer) Reset(ctx context.Context, section uint64, lastSectionHead common.Hash) error {
+func (b *BloomIndexer) Reset(ctx context.Context, section uint64, lastSectionHead common.Hash512) error {
 	gen, err := bloombits.NewGenerator(uint(b.size))
-	b.gen, b.section, b.head = gen, section, common.Hash{}
+	b.gen, b.section, b.head = gen, section, common.Hash512{}
 	return err
 }
 

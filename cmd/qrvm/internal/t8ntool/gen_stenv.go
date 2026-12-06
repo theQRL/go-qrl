@@ -17,22 +17,22 @@ var _ = (*stEnvMarshaling)(nil)
 // MarshalJSON marshals as JSON.
 func (s stEnv) MarshalJSON() ([]byte, error) {
 	type stEnv struct {
-		Coinbase        common.Address                      `json:"currentCoinbase"   gencodec:"required"`
-		Random          *math.HexOrDecimal256               `json:"currentRandom"`
-		ParentBaseFee   *math.HexOrDecimal256               `json:"parentBaseFee,omitempty"`
-		ParentGasUsed   math.HexOrDecimal64                 `json:"parentGasUsed,omitempty"`
-		ParentGasLimit  math.HexOrDecimal64                 `json:"parentGasLimit,omitempty"`
-		GasLimit        math.HexOrDecimal64                 `json:"currentGasLimit"   gencodec:"required"`
-		Number          math.HexOrDecimal64                 `json:"currentNumber"     gencodec:"required"`
-		Timestamp       math.HexOrDecimal64                 `json:"currentTimestamp"  gencodec:"required"`
-		ParentTimestamp math.HexOrDecimal64                 `json:"parentTimestamp,omitempty"`
-		BlockHashes     map[math.HexOrDecimal64]common.Hash `json:"blockHashes,omitempty"`
-		Withdrawals     []*types.Withdrawal                 `json:"withdrawals,omitempty"`
-		BaseFee         *math.HexOrDecimal256               `json:"currentBaseFee,omitempty"`
+		Coinbase        common.Address                         `json:"currentCoinbase"   gencodec:"required"`
+		Random          *math.HexOrDecimal512                  `json:"currentRandom"`
+		ParentBaseFee   *math.HexOrDecimal256                  `json:"parentBaseFee,omitempty"`
+		ParentGasUsed   math.HexOrDecimal64                    `json:"parentGasUsed,omitempty"`
+		ParentGasLimit  math.HexOrDecimal64                    `json:"parentGasLimit,omitempty"`
+		GasLimit        math.HexOrDecimal64                    `json:"currentGasLimit"   gencodec:"required"`
+		Number          math.HexOrDecimal64                    `json:"currentNumber"     gencodec:"required"`
+		Timestamp       math.HexOrDecimal64                    `json:"currentTimestamp"  gencodec:"required"`
+		ParentTimestamp math.HexOrDecimal64                    `json:"parentTimestamp,omitempty"`
+		BlockHashes     map[math.HexOrDecimal64]common.Hash512 `json:"blockHashes,omitempty"`
+		Withdrawals     []*types.Withdrawal                    `json:"withdrawals,omitempty"`
+		BaseFee         *math.HexOrDecimal256                  `json:"currentBaseFee,omitempty"`
 	}
 	var enc stEnv
 	enc.Coinbase = s.Coinbase
-	enc.Random = (*math.HexOrDecimal256)(s.Random)
+	enc.Random = (*math.HexOrDecimal512)(s.Random)
 	enc.ParentBaseFee = (*math.HexOrDecimal256)(s.ParentBaseFee)
 	enc.ParentGasUsed = math.HexOrDecimal64(s.ParentGasUsed)
 	enc.ParentGasLimit = math.HexOrDecimal64(s.ParentGasLimit)
@@ -49,18 +49,18 @@ func (s stEnv) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON unmarshals from JSON.
 func (s *stEnv) UnmarshalJSON(input []byte) error {
 	type stEnv struct {
-		Coinbase        *common.Address                     `json:"currentCoinbase"   gencodec:"required"`
-		Random          *math.HexOrDecimal256               `json:"currentRandom"`
-		ParentBaseFee   *math.HexOrDecimal256               `json:"parentBaseFee,omitempty"`
-		ParentGasUsed   *math.HexOrDecimal64                `json:"parentGasUsed,omitempty"`
-		ParentGasLimit  *math.HexOrDecimal64                `json:"parentGasLimit,omitempty"`
-		GasLimit        *math.HexOrDecimal64                `json:"currentGasLimit"   gencodec:"required"`
-		Number          *math.HexOrDecimal64                `json:"currentNumber"     gencodec:"required"`
-		Timestamp       *math.HexOrDecimal64                `json:"currentTimestamp"  gencodec:"required"`
-		ParentTimestamp *math.HexOrDecimal64                `json:"parentTimestamp,omitempty"`
-		BlockHashes     map[math.HexOrDecimal64]common.Hash `json:"blockHashes,omitempty"`
-		Withdrawals     []*types.Withdrawal                 `json:"withdrawals,omitempty"`
-		BaseFee         *math.HexOrDecimal256               `json:"currentBaseFee,omitempty"`
+		Coinbase        *common.Address                        `json:"currentCoinbase"   gencodec:"required"`
+		Random          *math.HexOrDecimal512                  `json:"currentRandom"`
+		ParentBaseFee   *math.HexOrDecimal256                  `json:"parentBaseFee,omitempty"`
+		ParentGasUsed   *math.HexOrDecimal64                   `json:"parentGasUsed,omitempty"`
+		ParentGasLimit  *math.HexOrDecimal64                   `json:"parentGasLimit,omitempty"`
+		GasLimit        *math.HexOrDecimal64                   `json:"currentGasLimit"   gencodec:"required"`
+		Number          *math.HexOrDecimal64                   `json:"currentNumber"     gencodec:"required"`
+		Timestamp       *math.HexOrDecimal64                   `json:"currentTimestamp"  gencodec:"required"`
+		ParentTimestamp *math.HexOrDecimal64                   `json:"parentTimestamp,omitempty"`
+		BlockHashes     map[math.HexOrDecimal64]common.Hash512 `json:"blockHashes,omitempty"`
+		Withdrawals     []*types.Withdrawal                    `json:"withdrawals,omitempty"`
+		BaseFee         *math.HexOrDecimal256                  `json:"currentBaseFee,omitempty"`
 	}
 	var dec stEnv
 	if err := json.Unmarshal(input, &dec); err != nil {

@@ -44,8 +44,8 @@ var (
 type peerConnection struct {
 	id string // Unique identifier of the peer
 
-	rates   *msgrate.Tracker         // Tracker to hone in on the number of items retrievable per second
-	lacking map[common.Hash]struct{} // Set of hashes not to request (didn't have previously)
+	rates   *msgrate.Tracker            // Tracker to hone in on the number of items retrievable per second
+	lacking map[common.Hash512]struct{} // Set of hashes not to request (didn't have previously)
 
 	peer Peer
 
@@ -56,17 +56,17 @@ type peerConnection struct {
 
 // Peer encapsulates the methods required to synchronise with a remote full peer.
 type Peer interface {
-	RequestHeadersByHash(common.Hash, int, int, bool, chan *qrl.Response) (*qrl.Request, error)
+	RequestHeadersByHash(common.Hash512, int, int, bool, chan *qrl.Response) (*qrl.Request, error)
 	RequestHeadersByNumber(uint64, int, int, bool, chan *qrl.Response) (*qrl.Request, error)
-	RequestBodies([]common.Hash, chan *qrl.Response) (*qrl.Request, error)
-	RequestReceipts([]common.Hash, chan *qrl.Response) (*qrl.Request, error)
+	RequestBodies([]common.Hash512, chan *qrl.Response) (*qrl.Request, error)
+	RequestReceipts([]common.Hash512, chan *qrl.Response) (*qrl.Request, error)
 }
 
 // newPeerConnection creates a new downloader peer.
 func newPeerConnection(id string, version uint, peer Peer, logger log.Logger) *peerConnection {
 	return &peerConnection{
 		id:      id,
-		lacking: make(map[common.Hash]struct{}),
+		lacking: make(map[common.Hash512]struct{}),
 		peer:    peer,
 		version: version,
 		log:     logger,
@@ -78,7 +78,7 @@ func (p *peerConnection) Reset() {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 
-	p.lacking = make(map[common.Hash]struct{})
+	p.lacking = make(map[common.Hash512]struct{})
 }
 
 // UpdateHeaderRate updates the peer's estimated header retrieval throughput with
@@ -123,7 +123,7 @@ func (p *peerConnection) ReceiptCapacity(targetRTT time.Duration) int {
 // MarkLacking appends a new entity to the set of items (blocks, receipts, states)
 // that a peer is known not to have (i.e. have been requested before). If the
 // set reaches its maximum allowed capacity, items are randomly dropped off.
-func (p *peerConnection) MarkLacking(hash common.Hash) {
+func (p *peerConnection) MarkLacking(hash common.Hash512) {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 
@@ -138,7 +138,7 @@ func (p *peerConnection) MarkLacking(hash common.Hash) {
 
 // Lacks retrieves whether the hash of a blockchain item is on the peers lacking
 // list (i.e. whether we know that the peer does not have it).
-func (p *peerConnection) Lacks(hash common.Hash) bool {
+func (p *peerConnection) Lacks(hash common.Hash512) bool {
 	p.lock.RLock()
 	defer p.lock.RUnlock()
 

@@ -31,7 +31,7 @@ import (
 // and supports pulling up the entire transaction when really needed.
 type LazyTransaction struct {
 	Pool LazyResolver       // Transaction resolver to pull the real transaction up
-	Hash common.Hash        // Transaction hash to pull up if needed
+	Hash common.Hash512     // Transaction hash to pull up if needed
 	Tx   *types.Transaction // Transaction if already resolved
 
 	Time      time.Time // Time when the transaction was first seen
@@ -61,7 +61,7 @@ func (ltx *LazyTransaction) Resolve() *types.Transaction {
 // pool being injected into the lazy transaction.
 type LazyResolver interface {
 	// Get returns a transaction if it is contained in the pool, or nil otherwise.
-	Get(hash common.Hash) *types.Transaction
+	Get(hash common.Hash512) *types.Transaction
 }
 
 // AddressReserver is passed by the main transaction pool to subpools, so they
@@ -112,10 +112,10 @@ type SubPool interface {
 
 	// Has returns an indicator whether subpool has a transaction cached with the
 	// given hash.
-	Has(hash common.Hash) bool
+	Has(hash common.Hash512) bool
 
 	// Get returns a transaction if it is contained in the pool, or nil otherwise.
-	Get(hash common.Hash) *types.Transaction
+	Get(hash common.Hash512) *types.Transaction
 
 	// Add enqueues a batch of transactions into the pool if they are valid. Due
 	// to the large transaction churn, add may postpone fully integrating the tx
@@ -155,5 +155,5 @@ type SubPool interface {
 
 	// Status returns the known status (unknown/pending/queued) of a transaction
 	// identified by their hashes.
-	Status(hash common.Hash) TxStatus
+	Status(hash common.Hash512) TxStatus
 }

@@ -152,9 +152,9 @@ func newJsTracer(code string, ctx *tracers.Context, cfg json.RawMessage) (tracer
 	if ctx == nil {
 		ctx = new(tracers.Context)
 	}
-	if ctx.BlockHash != (common.Hash{}) {
+	if ctx.BlockHash != (common.Hash512{}) {
 		t.ctx["blockHash"] = vm.ToValue(ctx.BlockHash.Bytes())
-		if ctx.TxHash != (common.Hash{}) {
+		if ctx.TxHash != (common.Hash512{}) {
 			t.ctx["txIndex"] = vm.ToValue(ctx.TxIndex)
 			t.ctx["txHash"] = vm.ToValue(ctx.TxHash.Bytes())
 		}
@@ -447,7 +447,7 @@ func (t *jsTracer) setBuiltinFunctions() {
 			return nil
 		}
 		code = common.CopyBytes(code)
-		codeHash := crypto.Keccak256(code)
+		codeHash := crypto.Keccak512Hash(code)
 		// Parse the salt as up to 64 raw bytes, right-aligned into the 64-byte
 		// CREATE2 salt word.
 		var saltBytes [64]byte
@@ -726,7 +726,7 @@ func (do *dbObj) GetState(addrSlice goja.Value, hashSlice goja.Value) goja.Value
 		do.vm.Interrupt(err)
 		return nil
 	}
-	hash := common.BytesToHash(h)
+	hash := common.BytesToHash512(h)
 	state := do.db.GetState(addr, hash).Bytes()
 	res, err := do.toBuf(do.vm, state)
 	if err != nil {

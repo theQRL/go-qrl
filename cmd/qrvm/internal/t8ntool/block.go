@@ -32,20 +32,20 @@ import (
 
 //go:generate go run github.com/fjl/gencodec -type header -field-override headerMarshaling -out gen_header.go
 type header struct {
-	ParentHash      common.Hash     `json:"parentHash"`
+	ParentHash      common.Hash512  `json:"parentHash"`
 	Coinbase        *common.Address `json:"miner"`
-	Root            common.Hash     `json:"stateRoot"        gencodec:"required"`
-	TxHash          *common.Hash    `json:"transactionsRoot"`
-	ReceiptHash     *common.Hash    `json:"receiptsRoot"`
+	Root            common.Hash512  `json:"stateRoot"        gencodec:"required"`
+	TxHash          *common.Hash512 `json:"transactionsRoot"`
+	ReceiptHash     *common.Hash512 `json:"receiptsRoot"`
 	Bloom           types.Bloom     `json:"logsBloom"`
 	Number          *big.Int        `json:"number"           gencodec:"required"`
 	GasLimit        uint64          `json:"gasLimit"         gencodec:"required"`
 	GasUsed         uint64          `json:"gasUsed"`
 	Time            uint64          `json:"timestamp"        gencodec:"required"`
 	Extra           []byte          `json:"extraData"`
-	Random          common.Hash     `json:"prevRandao"`
-	BaseFee         *big.Int        `json:"baseFeePerGas" rlp:"optional"`
-	WithdrawalsHash *common.Hash    `json:"withdrawalsRoot" rlp:"optional"`
+	Random          common.Hash512  `json:"prevRandao"`
+	BaseFee         *big.Int        `json:"baseFeePerGas"    gencodec:"required"`
+	WithdrawalsHash *common.Hash512 `json:"withdrawalsRoot"`
 }
 
 type headerMarshaling struct {
@@ -81,7 +81,7 @@ func (i *bbInput) ToBlock() *types.Block {
 		Extra:           i.Header.Extra,
 		Random:          i.Header.Random,
 		BaseFee:         i.Header.BaseFee,
-		WithdrawalsHash: i.Header.WithdrawalsHash,
+		WithdrawalsHash: types.EmptyWithdrawalsHash,
 	}
 
 	// Fill optional values.
@@ -93,6 +93,9 @@ func (i *bbInput) ToBlock() *types.Block {
 	}
 	if i.Header.ReceiptHash != nil {
 		header.ReceiptHash = *i.Header.ReceiptHash
+	}
+	if i.Header.WithdrawalsHash != nil {
+		header.WithdrawalsHash = *i.Header.WithdrawalsHash
 	}
 	return types.NewBlockWithHeader(header).WithBody(types.Body{Transactions: i.Txs, Withdrawals: i.Withdrawals})
 }
@@ -164,8 +167,8 @@ func readInput(ctx *cli.Context) (*bbInput, error) {
 func dispatchBlock(ctx *cli.Context, baseDir string, block *types.Block) error {
 	raw, _ := rlp.EncodeToBytes(block)
 	type blockInfo struct {
-		Rlp  hexutil.Bytes `json:"rlp"`
-		Hash common.Hash   `json:"hash"`
+		Rlp  hexutil.Bytes  `json:"rlp"`
+		Hash common.Hash512 `json:"hash"`
 	}
 	enc := blockInfo{
 		Rlp:  raw,

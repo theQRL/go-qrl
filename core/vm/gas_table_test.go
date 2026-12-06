@@ -18,12 +18,14 @@ package vm
 
 import (
 	"bytes"
+	"math"
 	"math/big"
 	"sort"
 	"testing"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
+	"github.com/theQRL/go-qrl/common/uint512"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
@@ -52,7 +54,7 @@ func TestMemoryGasCost(t *testing.T) {
 }
 
 // Gas expectations reflect the 64-byte VM word: CREATE / CREATE2 initcode
-// charges use half as many words as the original 32-byte-word values.
+// charges use 64-byte words, and CREATE2 hashes them with Keccak-512.
 var createGasTests = []struct {
 	code       string
 	gasUsed    uint64
@@ -64,7 +66,7 @@ var createGasTests = []struct {
 	{"0x600061C00160006000f5" + "600052" + "60406000F3", 32012, 100_000},
 	// create2(0, 0, 0xc000, 0)
 	// This case is trying to deploy code at (within) the limit
-	{"0x600061C00060006000f5" + "600052" + "60406000F3", 41624, 41624},
+	{"0x600061C00060006000f5" + "600052" + "60406000F3", 46232, 46232},
 	// create2(0, 0, 0xc001, 0)
 	// This case is trying to deploy code exceeding the limit
 	{"0x600061C00160006000f5" + "600052" + "60406000F3", 32024, 100000},
@@ -112,5 +114,62 @@ func TestCreateGas(t *testing.T) {
 				t.Errorf("test %d: gas used mismatch: have %v, want %v", i, gasUsed, tt.gasUsed)
 			}
 		}
+	}
+}
+
+// TestCallVariantColdAccessGas checks the cold account access surcharge that
+// makeCallVariantGasCallEIP2929 adds on top of the wrapped gas calculator, and
+// that the addition reports an overflow instead of wrapping around.
+func TestCallVariantColdAccessGas(t *testing.T) {
+	const (
+		coldCost = params.ColdAccountAccessCostEIP2929 - params.WarmStorageReadCostEIP2929
+		startGas = 100_000
+	)
+	tests := []struct {
+		name     string
+		warm     bool   // whether the call target is already in the access list
+		innerGas uint64 // gas returned by the wrapped calculator
+		wantGas  uint64
+		wantErr  error
+	}{
+		{"cold", false, 21000, 21000 + coldCost, nil},
+		{"cold, sum is max uint64", false, math.MaxUint64 - coldCost, math.MaxUint64, nil},
+		{"cold, sum overflows by one", false, math.MaxUint64 - coldCost + 1, 0, ErrGasUintOverflow},
+		{"cold, inner gas is max uint64", false, math.MaxUint64, 0, ErrGasUintOverflow},
+		{"warm, inner gas is max uint64", true, math.MaxUint64, math.MaxUint64, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			statedb, _ := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+			qrvm := NewQRVM(BlockContext{}, TxContext{}, statedb, params.AllBeaconProtocolChanges, Config{})
+			contract := NewContract(AccountRef(common.Address{}), AccountRef(common.Address{}), new(big.Int), startGas)
+
+			// The call variants take the target address as their second operand.
+			stack := newstack()
+			stack.push(uint512.NewInt(0xbeef)) // address
+			stack.push(uint512.NewInt(0))      // gas
+			target := stackToAddress(stack.Back(1))
+			if tt.warm {
+				statedb.AddAddressToAccessList(target)
+			}
+			inner := func(*QRVM, *Contract, *Stack, *Memory, uint64) (uint64, error) {
+				return tt.innerGas, nil
+			}
+			gas, err := makeCallVariantGasCallEIP2929(inner)(qrvm, contract, stack, NewMemory(), 0)
+			if err != tt.wantErr {
+				t.Fatalf("error mismatch: have %v, want %v", err, tt.wantErr)
+			}
+			if gas != tt.wantGas {
+				t.Errorf("gas mismatch: have %d, want %d", gas, tt.wantGas)
+			}
+			if !statedb.AddressInAccessList(target) {
+				t.Error("call target not in access list")
+			}
+			// The surcharge is charged through the returned gas, so the amount
+			// deducted up front has to be handed back to the contract.
+			if contract.Gas != startGas {
+				t.Errorf("contract gas mismatch: have %d, want %d", contract.Gas, startGas)
+			}
+		})
 	}
 }

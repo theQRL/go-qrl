@@ -34,18 +34,18 @@ const genesisJSONChunkSize = 1 << 20
 // Streamed genesis files are stored separately from the legacy allocation JSON
 // blob. Chunks are content-addressed, so an interrupted replacement cannot
 // corrupt the previously published file. The small manifest is written last.
-func genesisJSONKey(block common.Hash) []byte {
+func genesisJSONKey(block common.Hash512) []byte {
 	return append([]byte("qrl-genesis-json-"), block[:]...)
 }
 
-func genesisJSONChunkKey(block common.Hash, digest []byte, index uint64) []byte {
+func genesisJSONChunkKey(block common.Hash512, digest []byte, index uint64) []byte {
 	key := append(genesisJSONKey(block), digest...)
 	return binary.BigEndian.AppendUint64(key, index)
 }
 
 // WriteGenesisJSON saves a complete genesis document in bounded-size chunks.
 // The source must be a private, immutable file for the duration of this call.
-func WriteGenesisJSON(db qrldb.KeyValueWriter, block common.Hash, source io.ReadSeeker) error {
+func WriteGenesisJSON(db qrldb.KeyValueWriter, block common.Hash512, source io.ReadSeeker) error {
 	if _, err := source.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func WriteGenesisJSON(db qrldb.KeyValueWriter, block common.Hash, source io.Read
 // OpenGenesisJSON returns the stored genesis document, or nil if this database
 // uses the legacy allocation blob. It checks chunk lengths and the digest while
 // reading. Callers must read through EOF to verify the entire document.
-func OpenGenesisJSON(db qrldb.KeyValueReader, block common.Hash) (io.Reader, error) {
+func OpenGenesisJSON(db qrldb.KeyValueReader, block common.Hash512) (io.Reader, error) {
 	key := genesisJSONKey(block)
 	exists, err := db.Has(key)
 	if err != nil || !exists {
@@ -102,7 +102,7 @@ func OpenGenesisJSON(db qrldb.KeyValueReader, block common.Hash) (io.Reader, err
 
 type genesisJSONReader struct {
 	db        qrldb.KeyValueReader
-	block     common.Hash
+	block     common.Hash512
 	digest    []byte
 	remaining uint64
 	index     uint64

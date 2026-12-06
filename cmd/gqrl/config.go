@@ -199,10 +199,10 @@ func makeFullNode(ctx *cli.Context) (*node.Node, qrlapi.Backend) {
 	// Configure full-sync tester service if requested
 	if ctx.IsSet(utils.SyncTargetFlag.Name) {
 		hex := hexutil.MustDecode(ctx.String(utils.SyncTargetFlag.Name))
-		if len(hex) != common.HashLength {
-			utils.Fatalf("invalid sync target length: have %d, want %d", len(hex), common.HashLength)
+		if len(hex) != common.Hash512Length {
+			utils.Fatalf("invalid sync target length: have %d, want %d", len(hex), common.Hash512Length)
 		}
-		utils.RegisterFullSyncTester(stack, qrl, common.BytesToHash(hex))
+		utils.RegisterFullSyncTester(stack, qrl, common.BytesToHash512(hex))
 	}
 
 	// Start the dev mode if requested, or launch the engine API for

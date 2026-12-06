@@ -31,7 +31,7 @@ const pendingTTL = 2 * time.Second
 // pending wraps a pending block with additional metadata.
 type pending struct {
 	created    time.Time
-	parentHash common.Hash
+	parentHash common.Hash512
 	result     *newPayloadResult
 	lock       sync.Mutex
 }
@@ -40,7 +40,7 @@ type pending struct {
 // returned if the parentHash is not matched or the result is already too old.
 //
 // Note, don't modify the returned payload result.
-func (p *pending) resolve(parentHash common.Hash) *newPayloadResult {
+func (p *pending) resolve(parentHash common.Hash512) *newPayloadResult {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 
@@ -57,7 +57,7 @@ func (p *pending) resolve(parentHash common.Hash) *newPayloadResult {
 }
 
 // update refreshes the cached pending block with newly created one.
-func (p *pending) update(parent common.Hash, result *newPayloadResult) {
+func (p *pending) update(parent common.Hash512, result *newPayloadResult) {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 

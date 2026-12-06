@@ -25,7 +25,7 @@ import (
 // flatCallTrace is the result of a callTracerParity run.
 type flatCallTrace struct {
 	Action              flatCallTraceAction `json:"action"`
-	BlockHash           common.Hash         `json:"-"`
+	BlockHash           common.Hash512      `json:"-"`
 	BlockNumber         uint64              `json:"-"`
 	Error               string              `json:"error,omitempty"`
 	Result              flatCallTraceResult `json:"result,omitempty"`

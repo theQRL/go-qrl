@@ -148,7 +148,7 @@ var bindTests = []struct {
 				res  bool
 					str  string
 					dat  []byte
-					hash common.Hash
+					hash common.Hash512
 				)
 				_, err = e.FilterEmpty(nil)
 				_, err = e.FilterIndexed(nil, []common.Address{}, []*big.Int{})
@@ -884,8 +884,8 @@ var bindTests = []struct {
 			if !dit.Next() {
 				t.Fatalf("dynamic log not found: %v", dit.Error())
 			}
-			if dit.Event.NonIndexedString != "Hello" || string(dit.Event.NonIndexedBytes) != "World" ||	dit.Event.IndexedString != common.HexToHash("0x06b3dfaec148fb1bb2b066f10ec285e7c9bf402ab32aa78a5d38e34566810cd2") || dit.Event.IndexedBytes != common.HexToHash("0xf2208c967df089f60420785795c0a9ba8896b0f6f1867fa7f1f12ad6f79c1a18") {
-				t.Errorf("dynamic log content mismatch: have %v, want {'0x06b3dfaec148fb1bb2b066f10ec285e7c9bf402ab32aa78a5d38e34566810cd2, '0xf2208c967df089f60420785795c0a9ba8896b0f6f1867fa7f1f12ad6f79c1a18', 'Hello', 'World'}", dit.Event)
+			if dit.Event.NonIndexedString != "Hello" || string(dit.Event.NonIndexedBytes) != "World" ||	dit.Event.IndexedString != common.HexToHash512("0xc33fede18a1ae53ddb8663710f8054866beb714044fce759790459996196f101d94dfc7bd8268577f7ee3d2f8ff0cef4004a9632227db84df62d2b40682d69e2") || dit.Event.IndexedBytes != common.HexToHash512("0x42b7bac48d4b1e3269d5d67906ed244d1c44b2c7272aa4c9c28ec188096dd2bb0f33f3f7503269aa5594ddc160dd93b7709bfd0583cf37f6165764c52501a038") {
+				t.Errorf("dynamic log content mismatch: have %v, want {'0xc33fede18a1ae53ddb8663710f8054866beb714044fce759790459996196f101d94dfc7bd8268577f7ee3d2f8ff0cef4004a9632227db84df62d2b40682d69e2, '0x42b7bac48d4b1e3269d5d67906ed244d1c44b2c7272aa4c9c28ec188096dd2bb0f33f3f7503269aa5594ddc160dd93b7709bfd0583cf37f6165764c52501a038', 'Hello', 'World'}", dit.Event)
 			}
 			if dit.Next() {
 				t.Errorf("unexpected dynamic event found: %+v", dit.Event)
@@ -1933,7 +1933,7 @@ func TestBindFunctionTypes(t *testing.T) {
 	}
 	for _, want := range []string{
 		"callback [68]byte",
-		"IndexedCallback common.Hash",
+		"IndexedCallback common.Hash512",
 		"indexedCallback [][68]byte",
 	} {
 		if !strings.Contains(code, want) {

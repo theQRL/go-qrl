@@ -85,16 +85,16 @@ func TestEventId(t *testing.T) {
 	t.Parallel()
 	var table = []struct {
 		definition   string
-		expectations map[string]common.Hash
+		expectations map[string]common.Hash512
 	}{
 		{
 			definition: `[
 			{ "type" : "event", "name" : "Balance", "inputs": [{ "name" : "in", "type": "uint256" }] },
 			{ "type" : "event", "name" : "Check", "inputs": [{ "name" : "t", "type": "address" }, { "name": "b", "type": "uint256" }] }
 			]`,
-			expectations: map[string]common.Hash{
-				"Balance": crypto.Keccak256Hash([]byte("Balance(uint256)")),
-				"Check":   crypto.Keccak256Hash([]byte("Check(address,uint256)")),
+			expectations: map[string]common.Hash512{
+				"Balance": crypto.Keccak512Hash([]byte("Balance(uint256)")),
+				"Check":   crypto.Keccak512Hash([]byte("Check(address,uint256)")),
 			},
 		},
 	}

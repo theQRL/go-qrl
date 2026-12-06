@@ -141,7 +141,7 @@ func TestBuildPayload(t *testing.T) {
 	args := &BuildPayloadArgs{
 		Parent:       b.chain.CurrentBlock().Hash(),
 		Timestamp:    timestamp,
-		Random:       common.Hash{},
+		Random:       common.Hash512{},
 		FeeRecipient: recipient,
 	}
 	payload, err := w.buildPayload(args)
@@ -153,7 +153,7 @@ func TestBuildPayload(t *testing.T) {
 		if payload.ParentHash != b.chain.CurrentBlock().Hash() {
 			t.Fatal("Unexpected parent hash")
 		}
-		if payload.Random != (common.Hash{}) {
+		if payload.Random != (common.Hash512{}) {
 			t.Fatal("Unexpected random value")
 		}
 		if payload.Timestamp != timestamp {
@@ -186,44 +186,44 @@ func TestPayloadId(t *testing.T) {
 	ids := make(map[string]int)
 	for i, tt := range []*BuildPayloadArgs{
 		{
-			Parent:       common.Hash{1},
+			Parent:       common.Hash512{1},
 			Timestamp:    1,
-			Random:       common.Hash{0x1},
+			Random:       common.Hash512{0x1},
 			FeeRecipient: common.Address{0x1},
 		},
 		// Different parent
 		{
-			Parent:       common.Hash{2},
+			Parent:       common.Hash512{2},
 			Timestamp:    1,
-			Random:       common.Hash{0x1},
+			Random:       common.Hash512{0x1},
 			FeeRecipient: common.Address{0x1},
 		},
 		// Different timestamp
 		{
-			Parent:       common.Hash{2},
+			Parent:       common.Hash512{2},
 			Timestamp:    2,
-			Random:       common.Hash{0x1},
+			Random:       common.Hash512{0x1},
 			FeeRecipient: common.Address{0x1},
 		},
 		// Different Random
 		{
-			Parent:       common.Hash{2},
+			Parent:       common.Hash512{2},
 			Timestamp:    2,
-			Random:       common.Hash{0x2},
+			Random:       common.Hash512{0x2},
 			FeeRecipient: common.Address{0x1},
 		},
 		// Different fee-recipient
 		{
-			Parent:       common.Hash{2},
+			Parent:       common.Hash512{2},
 			Timestamp:    2,
-			Random:       common.Hash{0x2},
+			Random:       common.Hash512{0x2},
 			FeeRecipient: common.Address{0x2},
 		},
 		// Different withdrawals (non-empty)
 		{
-			Parent:       common.Hash{2},
+			Parent:       common.Hash512{2},
 			Timestamp:    2,
-			Random:       common.Hash{0x2},
+			Random:       common.Hash512{0x2},
 			FeeRecipient: common.Address{0x2},
 			Withdrawals: []*types.Withdrawal{
 				{
@@ -236,9 +236,9 @@ func TestPayloadId(t *testing.T) {
 		},
 		// Different withdrawals (non-empty)
 		{
-			Parent:       common.Hash{2},
+			Parent:       common.Hash512{2},
 			Timestamp:    2,
-			Random:       common.Hash{0x2},
+			Random:       common.Hash512{0x2},
 			FeeRecipient: common.Address{0x2},
 			Withdrawals: []*types.Withdrawal{
 				{

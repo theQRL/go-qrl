@@ -35,14 +35,14 @@ import (
 type FullSyncTester struct {
 	stack   *node.Node
 	backend *qrl.QRL
-	target  common.Hash
+	target  common.Hash512
 	closed  chan struct{}
 	wg      sync.WaitGroup
 }
 
 // RegisterFullSyncTester registers the full-sync tester service into the node
 // stack for launching and stopping the service controlled by node.
-func RegisterFullSyncTester(stack *node.Node, backend *qrl.QRL, target common.Hash) (*FullSyncTester, error) {
+func RegisterFullSyncTester(stack *node.Node, backend *qrl.QRL, target common.Hash512) (*FullSyncTester, error) {
 	cl := &FullSyncTester{
 		stack:   stack,
 		backend: backend,

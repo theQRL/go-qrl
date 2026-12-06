@@ -53,16 +53,16 @@ type Genesis struct {
 	Timestamp uint64              `json:"timestamp"`
 	ExtraData []byte              `json:"extraData"`
 	GasLimit  uint64              `json:"gasLimit"   gencodec:"required"`
-	Mixhash   common.Hash         `json:"mixHash"`
+	Mixhash   common.Hash512      `json:"mixHash"`
 	Coinbase  common.Address      `json:"coinbase"`
 	Alloc     GenesisAlloc        `json:"alloc"      gencodec:"required"`
 
 	// These fields are used for consensus tests. Please don't use them
 	// in actual genesis blocks.
-	Number     uint64      `json:"number"`
-	GasUsed    uint64      `json:"gasUsed"`
-	ParentHash common.Hash `json:"parentHash"`
-	BaseFee    *big.Int    `json:"baseFeePerGas"`
+	Number     uint64         `json:"number"`
+	GasUsed    uint64         `json:"gasUsed"`
+	ParentHash common.Hash512 `json:"parentHash"`
+	BaseFee    *big.Int       `json:"baseFeePerGas"`
 
 	// Used only during a streamed import; Alloc remains nil in that path.
 	stream *streamedGenesis
@@ -71,7 +71,7 @@ type Genesis struct {
 func ReadGenesis(db qrldb.Database) (*Genesis, error) {
 	var genesis Genesis
 	stored := rawdb.ReadCanonicalHash(db, 0)
-	if (stored == common.Hash{}) {
+	if (stored == common.Hash512{}) {
 		return nil, fmt.Errorf("invalid genesis hash in database: %x", stored)
 	}
 	source, err := rawdb.OpenGenesisJSON(db, stored)
@@ -132,13 +132,13 @@ func (ga *GenesisAlloc) UnmarshalJSON(data []byte) error {
 }
 
 // deriveHash computes the state root according to the genesis specification.
-func (ga *GenesisAlloc) deriveHash() (common.Hash, error) {
+func (ga *GenesisAlloc) deriveHash() (common.Hash512, error) {
 	// Create an ephemeral in-memory database for computing hash,
 	// all the derived states will be discarded to not pollute disk.
 	db := state.NewDatabase(rawdb.NewMemoryDatabase())
 	statedb, err := state.New(types.EmptyRootHash, db, nil)
 	if err != nil {
-		return common.Hash{}, err
+		return common.Hash512{}, err
 	}
 	for addr, account := range *ga {
 		if account.Balance != nil {
@@ -156,7 +156,7 @@ func (ga *GenesisAlloc) deriveHash() (common.Hash, error) {
 // flush is very similar with deriveHash, but the main difference is
 // all the generated states will be persisted into the given database.
 // Also, the genesis state specification will be flushed as well.
-func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *trie.Database, blockhash common.Hash) error {
+func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *trie.Database, blockhash common.Hash512) error {
 	statedb, err := state.New(types.EmptyRootHash, state.NewDatabaseWithNodeDB(db, triedb), nil)
 	if err != nil {
 		return err
@@ -192,7 +192,7 @@ func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *trie.Database, blockhas
 
 // CommitGenesisState loads the stored genesis state with the given block
 // hash and commits it into the provided trie database.
-func CommitGenesisState(db qrldb.Database, triedb *trie.Database, blockhash common.Hash) error {
+func CommitGenesisState(db qrldb.Database, triedb *trie.Database, blockhash common.Hash512) error {
 	source, err := rawdb.OpenGenesisJSON(db, blockhash)
 	if err != nil {
 		return err
@@ -242,11 +242,11 @@ func CommitGenesisState(db qrldb.Database, triedb *trie.Database, blockhash comm
 
 // GenesisAccount is an account in the state of the genesis block.
 type GenesisAccount struct {
-	Code    []byte                                `json:"code,omitempty"`
-	Storage map[common.Hash]common.StorageValue64 `json:"storage,omitempty"`
-	Balance *big.Int                              `json:"balance" gencodec:"required"`
-	Nonce   uint64                                `json:"nonce,omitempty"`
-	Seed    []byte                                `json:"seed,omitempty"` // for tests
+	Code    []byte                                   `json:"code,omitempty"`
+	Storage map[common.Hash512]common.StorageValue64 `json:"storage,omitempty"`
+	Balance *big.Int                                 `json:"balance" gencodec:"required"`
+	Nonce   uint64                                   `json:"nonce,omitempty"`
+	Seed    []byte                                   `json:"seed,omitempty"` // for tests
 }
 
 // field type overrides for gencodec
@@ -268,13 +268,13 @@ type genesisAccountMarshaling struct {
 	Seed    hexutil.Bytes
 }
 
-// storageJSON represents a 256-bit byte array (storage key) that allows less
-// than 256 bits when unmarshaling from hex.
-type storageJSON common.Hash
+// storageJSON represents a 512-bit byte array (storage key) that allows less
+// than 512 bits when unmarshaling from hex.
+type storageJSON common.StorageKey
 
 func (h *storageJSON) UnmarshalText(text []byte) error {
 	text = bytes.TrimPrefix(text, []byte("0x"))
-	if len(text) > 64 {
+	if len(text) > 128 {
 		return fmt.Errorf("too many hex characters in storage key %q", text)
 	}
 	offset := len(h) - len(text)/2 // pad on the left
@@ -311,7 +311,7 @@ func (v storageValue64JSON) MarshalText() ([]byte, error) {
 // GenesisMismatchError is raised when trying to overwrite an existing
 // genesis block with an incompatible one.
 type GenesisMismatchError struct {
-	Stored, New common.Hash
+	Stored, New common.Hash512
 }
 
 func (e *GenesisMismatchError) Error() string {
@@ -331,17 +331,35 @@ func (e *GenesisMismatchError) Error() string {
 // error is a *params.ConfigCompatError and the new, unwritten config is returned.
 //
 // The returned chain configuration is never nil.
-func SetupGenesisBlock(db qrldb.Database, triedb *trie.Database, genesis *Genesis) (*params.ChainConfig, common.Hash, error) {
+func SetupGenesisBlock(db qrldb.Database, triedb *trie.Database, genesis *Genesis) (*params.ChainConfig, common.Hash512, error) {
 	return SetupGenesisBlockWithOverride(db, triedb, genesis)
 }
 
-func SetupGenesisBlockWithOverride(db qrldb.Database, triedb *trie.Database, genesis *Genesis) (*params.ChainConfig, common.Hash, error) {
+// CheckStateFormat rejects databases that are not in the fresh-genesis 512-bit
+// state and block hash format. Database versions restarted at 1 with that
+// format, so a version above BlockChainVersion is either left over from the
+// earlier numbering or was written by a newer release. Neither can be upgraded
+// by changing the database version tag.
+func CheckStateFormat(db qrldb.Database) error {
+	if version := rawdb.ReadDatabaseVersion(db); version != nil && *version > BlockChainVersion {
+		return fmt.Errorf("database version %d is not supported, want at most %d; 512-bit state and block hashes require a fresh genesis and chain database", *version, BlockChainVersion)
+	}
+	if genesis := rawdb.ReadCanonicalHash(db, 0); genesis != (common.Hash512{}) && rawdb.ReadHeader(db, genesis, 0) == nil {
+		return errors.New("genesis header is incompatible or corrupt; 512-bit state and block hashes require a fresh genesis and chain database")
+	}
+	return nil
+}
+
+func SetupGenesisBlockWithOverride(db qrldb.Database, triedb *trie.Database, genesis *Genesis) (*params.ChainConfig, common.Hash512, error) {
 	if genesis != nil && genesis.Config == nil {
-		return params.AllBeaconProtocolChanges, common.Hash{}, errGenesisNoConfig
+		return params.AllBeaconProtocolChanges, common.Hash512{}, errGenesisNoConfig
+	}
+	if err := CheckStateFormat(db); err != nil {
+		return params.AllBeaconProtocolChanges, common.Hash512{}, err
 	}
 	// Just commit the new block if there is no stored genesis block.
 	stored := rawdb.ReadCanonicalHash(db, 0)
-	if (stored == common.Hash{}) {
+	if (stored == common.Hash512{}) {
 		if genesis == nil {
 			log.Info("Writing default main-net genesis block")
 			genesis = DefaultGenesisBlock()
@@ -350,7 +368,7 @@ func SetupGenesisBlockWithOverride(db qrldb.Database, triedb *trie.Database, gen
 		}
 		block, err := genesis.Commit(db, triedb)
 		if err != nil {
-			return genesis.Config, common.Hash{}, err
+			return genesis.Config, common.Hash512{}, err
 		}
 		return genesis.Config, block.Hash(), nil
 	}
@@ -384,7 +402,7 @@ func SetupGenesisBlockWithOverride(db qrldb.Database, triedb *trie.Database, gen
 	// Get the existing chain configuration.
 	newcfg := genesis.configOrDefault(stored)
 	if err := newcfg.CheckConfigForkOrder(); err != nil {
-		return newcfg, common.Hash{}, err
+		return newcfg, common.Hash512{}, err
 	}
 	storedcfg := rawdb.ReadChainConfig(db, stored)
 	if storedcfg == nil {
@@ -425,7 +443,7 @@ func LoadChainConfig(db qrldb.Database, genesis *Genesis) (*params.ChainConfig, 
 	// in case the database is empty. Notably, we only care about the
 	// chain config corresponds to the canonical chain.
 	stored := rawdb.ReadCanonicalHash(db, 0)
-	if stored != (common.Hash{}) {
+	if stored != (common.Hash512{}) {
 		storedcfg := rawdb.ReadChainConfig(db, stored)
 		if storedcfg != nil {
 			return storedcfg, nil
@@ -441,7 +459,7 @@ func LoadChainConfig(db qrldb.Database, genesis *Genesis) (*params.ChainConfig, 
 		// config is missing(initialize the empty leveldb with an
 		// external ancient chain segment), ensure the provided genesis
 		// is matched.
-		if stored != (common.Hash{}) && genesis.ToBlock().Hash() != stored {
+		if stored != (common.Hash512{}) && genesis.ToBlock().Hash() != stored {
 			return nil, &GenesisMismatchError{stored, genesis.ToBlock().Hash()}
 		}
 		return genesis.Config, nil
@@ -451,7 +469,7 @@ func LoadChainConfig(db qrldb.Database, genesis *Genesis) (*params.ChainConfig, 
 	return params.MainnetChainConfig, nil
 }
 
-func (g *Genesis) configOrDefault(ghash common.Hash) *params.ChainConfig {
+func (g *Genesis) configOrDefault(ghash common.Hash512) *params.ChainConfig {
 	switch {
 	case g != nil:
 		return g.Config
@@ -464,7 +482,7 @@ func (g *Genesis) configOrDefault(ghash common.Hash) *params.ChainConfig {
 
 // ToBlock returns the genesis block according to genesis specification.
 func (g *Genesis) ToBlock() *types.Block {
-	var root common.Hash
+	var root common.Hash512
 	if g.stream != nil {
 		root = g.stream.root
 	} else {
@@ -498,7 +516,7 @@ func (g *Genesis) ToBlock() *types.Block {
 	}
 	var withdrawals []*types.Withdrawal
 	if conf := g.Config; conf != nil {
-		head.WithdrawalsHash = &types.EmptyWithdrawalsHash
+		head.WithdrawalsHash = types.EmptyWithdrawalsHash
 		withdrawals = make([]*types.Withdrawal, 0)
 	}
 	return types.NewBlock(head, &types.Body{Withdrawals: withdrawals}, nil, trie.NewStackTrie(nil))
@@ -622,7 +640,7 @@ func decodePrealloc(data string) GenesisAlloc {
 			Nonce uint64
 			Code  []byte
 			Slots []struct {
-				Key common.Hash
+				Key common.StorageKey
 				Val []byte
 			}
 		} `rlp:"optional"`
@@ -637,7 +655,7 @@ func decodePrealloc(data string) GenesisAlloc {
 			acc.Nonce = account.Misc.Nonce
 			acc.Code = account.Misc.Code
 
-			acc.Storage = make(map[common.Hash]common.StorageValue64)
+			acc.Storage = make(map[common.StorageKey]common.StorageValue64)
 			for _, slot := range account.Misc.Slots {
 				acc.Storage[slot.Key] = common.BytesToStorageValue64(slot.Val)
 			}

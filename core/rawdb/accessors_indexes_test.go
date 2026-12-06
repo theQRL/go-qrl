@@ -100,7 +100,7 @@ func TestDeleteBloomBits(t *testing.T) {
 			WriteBloomBits(db, i, s, params.MainnetGenesisHash, []byte{0x01, 0x02})
 		}
 	}
-	check := func(bit uint, section uint64, head common.Hash, exist bool) {
+	check := func(bit uint, section uint64, head common.Hash512, exist bool) {
 		bits, _ := ReadBloomBits(db, bit, section, head)
 		if exist && !bytes.Equal(bits, []byte{0x01, 0x02}) {
 			t.Fatalf("Bloombits mismatch")

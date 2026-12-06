@@ -91,7 +91,7 @@ func testFork(t *testing.T, blockchain *BlockChain, i, n int, full bool, scheme 
 	defer blockchain2.Stop()
 
 	// Assert the chains have the same header/block at #i
-	var hash1, hash2 common.Hash
+	var hash1, hash2 common.Hash512
 	if full {
 		hash1 = blockchain.GetBlockByNumber(uint64(i)).Hash()
 		hash2 = blockchain2.GetBlockByNumber(uint64(i)).Hash()
@@ -205,7 +205,7 @@ func testInsertPoS(t *testing.T, blockchain *BlockChain, i, n int, full bool, sc
 	defer blockchain2.Stop()
 
 	// Assert the chains have the same header/block at #i
-	var hash1, hash2 common.Hash
+	var hash1, hash2 common.Hash512
 	if full {
 		hash1 = blockchain.GetBlockByNumber(uint64(i)).Hash()
 		hash2 = blockchain2.GetBlockByNumber(uint64(i)).Hash()
@@ -1252,7 +1252,7 @@ func testCanonicalBlockRetrieval(t *testing.T, scheme string) {
 			// try to retrieve a block by its canonical hash and see if the block data can be retrieved.
 			for {
 				ch := rawdb.ReadCanonicalHash(blockchain.db, block.NumberU64())
-				if ch == (common.Hash{}) {
+				if ch == (common.Hash512{}) {
 					continue // busy wait for canonical hash to be written
 				}
 				if ch != block.Hash() {
@@ -2299,8 +2299,8 @@ func testInitThenFailCreateContract(t *testing.T, scheme string) {
 		byte(vm.CREATE2),
 	}...)
 
-	initHash := crypto.Keccak256Hash(initCode)
-	aa := crypto.CreateAddress2(bb, [64]byte{}, initHash[:])
+	initHash := crypto.Keccak512Hash(initCode)
+	aa := crypto.CreateAddress2(bb, [64]byte{}, initHash)
 	t.Logf("Destination address: %x\n", aa)
 
 	gspec := &Genesis{
@@ -2417,7 +2417,7 @@ func testAccessListGas(t *testing.T, scheme string) {
 			GasTipCap: big.NewInt(0),
 			AccessList: types.AccessList{{
 				Address:     aa,
-				StorageKeys: []common.Hash{{0}},
+				StorageKeys: []common.StorageKey{{0}},
 			}},
 		})
 		b.AddTx(tx)
@@ -2497,7 +2497,7 @@ func testDynamicFeeTxAccounting(t *testing.T, scheme string) {
 		// One transaction to 0xAAAA
 		accesses := types.AccessList{types.AccessTuple{
 			Address:     aa,
-			StorageKeys: []common.Hash{{0}},
+			StorageKeys: []common.StorageKey{{0}},
 		}}
 
 		txdata := &types.DynamicFeeTx{
@@ -2794,7 +2794,7 @@ func testCanonicalHashMarker(t *testing.T, scheme string) {
 		if c.forkA > c.forkB {
 			for i := uint64(c.forkB) + 1; i <= uint64(c.forkA); i++ {
 				hash := chain.GetCanonicalHash(i)
-				if hash != (common.Hash{}) {
+				if hash != (common.Hash512{}) {
 					t.Fatalf("Unexpected canonical hash %d", i)
 				}
 			}
@@ -3123,5 +3123,144 @@ func TestEIP3651(t *testing.T) {
 	expected = new(big.Int).SetUint64(block.GasUsed() * (block.Transactions()[0].GasTipCap().Uint64() + block.BaseFee().Uint64()))
 	if actual.Cmp(expected) != 0 {
 		t.Fatalf("sender balance incorrect: expected %d, got %d", expected, actual)
+	}
+}
+
+// TestTransientStorageReset ensures the transient storage is wiped correctly
+// between transactions.
+func TestTransientStorageReset(t *testing.T) {
+	var (
+		aa     = common.BytesToAddress([]byte{0xaa, 0xaa})
+		engine = beacon.NewFaker()
+		wallet = testutil.LoadAccount(t, "alice").Wallet(t)
+		funds  = new(big.Int).Mul(common.Big1, big.NewInt(params.Quanta))
+		config = *params.AllBeaconProtocolChanges
+		gspec  = &Genesis{
+			Config: &config,
+			Alloc: GenesisAlloc{
+				wallet.GetAddress(): {Balance: funds},
+				aa: {
+					Code: []byte{
+						// SSTORE 1: the transient value at 1, left over from
+						// any earlier transaction
+						byte(vm.PUSH1), 0x1,
+						byte(vm.TLOAD),
+						byte(vm.PUSH1), 0x1,
+						byte(vm.SSTORE),
+
+						// TSTORE 1:1
+						byte(vm.PUSH1), 0x1,
+						byte(vm.PUSH1), 0x1,
+						byte(vm.TSTORE),
+
+						// SSTORE 2: the transient value at 1, as just written
+						byte(vm.PUSH1), 0x1,
+						byte(vm.TLOAD),
+						byte(vm.PUSH1), 0x2,
+						byte(vm.SSTORE),
+					},
+					Nonce:   0,
+					Balance: big.NewInt(0),
+				},
+			},
+		}
+	)
+	signer := types.NewZondSigner(gspec.Config.ChainID)
+
+	// Call the contract twice in the same block.
+	_, blocks, _ := GenerateChainWithGenesis(gspec, engine, 1, func(i int, b *BlockGen) {
+		b.SetCoinbase(common.Address{1})
+		for nonce := uint64(0); nonce < 2; nonce++ {
+			tx, _ := types.SignTx(types.NewTx(&types.DynamicFeeTx{
+				ChainID:   gspec.Config.ChainID,
+				Nonce:     nonce,
+				To:        &aa,
+				Gas:       100000,
+				GasFeeCap: newShor(500),
+				GasTipCap: big.NewInt(2),
+			}), signer, wallet)
+			b.AddTx(tx)
+		}
+	})
+	chain, err := NewBlockChain(rawdb.NewMemoryDatabase(), nil, gspec, engine, vm.Config{}, nil)
+	if err != nil {
+		t.Fatalf("failed to create tester chain: %v", err)
+	}
+	defer chain.Stop()
+	if n, err := chain.InsertChain(blocks); err != nil {
+		t.Fatalf("block %d: failed to insert into chain: %v", n, err)
+	}
+	for i, receipt := range chain.GetReceiptsByHash(blocks[0].Hash()) {
+		if receipt.Status != types.ReceiptStatusSuccessful {
+			t.Fatalf("transaction %d failed", i)
+		}
+	}
+
+	state, err := chain.State()
+	if err != nil {
+		t.Fatalf("failed to load state: %v", err)
+	}
+	// The value written by TSTORE is readable within the same transaction.
+	if slot := state.GetState(aa, common.BytesToHash512([]byte{2})); slot != common.BytesToStorageValue64([]byte{1}) {
+		t.Fatalf("transient value not readable in the same transaction: have %v", slot)
+	}
+	// The second transaction must not see the first one's transient value.
+	if slot := state.GetState(aa, common.BytesToHash512([]byte{1})); slot != (common.StorageValue64{}) {
+		t.Fatalf("transient storage leaked between transactions: have %v", slot)
+	}
+}
+
+// TestSetHeadBeyondRootFinalizedBug tests the issue where the finalized block
+// is not cleared when rewinding past it using setHeadBeyondRoot.
+func TestSetHeadBeyondRootFinalizedBug(t *testing.T) {
+	// Create a clean blockchain with 100 blocks using PathScheme (PBSS).
+	// There are no block rewards, so credit a withdrawal in every block to
+	// give each block a distinct state root.
+	genesis := &Genesis{
+		BaseFee: big.NewInt(params.InitialBaseFee),
+		Config:  params.AllBeaconProtocolChanges,
+	}
+	_, blocks, _ := GenerateChainWithGenesis(genesis, beacon.NewFaker(), 100, func(i int, b *BlockGen) {
+		b.AddWithdrawal(&types.Withdrawal{Validator: uint64(i), Address: common.Address{0xee}, Amount: 1})
+	})
+	blockchain, err := NewBlockChain(rawdb.NewMemoryDatabase(), DefaultCacheConfigWithScheme(rawdb.PathScheme), genesis, beacon.NewFaker(), vm.Config{}, nil)
+	if err != nil {
+		t.Fatalf("failed to create pristine chain: %v", err)
+	}
+	defer blockchain.Stop()
+
+	if _, err := blockchain.InsertChain(blocks); err != nil {
+		t.Fatalf("failed to create pristine chain: %v", err)
+	}
+
+	//  Set the "Finalized" marker to the current Head (Block 100)
+	headBlock := blockchain.CurrentBlock()
+	if headBlock.Number.Uint64() != 100 {
+		t.Fatalf("Setup failed: expected head 100, got %d", headBlock.Number.Uint64())
+	}
+	blockchain.SetFinalized(headBlock)
+
+	// Verify setup
+	if blockchain.CurrentFinalBlock().Number.Uint64() != 100 {
+		t.Fatalf("Setup failed: Finalized block should be 100")
+	}
+	targetBlock := blockchain.GetBlockByNumber(50)
+
+	// Call setHeadBeyondRoot with:
+	// head = 100
+	// repair = true
+	if _, err := blockchain.setHeadBeyondRoot(100, 0, targetBlock.Root(), true); err != nil {
+		t.Fatalf("Failed to rewind: %v", err)
+	}
+
+	currentFinal := blockchain.CurrentFinalBlock()
+	currentHead := blockchain.CurrentBlock().Number.Uint64()
+
+	// The previous finalized block (100) is now invalid because we rewound to 50.
+	// The function should have cleared the finalized marker (set to nil).
+	if currentFinal != nil && currentFinal.Number.Uint64() > currentHead {
+		t.Errorf("Chain Head: %d , Finalized Block: %d , Finalized block was >= head block.",
+			currentHead,
+			currentFinal.Number.Uint64())
 	}
 }

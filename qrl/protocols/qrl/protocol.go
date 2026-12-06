@@ -82,8 +82,8 @@ type Packet interface {
 type StatusPacket struct {
 	ProtocolVersion uint32
 	NetworkID       uint64
-	Head            common.Hash
-	Genesis         common.Hash
+	Head            common.Hash512
+	Genesis         common.Hash512
 	ForkID          forkid.ID
 }
 
@@ -106,14 +106,14 @@ type GetBlockHeadersPacket struct {
 
 // HashOrNumber is a combined field for specifying an origin block.
 type HashOrNumber struct {
-	Hash   common.Hash // Block hash from which to retrieve headers (excludes Number)
-	Number uint64      // Block hash from which to retrieve headers (excludes Hash)
+	Hash   common.Hash512 // Block hash from which to retrieve headers (excludes Number)
+	Number uint64         // Block hash from which to retrieve headers (excludes Hash)
 }
 
 // EncodeRLP is a specialized encoder for HashOrNumber to encode only one of the
 // two contained union fields.
 func (hn *HashOrNumber) EncodeRLP(w io.Writer) error {
-	if hn.Hash == (common.Hash{}) {
+	if hn.Hash == (common.Hash512{}) {
 		return rlp.Encode(w, hn.Number)
 	}
 	if hn.Number != 0 {
@@ -129,11 +129,11 @@ func (hn *HashOrNumber) DecodeRLP(s *rlp.Stream) error {
 	switch {
 	case err != nil:
 		return err
-	case size == 32:
+	case size == common.Hash512Length:
 		hn.Number = 0
 		return s.Decode(&hn.Hash)
 	case size <= 8:
-		hn.Hash = common.Hash{}
+		hn.Hash = common.Hash512{}
 		return s.Decode(&hn.Number)
 	default:
 		return fmt.Errorf("invalid input size %d for origin", size)
@@ -160,7 +160,7 @@ type BlockHeadersRLPPacket struct {
 }
 
 // GetBlockBodiesRequest represents a block body query.
-type GetBlockBodiesRequest []common.Hash
+type GetBlockBodiesRequest []common.Hash512
 
 // GetBlockBodiesPacket represents a block body query with request ID wrapping.
 type GetBlockBodiesPacket struct {
@@ -192,7 +192,7 @@ type BlockBodiesRLPPacket struct {
 // BlockBody represents the data content of a single block.
 type BlockBody struct {
 	Transactions []*types.Transaction // Transactions contained within a block
-	Withdrawals  []*types.Withdrawal  `rlp:"optional"` // Withdrawals contained within a block
+	Withdrawals  []*types.Withdrawal  // Withdrawals contained within a block
 }
 
 // Unpack retrieves the transactions from the range packet and returns
@@ -210,7 +210,7 @@ func (p *BlockBodiesResponse) Unpack() ([][]*types.Transaction, [][]*types.Withd
 }
 
 // GetReceiptsRequest represents a block receipts query.
-type GetReceiptsRequest []common.Hash
+type GetReceiptsRequest []common.Hash512
 
 // GetReceiptsPacket represents a block receipts query with request ID wrapping.
 type GetReceiptsPacket struct {
@@ -241,11 +241,11 @@ type ReceiptsRLPPacket struct {
 type NewPooledTransactionHashesPacket struct {
 	Types  []byte
 	Sizes  []uint32
-	Hashes []common.Hash
+	Hashes []common.Hash512
 }
 
 // GetPooledTransactionsRequest represents a transaction query.
-type GetPooledTransactionsRequest []common.Hash
+type GetPooledTransactionsRequest []common.Hash512
 
 // GetPooledTransactionsPacket represents a transaction query with request ID wrapping.
 type GetPooledTransactionsPacket struct {

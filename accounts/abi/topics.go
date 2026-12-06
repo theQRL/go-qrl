@@ -29,8 +29,10 @@ import (
 )
 
 // MakeTopics converts a filter query argument list into a filter topic set.
-// Topics are 64-byte ABI slots: numeric values are right-aligned, while
-// fixed bytes and Keccak hash topics are left-aligned like ABI bytes32 values.
+// Topics are 64-byte ABI slots: numeric values are right-aligned and fixed
+// bytes are left-aligned, like ABI bytesN values. A string, a byte slice and a
+// function value are logged as the Keccak-512 hash of their encoding, which
+// fills the slot, as does the Keccak-512 hash that identifies an event.
 func MakeTopics(query ...[]any) ([][]common.LogTopic, error) {
 	topics := make([][]common.LogTopic, len(query))
 	for i, filter := range query {
@@ -41,6 +43,8 @@ func MakeTopics(query ...[]any) ([][]common.LogTopic, error) {
 			switch rule := rule.(type) {
 			case common.LogTopic:
 				topic = rule
+			case common.Hash512:
+				topic = common.Hash512ToLogTopic(rule)
 			case common.Hash:
 				topic = common.HashToLogTopic(rule)
 			case common.Address:
@@ -68,14 +72,14 @@ func MakeTopics(query ...[]any) ([][]common.LogTopic, error) {
 			case uint64:
 				topic = genUintType(rule)
 			case string:
-				topic = common.HashToLogTopic(crypto.Keccak256Hash([]byte(rule)))
+				topic = common.Hash512ToLogTopic(crypto.Keccak512Hash([]byte(rule)))
 			case []byte:
-				topic = common.HashToLogTopic(crypto.Keccak256Hash(rule))
+				topic = common.Hash512ToLogTopic(crypto.Keccak512Hash(rule))
 
 			default:
 				// todo(rjl493456442) according to hyperion documentation, indexed event
 				// parameters that are not value types i.e. arrays and structs are not
-				// stored directly but instead a keccak256-hash of an encoding is stored.
+				// stored directly but instead a keccak512-hash of an encoding is stored.
 				//
 				// We only convert strings, bytes, and functions to hash, still need to deal
 				// with arrays and structs.
@@ -88,7 +92,7 @@ func MakeTopics(query ...[]any) ([][]common.LogTopic, error) {
 					if val.Len() == common.AddressLength+4 {
 						value := make([]byte, val.Len())
 						reflect.Copy(reflect.ValueOf(value), val)
-						topic = common.HashToLogTopic(crypto.Keccak256Hash(value))
+						topic = common.Hash512ToLogTopic(crypto.Keccak512Hash(value))
 						break
 					}
 					if val.Len() > common.LogTopicLength {
@@ -148,7 +152,7 @@ func ParseTopicsIntoMap(out map[string]any, fields Arguments, topics []common.Lo
 // parseTopicWithSetter converts the indexed topic field-value pairs and stores them using the
 // provided set function.
 //
-// Note, dynamic types cannot be reconstructed since they get mapped to Keccak256
+// Note, dynamic types cannot be reconstructed since they get mapped to Keccak512
 // hashes as the topic value!
 func parseTopicWithSetter(fields Arguments, topics []common.LogTopic, setter func(Argument, any)) error {
 	// Sanity check that the fields and topics match up
@@ -166,10 +170,9 @@ func parseTopicWithSetter(fields Arguments, topics []common.LogTopic, setter fun
 			return errors.New("tuple type in topic reconstruction")
 		case StringTy, BytesTy, SliceTy, ArrayTy, FunctionTy:
 			// Indexed strings, bytes, slices, arrays, and function values
-			// store their Keccak-256 hash in the high 32 bytes of the topic.
-			var hash common.Hash
-			copy(hash[:], topics[i][:common.HashLength])
-			reconstr = hash
+			// store the Keccak-512 hash of their encoding, which is the
+			// whole topic.
+			reconstr = common.Hash512(topics[i])
 		default:
 			// Topic is already the width of an ABI slot (64 bytes); decode directly.
 			var err error

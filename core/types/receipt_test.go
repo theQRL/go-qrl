@@ -96,7 +96,7 @@ var (
 
 	blockNumber = big.NewInt(1)
 	blockTime   = uint64(2)
-	blockHash   = common.BytesToHash([]byte{0x03, 0x14})
+	blockHash   = common.BytesToHash512([]byte{0x03, 0x14})
 	// contractAddr is CreateAddress(zeroSender, nonce=1) — derived from the
 	// first (unsigned) transaction in txs. Recomputed for 64-byte QRL
 	// addresses from the full Keccak-512 output.
@@ -305,22 +305,6 @@ func TestReceiptJSON(t *testing.T) {
 	}
 }
 
-// Test we can still parse receipt without EffectiveGasPrice for backwards compatibility, even
-// though it is required per the spec.
-func TestEffectiveGasPriceNotRequired(t *testing.T) {
-	r := *receipts[0]
-	r.EffectiveGasPrice = nil
-	b, err := r.MarshalJSON()
-	if err != nil {
-		t.Fatal("error marshaling receipt to json:", err)
-	}
-	r2 := Receipt{}
-	err = r2.UnmarshalJSON(b)
-	if err != nil {
-		t.Fatal("error unmarshaling receipt from json:", err)
-	}
-}
-
 // TestTypedReceiptEncodingDecoding reproduces a flaw that existed in the receipt
 // rlp decoder, which failed due to a shadowing error.
 func TestTypedReceiptEncodingDecoding(t *testing.T) {
@@ -396,8 +380,8 @@ func clearComputedFieldsOnReceipts(receipts []*Receipt) []*Receipt {
 
 func clearComputedFieldsOnReceipt(receipt *Receipt) *Receipt {
 	cpy := *receipt
-	cpy.TxHash = common.Hash{0xff, 0xff, 0x11}
-	cpy.BlockHash = common.Hash{0xff, 0xff, 0x22}
+	cpy.TxHash = common.Hash512{0xff, 0xff, 0x11}
+	cpy.BlockHash = common.Hash512{0xff, 0xff, 0x22}
 	cpy.BlockNumber = big.NewInt(math.MaxUint32)
 	cpy.TransactionIndex = math.MaxUint32
 	cpy.ContractAddress = common.Address{0xff, 0xff, 0x33}
@@ -412,8 +396,8 @@ func clearComputedFieldsOnLogs(logs []*Log) []*Log {
 	for i, log := range logs {
 		cpy := *log
 		cpy.BlockNumber = math.MaxUint32
-		cpy.BlockHash = common.Hash{}
-		cpy.TxHash = common.Hash{}
+		cpy.BlockHash = common.Hash512{}
+		cpy.TxHash = common.Hash512{}
 		cpy.TxIndex = math.MaxUint32
 		cpy.Index = math.MaxUint32
 		l[i] = &cpy

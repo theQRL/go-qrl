@@ -53,12 +53,12 @@ func (obj *Test) DecodeRLP(dec *rlp.Stream) error {
 			}
 			_tmp2.RequestId = _tmp3
 			// GetReceiptsRequest:
-			var _tmp4 []common.Hash
+			var _tmp4 []common.Hash512
 			if _, err := dec.List(); err != nil {
 				return err
 			}
 			for dec.MoreDataInList() {
-				var _tmp5 common.Hash
+				var _tmp5 common.Hash512
 				if err := dec.ReadBytes(_tmp5[:]); err != nil {
 					return err
 				}

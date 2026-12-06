@@ -73,7 +73,7 @@ func startSimulatedBeaconQRLService(t *testing.T, genesis *core.Genesis) (*node.
 // send enough transactions to fill multiple blocks
 func TestSimulatedBeaconSendWithdrawals(t *testing.T) {
 	var withdrawals []types.Withdrawal
-	txs := make(map[common.Hash]*types.Transaction)
+	txs := make(map[common.Hash512]*types.Transaction)
 
 	var (
 		// testWallet is a wallet to use for funding a tester account.
@@ -116,7 +116,7 @@ func TestSimulatedBeaconSendWithdrawals(t *testing.T) {
 		}
 	}
 
-	includedTxs := make(map[common.Hash]struct{})
+	includedTxs := make(map[common.Hash512]struct{})
 	var includedWithdrawals []uint64
 
 	timer := time.NewTimer(30 * time.Second)

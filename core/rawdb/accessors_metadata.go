@@ -54,7 +54,7 @@ func WriteDatabaseVersion(db qrldb.KeyValueWriter, version uint64) {
 }
 
 // ReadChainConfig retrieves the consensus settings based on the given genesis hash.
-func ReadChainConfig(db qrldb.KeyValueReader, hash common.Hash) *params.ChainConfig {
+func ReadChainConfig(db qrldb.KeyValueReader, hash common.Hash512) *params.ChainConfig {
 	data, _ := db.Get(configKey(hash))
 	if len(data) == 0 {
 		return nil
@@ -68,7 +68,7 @@ func ReadChainConfig(db qrldb.KeyValueReader, hash common.Hash) *params.ChainCon
 }
 
 // WriteChainConfig writes the chain config settings to the database.
-func WriteChainConfig(db qrldb.KeyValueWriter, hash common.Hash, cfg *params.ChainConfig) {
+func WriteChainConfig(db qrldb.KeyValueWriter, hash common.Hash512, cfg *params.ChainConfig) {
 	if cfg == nil {
 		return
 	}
@@ -83,13 +83,13 @@ func WriteChainConfig(db qrldb.KeyValueWriter, hash common.Hash, cfg *params.Cha
 
 // ReadGenesisStateSpec retrieves the genesis state specification based on the
 // given genesis (block-)hash.
-func ReadGenesisStateSpec(db qrldb.KeyValueReader, blockhash common.Hash) []byte {
+func ReadGenesisStateSpec(db qrldb.KeyValueReader, blockhash common.Hash512) []byte {
 	data, _ := db.Get(genesisStateSpecKey(blockhash))
 	return data
 }
 
 // WriteGenesisStateSpec writes the genesis state specification into the disk.
-func WriteGenesisStateSpec(db qrldb.KeyValueWriter, blockhash common.Hash, data []byte) {
+func WriteGenesisStateSpec(db qrldb.KeyValueWriter, blockhash common.Hash512, data []byte) {
 	if err := db.Put(genesisStateSpecKey(blockhash), data); err != nil {
 		log.Crit("Failed to store genesis state", "err", err)
 	}
