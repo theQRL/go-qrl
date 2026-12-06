@@ -55,6 +55,7 @@ import (
 	"github.com/theQRL/go-qrl/internal/build"
 	"github.com/theQRL/go-qrl/internal/download"
 	"github.com/theQRL/go-qrl/internal/version"
+	gqrlversion "github.com/theQRL/go-qrl/version"
 )
 
 var (
@@ -428,13 +429,30 @@ func doDockerBuildx(cmdline []string) {
 	//  - qrledger/go-qrl:alltools-release-<major>.<minor>  - Version tag publish on GitHub, Gqrl & tools
 	//  - qrledger/go-qrl:v<major>.<minor>.<patch>          - Version tag publish on GitHub, Gqrl only
 	//  - qrledger/go-qrl:alltools-v<major>.<minor>.<patch> - Version tag publish on GitHub, Gqrl & tools
+	//
+	// A pre-release (version.Meta other than "stable") is only pushed as
+	// v<major>.<minor>.<patch>-<meta> and its alltools- twin. It does not move
+	// the stable and release-<major>.<minor> tags.
 	var tags []string
 
 	switch {
 	case env.Branch == "main":
 		tags = []string{"latest"}
 	case strings.HasPrefix(env.Tag, "v0."):
-		tags = []string{"stable", fmt.Sprintf("release-%v", version.Family), "v" + version.Semantic}
+		// The git tag has to match the version constants, so that an image is
+		// never pushed under a version its binary does not report.
+		stable := gqrlversion.Meta == "stable"
+		want := "v" + version.WithMeta
+		if stable {
+			want = "v" + version.Semantic
+		}
+		if env.Tag != want {
+			log.Fatalf("git tag %q does not match the version constants, expected %q", env.Tag, want)
+		}
+		tags = []string{want}
+		if stable {
+			tags = append(tags, "stable", fmt.Sprintf("release-%v", version.Family))
+		}
 	}
 	// Need to create a mult-arch builder
 	check := exec.Command("docker", "buildx", "inspect", "multi-arch-builder")
