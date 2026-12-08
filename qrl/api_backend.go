@@ -56,9 +56,9 @@ func (b *QRLAPIBackend) CurrentBlock() *types.Header {
 	return b.qrl.blockchain.CurrentBlock()
 }
 
-func (b *QRLAPIBackend) SetHead(number uint64) {
+func (b *QRLAPIBackend) SetHead(number uint64) error {
 	b.qrl.handler.downloader.Cancel()
-	b.qrl.blockchain.SetHead(number)
+	return b.qrl.blockchain.SetHead(number)
 }
 
 func (b *QRLAPIBackend) HeaderByNumber(ctx context.Context, number rpc.BlockNumber) (*types.Header, error) {

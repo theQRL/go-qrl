@@ -423,7 +423,7 @@ func (b testBackend) AccountManager() *accounts.Manager { return nil }
 func (b testBackend) RPCGasCap() uint64                 { return 10000000 }
 func (b testBackend) RPCQRVMTimeout() time.Duration     { return time.Second }
 func (b testBackend) RPCTxFeeCap() float64              { return 0 }
-func (b testBackend) SetHead(number uint64)             {}
+func (b testBackend) SetHead(number uint64) error       { return nil }
 func (b testBackend) HeaderByNumber(ctx context.Context, number rpc.BlockNumber) (*types.Header, error) {
 	if number == rpc.LatestBlockNumber {
 		return b.chain.CurrentBlock(), nil

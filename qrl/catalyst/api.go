@@ -70,9 +70,6 @@ const (
 	// beaconUpdateWarnFrequency is the frequency at which to warn the user that
 	// the beacon client is offline.
 	beaconUpdateWarnFrequency = 5 * time.Minute
-
-	// maxReorgDepth is the maximum reorg depth accepted via forkchoiceUpdated.
-	maxReorgDepth = 32
 )
 
 // All methods provided over the engine endpoint.
@@ -86,6 +83,10 @@ var caps = []string{
 
 type ConsensusAPI struct {
 	qrl *qrl.QRL
+
+	// maxReorgDepth is the maximum reorg depth accepted via forkchoiceUpdated
+	// (0 = no limit). Configured via qrlconfig.Config.EngineMaxReorgDepth.
+	maxReorgDepth uint64
 
 	remoteBlocks *headerQueue  // Cache of remote payloads received
 	localBlocks  *payloadQueue // Cache of local payloads generated
@@ -136,6 +137,7 @@ func NewConsensusAPI(qrl *qrl.QRL) *ConsensusAPI {
 func newConsensusAPIWithoutHeartbeat(qrl *qrl.QRL) *ConsensusAPI {
 	api := &ConsensusAPI{
 		qrl:               qrl,
+		maxReorgDepth:     qrl.EngineMaxReorgDepth(),
 		remoteBlocks:      newHeaderQueue(),
 		localBlocks:       newPayloadQueue(),
 		invalidBlocksHits: make(map[common.Hash512]int),
@@ -159,13 +161,20 @@ func newConsensusAPIWithoutHeartbeat(qrl *qrl.QRL) *ConsensusAPI {
 // and return its payloadID.
 // ForkchoiceUpdatedV2 is equivalent to V1 with the addition of withdrawals in the payload attributes.
 func (api *ConsensusAPI) ForkchoiceUpdatedV2(update engine.ForkchoiceStateV1, params *engine.PayloadAttributes) (engine.ForkChoiceResponse, error) {
-	if params != nil && params.Withdrawals == nil {
-		return engine.STATUS_INVALID, engine.InvalidPayloadAttributes.With(errors.New("missing withdrawals"))
-	}
-	return api.forkchoiceUpdated(update, params, false)
+	return api.forkchoiceUpdated(update, params, api.verifyAttributesV2, false)
 }
 
-func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payloadAttributes *engine.PayloadAttributes, simulatorMode bool) (engine.ForkChoiceResponse, error) {
+// verifyAttributesV2 checks the payload attributes given to forkchoiceUpdatedV2.
+func (api *ConsensusAPI) verifyAttributesV2(params *engine.PayloadAttributes) error {
+	if params.Withdrawals == nil {
+		return engine.InvalidPayloadAttributes.With(errors.New("missing withdrawals"))
+	}
+	return nil
+}
+
+// forkchoiceUpdated applies the forkchoice state, then checks the payload
+// attributes with verify (if set) and starts building a payload.
+func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payloadAttributes *engine.PayloadAttributes, verify func(*engine.PayloadAttributes) error, simulatorMode bool) (engine.ForkChoiceResponse, error) {
 	api.forkchoiceLock.Lock()
 	defer api.forkchoiceLock.Unlock()
 
@@ -247,9 +256,9 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 		// rewind, e.g. after an unclean shutdown) is a forward move, not a reorg.
 		if current := api.qrl.BlockChain().CurrentBlock().Number.Uint64(); block.NumberU64() < current {
 			depth := current - block.NumberU64()
-			if depth >= maxReorgDepth {
+			if api.maxReorgDepth > 0 && depth >= api.maxReorgDepth {
 				log.Warn("Refusing too deep reorg", "depth", depth, "head", update.HeadBlockHash)
-				return engine.STATUS_INVALID, engine.TooDeepReorg.With(fmt.Errorf("reorg depth %d exceeds limit %d", depth, maxReorgDepth))
+				return engine.STATUS_INVALID, engine.TooDeepReorg.With(fmt.Errorf("reorg depth %d exceeds limit %d", depth, api.maxReorgDepth))
 			}
 		}
 		if !api.qrl.Synced() {
@@ -296,6 +305,13 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 	// sealed by the beacon client. The payload will be requested later, and we
 	// will replace it arbitrarily many times in between.
 	if payloadAttributes != nil {
+		// The spec checks attributes only after the forkchoice state is
+		// applied, so a rejected request still moves the head.
+		if verify != nil {
+			if err := verify(payloadAttributes); err != nil {
+				return valid(nil), err
+			}
+		}
 		args := &miner.BuildPayloadArgs{
 			Parent:       update.HeadBlockHash,
 			Timestamp:    payloadAttributes.Timestamp,
