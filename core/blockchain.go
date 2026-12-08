@@ -106,7 +106,8 @@ const (
 	// - Version 1
 	//   Initial version of the chain database. State keys, trie roots, node
 	//   references, code hashes, block hashes and transaction hashes are 512
-	//   bits wide.
+	//   bits wide. The metadata structure of freezer tables carries a
+	//   'flushOffset'.
 	BlockChainVersion uint64 = 1
 )
 
