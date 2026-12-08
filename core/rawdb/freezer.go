@@ -323,6 +323,9 @@ func (f *Freezer) TruncateTail(tail uint64) (uint64, error) {
 
 // Sync flushes all data tables to disk.
 func (f *Freezer) Sync() error {
+	f.writeLock.RLock()
+	defer f.writeLock.RUnlock()
+
 	var errs []error
 	for _, table := range f.tables {
 		if err := table.Sync(); err != nil {
