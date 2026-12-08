@@ -17,6 +17,7 @@
 package downloader
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"math/big"
@@ -257,6 +258,74 @@ func TestEmptyBlocks(t *testing.T) {
 	}
 	if got, exp := q.resultCache.countCompleted(), 10; got != exp {
 		t.Errorf("wrong processable count, got %d, exp %d", got, exp)
+	}
+}
+
+// TestDeliverStaleSlot tests that a delivery which finds one of its result
+// slots stale still pairs the remaining items with the headers they were
+// validated against.
+func TestDeliverStaleSlot(t *testing.T) {
+	q := newQueue(10, 10)
+	q.Prepare(1, FullSync)
+
+	// Schedule a batch of headers
+	headers := chain.headers()
+	hashes := make([]common.Hash512, len(headers))
+	for i, header := range headers {
+		hashes[i] = header.Hash()
+	}
+	q.Schedule(headers, hashes, 1)
+
+	peer := dummyPeer("peer-1")
+	fetchReq, _, _ := q.ReserveBodies(peer, 50)
+	if fetchReq == nil || len(fetchReq.Headers) < 3 {
+		t.Fatal("expected a body request for at least 3 headers")
+	}
+	// Complete the first requested block behind the request's back and drain
+	// it, so that its slot is stale by the time the bodies arrive
+	first := fetchReq.Headers[0].Number.Uint64()
+	res, _, err := q.resultCache.GetDeliverySlot(first)
+	if err != nil || res == nil {
+		t.Fatalf("no result slot for block %d: %v", first, err)
+	}
+	res.SetBodyDone()
+	if len(q.Results(false)) == 0 {
+		t.Fatal("expected the completed block to be drained")
+	}
+	if _, stale, _ := q.resultCache.GetDeliverySlot(first); !stale {
+		t.Fatalf("result slot for block %d should be stale", first)
+	}
+	// Deliver the bodies of all the requested blocks, each one being different
+	var (
+		hasher           = trie.NewStackTrie(nil)
+		txLists          = make([][]*types.Transaction, len(fetchReq.Headers))
+		txHashes         = make([]common.Hash512, len(fetchReq.Headers))
+		withdrawalLists  = make([][]*types.Withdrawal, len(fetchReq.Headers))
+		withdrawalHashes = make([]common.Hash512, len(fetchReq.Headers))
+	)
+	for i, header := range fetchReq.Headers {
+		block := chain.blocks[header.Number.Uint64()-1]
+		txLists[i] = block.Transactions()
+		txHashes[i] = types.DeriveSha(block.Transactions(), hasher)
+		withdrawalLists[i] = make([]*types.Withdrawal, 0)
+		withdrawalHashes[i] = types.DeriveSha(types.Withdrawals(withdrawalLists[i]), hasher)
+	}
+	accepted, err := q.DeliverBodies(peer.id, txLists, txHashes, withdrawalLists, withdrawalHashes)
+	if !errors.Is(err, errStaleDelivery) {
+		t.Fatalf("wrong delivery error, got %v, exp %v", err, errStaleDelivery)
+	}
+	if exp := len(fetchReq.Headers) - 1; accepted != exp {
+		t.Fatalf("wrong accepted count, got %d, exp %d", accepted, exp)
+	}
+	// Every remaining block must have received its own transactions
+	for _, header := range fetchReq.Headers[1:] {
+		res, stale, err := q.resultCache.GetDeliverySlot(header.Number.Uint64())
+		if err != nil || stale || res == nil {
+			t.Fatalf("no result slot for block %d: stale %v, err %v", header.Number, stale, err)
+		}
+		if got := types.DeriveSha(res.Transactions, hasher); got != header.TxHash {
+			t.Errorf("block %d: wrong transactions, got root %x, exp %x", header.Number, got, header.TxHash)
+		}
 	}
 }
 
