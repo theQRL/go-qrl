@@ -175,6 +175,8 @@ func newTable(path string, name string, readMeter metrics.Meter, writeMeter metr
 	// is detected.
 	metadata, err := newMetadata(meta)
 	if err != nil {
+		meta.Close()
+		index.Close()
 		return nil, err
 	}
 	// Create the table and repair any past inconsistency
