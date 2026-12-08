@@ -173,7 +173,7 @@ func newTable(path string, name string, readMeter metrics.Meter, writeMeter metr
 	}
 	// Load metadata from the file. The tag will be true if legacy metadata
 	// is detected.
-	metadata, err := newMetadata(meta)
+	metadata, err := newMetadata(meta, readonly)
 	if err != nil {
 		meta.Close()
 		index.Close()
