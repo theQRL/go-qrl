@@ -256,7 +256,7 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 		// rewind, e.g. after an unclean shutdown) is a forward move, not a reorg.
 		if current := api.qrl.BlockChain().CurrentBlock().Number.Uint64(); block.NumberU64() < current {
 			depth := current - block.NumberU64()
-			if api.maxReorgDepth > 0 && depth >= api.maxReorgDepth {
+			if api.maxReorgDepth > 0 && depth > api.maxReorgDepth {
 				log.Warn("Refusing too deep reorg", "depth", depth, "head", update.HeadBlockHash)
 				return engine.STATUS_INVALID, engine.TooDeepReorg.With(fmt.Errorf("reorg depth %d exceeds limit %d", depth, api.maxReorgDepth))
 			}
