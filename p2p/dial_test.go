@@ -531,6 +531,52 @@ func TestDialSchedPendingInbound(t *testing.T) {
 	})
 }
 
+// This test checks that a static node waiting in the static pool is not dialed
+// while it has a pending inbound connection, and that it can be dialed again
+// when that connection fails.
+func TestDialSchedPendingInboundStatic(t *testing.T) {
+	t.Parallel()
+
+	config := dialConfig{
+		maxActiveDials: 5,
+		maxDialPeers:   2,
+	}
+	runDialTest(t, config, []dialTestRound{
+		// All dial slots are in use, static node 0x03 waits in the pool.
+		{
+			peersAdded: []*conn{
+				{flags: dynDialedConn, node: newNode(uintID(0x01), "127.0.0.1:30303")},
+				{flags: dynDialedConn, node: newNode(uintID(0x02), "127.0.0.2:30303")},
+			},
+			update: func(d *dialScheduler) {
+				d.addStatic(newNode(uintID(0x03), "127.0.0.3:30303"))
+			},
+		},
+		// An inbound connection from 0x03 is in progress.
+		{
+			update: func(d *dialScheduler) {
+				d.inboundPending(uintID(0x03))
+			},
+		},
+		// Peer 0x01 drops, freeing a dial slot. 0x03 is not dialed
+		// because its inbound connection is still pending.
+		{
+			peersRemoved: []qnode.ID{
+				uintID(0x01),
+			},
+		},
+		// The inbound connection fails, 0x03 is dialed.
+		{
+			update: func(d *dialScheduler) {
+				d.inboundCompleted(uintID(0x03))
+			},
+			wantNewDials: []*qnode.Node{
+				newNode(uintID(0x03), "127.0.0.3:30303"),
+			},
+		},
+	})
+}
+
 // -------
 // Code below here is the framework for the tests above.
 

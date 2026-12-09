@@ -299,6 +299,12 @@ loop:
 
 		case id := <-d.addPendingCh:
 			d.pendingInbound[id] = struct{}{}
+			// Remove from static pool because the node has an inbound
+			// connection in progress.
+			task := d.static[id]
+			if task != nil && task.staticPoolIndex >= 0 {
+				d.removeFromStaticPool(task.staticPoolIndex)
+			}
 			d.log.Trace("Marked node as pending inbound", "id", id)
 
 		case id := <-d.remPendingCh:
