@@ -483,6 +483,33 @@ func TestForkchoiceUpdatedReorgDepthLimit(t *testing.T) {
 			t.Fatalf("rewind beyond reorg depth limit: have error %v, want %v", err, engine.TooDeepReorg)
 		}
 	})
+	t.Run("at limit", func(t *testing.T) {
+		n, qrlservice := startQRLService(t, genesis, blocks, func(cfg *qrlconfig.Config) {
+			cfg.EngineMaxReorgDepth = 5
+		})
+		defer n.Close()
+
+		api := newConsensusAPIWithoutHeartbeat(qrlservice)
+
+		// Rewinding one block more than the limit is refused.
+		over := engine.ForkchoiceStateV1{HeadBlockHash: blocks[3].Hash()}
+		_, err := api.ForkchoiceUpdatedV2(over, nil)
+		var apiErr *engine.EngineAPIError
+		if !errors.As(err, &apiErr) || apiErr.ErrorCode() != engine.TooDeepReorg.ErrorCode() {
+			t.Fatalf("rewind beyond reorg depth limit: have error %v, want %v", err, engine.TooDeepReorg)
+		}
+		if head := qrlservice.BlockChain().CurrentBlock().Number.Uint64(); head != blocks[9].NumberU64() {
+			t.Fatalf("chain head moved by refused rewind: have %d, want %d", head, blocks[9].NumberU64())
+		}
+		// Rewinding by exactly the limit is accepted.
+		exact := engine.ForkchoiceStateV1{HeadBlockHash: blocks[4].Hash()}
+		if _, err := api.ForkchoiceUpdatedV2(exact, nil); err != nil {
+			t.Fatalf("rewind at reorg depth limit failed: %v", err)
+		}
+		if head := qrlservice.BlockChain().CurrentBlock().Number.Uint64(); head != blocks[4].NumberU64() {
+			t.Fatalf("chain head not rewound: have %d, want %d", head, blocks[4].NumberU64())
+		}
+	})
 	t.Run("unlimited", func(t *testing.T) {
 		n, qrlservice := startQRLService(t, genesis, blocks, func(cfg *qrlconfig.Config) {
 			cfg.EngineMaxReorgDepth = 0 // no limit
