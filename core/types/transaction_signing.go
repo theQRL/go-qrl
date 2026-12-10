@@ -161,21 +161,12 @@ func (s ZondSigner) Sender(tx *Transaction) (common.Address, error) {
 		return common.Address{}, err
 	}
 
-	ok := false
 	switch pqcryptodesc.Type() {
 	case byte(wallettype.ML_DSA_87):
-		ok, err = pqcrypto.MLDSA87VerifySignature(sig, msg.Bytes(), pk, pqcryptodesc)
-		if err != nil {
-			return common.Address{}, err
-		}
+		return pqcrypto.MLDSA87VerifyAndDeriveAddress(sig, msg.Bytes(), pk, pqcryptodesc)
 	default:
 		return common.Address{}, fmt.Errorf("unsupported wallet type in descriptor: %v", pqcryptodesc.Type())
 	}
-	if !ok {
-		return common.Address{}, fmt.Errorf("%w: verification failed", pqcrypto.ErrBadSignature)
-	}
-
-	return pqcrypto.PublicKeyAndDescriptorToAddress(tx.RawPublicKeyValue(), pqcryptodesc)
 }
 
 func (s ZondSigner) Equal(s2 Signer) bool {

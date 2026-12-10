@@ -354,3 +354,32 @@ func TestZondSigner_Sender(t *testing.T) {
 		}
 	})
 }
+
+func BenchmarkZondSignerSender(b *testing.B) {
+	w, err := wallet.Generate(wallet.ML_DSA_87)
+	if err != nil {
+		b.Fatal(err)
+	}
+	signer := NewZondSigner(big.NewInt(7))
+	addr := common.Address(w.GetAddress())
+	signed, err := SignTx(NewTx(&DynamicFeeTx{
+		ChainID:   big.NewInt(7),
+		Nonce:     0,
+		GasTipCap: common.Big1,
+		GasFeeCap: common.Big1,
+		Gas:       21000,
+		To:        &addr,
+		Value:     common.Big0,
+	}), signer, w)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		if _, err := signer.Sender(signed); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

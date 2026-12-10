@@ -133,6 +133,24 @@ func TestMLDSA87VerifyOutputIsolation(t *testing.T) {
 	}
 }
 
+func TestXMSSVerifyOutputIsolation(t *testing.T) {
+	message, signature, extendedPK := xmssVerifyVector(t)
+	input := newXMSSVerifyInput(message, signature, extendedPK)
+	first, err := new(xmssVerify).Run(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first[len(first)-1] = 0
+
+	second, err := new(xmssVerify).Run(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second[len(second)-1] != 1 {
+		t.Fatalf("mutating one success result changed a later result: %x", second)
+	}
+}
+
 func TestMLDSA87VerifyLayout(t *testing.T) {
 	if mldsa87VerifyDigestLength != 64 {
 		t.Fatalf("digest length %d, want 64", mldsa87VerifyDigestLength)

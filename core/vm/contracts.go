@@ -281,7 +281,7 @@ func (*xmssVerify) Run(input []byte) ([]byte, error) {
 	if !verifyLegacyXMSS(input[xmssVerifyMessageLengthSize:messageEnd], input[messageEnd:keyStart], input[keyStart:]) {
 		return nil, nil
 	}
-	return trueWord, nil
+	return common.CopyBytes(trueWord), nil
 }
 
 // verifyLegacyXMSS mirrors qrllib's XmssBase::verify together with the argument
