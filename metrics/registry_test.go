@@ -44,7 +44,7 @@ func TestRegistry(t *testing.T) {
 		if name != "foo" {
 			t.Fatal(name)
 		}
-		if _, ok := iface.(Counter); !ok {
+		if _, ok := iface.(*Counter); !ok {
 			t.Fatal(iface)
 		}
 	})
@@ -70,7 +70,7 @@ func TestRegistryDuplicate(t *testing.T) {
 	i := 0
 	r.Each(func(name string, iface any) {
 		i++
-		if _, ok := iface.(Counter); !ok {
+		if _, ok := iface.(*Counter); !ok {
 			t.Fatal(iface)
 		}
 	})
@@ -82,11 +82,11 @@ func TestRegistryDuplicate(t *testing.T) {
 func TestRegistryGet(t *testing.T) {
 	r := NewRegistry()
 	r.Register("foo", NewCounter())
-	if count := r.Get("foo").(Counter).Snapshot().Count(); count != 0 {
+	if count := r.Get("foo").(*Counter).Snapshot().Count(); count != 0 {
 		t.Fatal(count)
 	}
-	r.Get("foo").(Counter).Inc(1)
-	if count := r.Get("foo").(Counter).Snapshot().Count(); count != 1 {
+	r.Get("foo").(*Counter).Inc(1)
+	if count := r.Get("foo").(*Counter).Snapshot().Count(); count != 1 {
 		t.Fatal(count)
 	}
 }
@@ -97,7 +97,7 @@ func TestRegistryGetOrRegister(t *testing.T) {
 	// First metric wins with GetOrRegister
 	_ = r.GetOrRegister("foo", NewCounter())
 	m := r.GetOrRegister("foo", NewGauge())
-	if _, ok := m.(Counter); !ok {
+	if _, ok := m.(*Counter); !ok {
 		t.Fatal(m)
 	}
 
@@ -107,7 +107,7 @@ func TestRegistryGetOrRegister(t *testing.T) {
 		if name != "foo" {
 			t.Fatal(name)
 		}
-		if _, ok := iface.(Counter); !ok {
+		if _, ok := iface.(*Counter); !ok {
 			t.Fatal(iface)
 		}
 	})
@@ -122,7 +122,7 @@ func TestRegistryGetOrRegisterWithLazyInstantiation(t *testing.T) {
 	// First metric wins with GetOrRegister
 	_ = r.GetOrRegister("foo", NewCounter)
 	m := r.GetOrRegister("foo", NewGauge)
-	if _, ok := m.(Counter); !ok {
+	if _, ok := m.(*Counter); !ok {
 		t.Fatal(m)
 	}
 
@@ -132,7 +132,7 @@ func TestRegistryGetOrRegisterWithLazyInstantiation(t *testing.T) {
 		if name != "foo" {
 			t.Fatal(name)
 		}
-		if _, ok := iface.(Counter); !ok {
+		if _, ok := iface.(*Counter); !ok {
 			t.Fatal(iface)
 		}
 	})

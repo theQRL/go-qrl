@@ -32,7 +32,6 @@ import (
 	"github.com/theQRL/go-qrl/internal/debug"
 	"github.com/theQRL/go-qrl/internal/flags"
 	"github.com/theQRL/go-qrl/log"
-	"github.com/theQRL/go-qrl/metrics"
 	"github.com/theQRL/go-qrl/node"
 	"github.com/theQRL/go-qrl/qrl/downloader"
 
@@ -276,12 +275,6 @@ func prepare(ctx *cli.Context) {
 			ctx.Set(utils.CacheFlag.Name, strconv.Itoa(4096))
 		}
 	}
-
-	// Start metrics export if enabled
-	utils.SetupMetrics(ctx)
-
-	// Start system runtime metrics collection
-	go metrics.CollectProcessMetrics(3 * time.Second)
 }
 
 // gqrl is the main entry point into the system if no special subcommand is run.

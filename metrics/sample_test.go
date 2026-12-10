@@ -104,7 +104,7 @@ func TestExpDecaySample(t *testing.T) {
 		if have, want := snap.Size(), min(tc.updates, tc.reservoirSize); have != want {
 			t.Errorf("have %d want %d", have, want)
 		}
-		values := snap.(*sampleSnapshot).values
+		values := snap.values
 		if have, want := len(values), min(tc.updates, tc.reservoirSize); have != want {
 			t.Errorf("have %d want %d", have, want)
 		}
@@ -129,8 +129,7 @@ func TestExpDecaySampleNanosecondRegression(t *testing.T) {
 	for range 100 {
 		sw.Update(20)
 	}
-	s := sw.Snapshot()
-	v := s.(*sampleSnapshot).values
+	v := sw.Snapshot().values
 	avg := float64(0)
 	for i := range v {
 		avg += float64(v[i])
@@ -184,7 +183,7 @@ func TestUniformSample(t *testing.T) {
 	if size := s.Size(); size != 100 {
 		t.Errorf("s.Size(): 100 != %v\n", size)
 	}
-	values := s.(*sampleSnapshot).values
+	values := s.values
 
 	if l := len(values); l != 100 {
 		t.Errorf("len(s.Values()): 100 != %v\n", l)
@@ -202,8 +201,7 @@ func TestUniformSampleIncludesTail(t *testing.T) {
 	for i := range max {
 		sw.Update(int64(i))
 	}
-	s := sw.Snapshot()
-	v := s.(*sampleSnapshot).values
+	v := sw.Snapshot().values
 	sum := 0
 	exp := (max - 1) * max / 2
 	for i := range v {
@@ -244,7 +242,7 @@ func benchmarkSample(b *testing.B, s Sample) {
 	b.Logf("GC cost: %d ns/op", int(memStats.PauseTotalNs-pauseTotalNs)/b.N)
 }
 
-func testExpDecaySampleStatistics(t *testing.T, s SampleSnapshot) {
+func testExpDecaySampleStatistics(t *testing.T, s *sampleSnapshot) {
 	if count := s.Count(); count != 10000 {
 		t.Errorf("s.Count(): 10000 != %v\n", count)
 	}
@@ -272,7 +270,7 @@ func testExpDecaySampleStatistics(t *testing.T, s SampleSnapshot) {
 	}
 }
 
-func testUniformSampleStatistics(t *testing.T, s SampleSnapshot) {
+func testUniformSampleStatistics(t *testing.T, s *sampleSnapshot) {
 	if count := s.Count(); count != 10000 {
 		t.Errorf("s.Count(): 10000 != %v\n", count)
 	}
