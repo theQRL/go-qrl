@@ -8,6 +8,7 @@ import (
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 	cryptomldsa87 "github.com/theQRL/go-qrllib/crypto/ml_dsa_87"
 	libwallet "github.com/theQRL/go-qrllib/wallet"
+	walletcommon "github.com/theQRL/go-qrllib/wallet/common"
 	"github.com/theQRL/go-qrllib/wallet/common/descriptor"
 	walletmldsa87 "github.com/theQRL/go-qrllib/wallet/ml_dsa_87"
 )
@@ -37,15 +38,9 @@ func PublicKeyAndDescriptorToAddress(pk []byte, d descriptor.Descriptor) (common
 	return addr, nil
 }
 
-func MLDSA87VerifySignature(sig []byte, msg []byte, pk []byte, desc descriptor.Descriptor) (bool, error) {
-	// walletmldsa87.Verify would panic on bad length
-	if l := len(sig); l != cryptomldsa87.CRYPTO_BYTES {
+func verifyMLDSA87(sig []byte, msg []byte, pk []byte, desc descriptor.Descriptor) (bool, error) {
+	if len(sig) != cryptomldsa87.CRYPTO_BYTES {
 		return false, fmt.Errorf("%w: bad length", ErrBadSignature)
-	}
-
-	pk87, err := walletmldsa87.BytesToPK(pk)
-	if err != nil {
-		return false, err
 	}
 
 	mlDesc, err := walletmldsa87.NewMLDSA87DescriptorFromDescriptor(desc)
@@ -53,7 +48,41 @@ func MLDSA87VerifySignature(sig []byte, msg []byte, pk []byte, desc descriptor.D
 		return false, err
 	}
 
-	return walletmldsa87.Verify(msg, sig, &pk87, mlDesc), nil
+	pubKey, err := cryptomldsa87.ParsePublicKey(pk)
+	if err != nil {
+		return false, err
+	}
+
+	var ctx [walletcommon.SigningContextSize]byte
+	copy(ctx[:], walletcommon.SigningContextPrefix[:])
+	ctx[len(walletcommon.SigningContextPrefix)] = walletcommon.SigningContextVersion
+	copy(ctx[len(walletcommon.SigningContextPrefix)+1:], mlDesc[:])
+
+	signature := [cryptomldsa87.CRYPTO_BYTES]byte(sig)
+	return cryptomldsa87.Verify(ctx[:], msg, signature, pubKey), nil
+}
+
+func MLDSA87VerifySignature(sig []byte, msg []byte, pk []byte, desc descriptor.Descriptor) (bool, error) {
+	return verifyMLDSA87(sig, msg, pk, desc)
+}
+
+// MLDSA87VerifyAndDeriveAddress verifies an ML-DSA-87 signature and derives the
+// signer address in a single pass, avoiding redundant public key and descriptor
+// validation on the transaction verification hot path.
+func MLDSA87VerifyAndDeriveAddress(sig []byte, msg []byte, pk []byte, desc descriptor.Descriptor) (common.Address, error) {
+	ok, err := verifyMLDSA87(sig, msg, pk, desc)
+	if err != nil {
+		return common.Address{}, err
+	}
+	if !ok {
+		return common.Address{}, fmt.Errorf("%w: verification failed", ErrBadSignature)
+	}
+	// verifyMLDSA87 already validated that desc is a valid ML-DSA-87 descriptor
+	// and pk has CRYPTO_PUBLIC_KEY_BYTES length.
+	addrBytes := walletcommon.UnsafeGetAddress(pk, desc)
+	var addr common.Address
+	copy(addr[:], addrBytes[:])
+	return addr, nil
 }
 
 func MLDSA87VerifySignatureWithDefaultDescriptor(sig []byte, msg []byte, pk []byte) (bool, error) {
