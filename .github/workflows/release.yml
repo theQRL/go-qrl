@@ -133,7 +133,7 @@ jobs:
 
   publish-darwin-amd64:
     needs: create-release
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -158,7 +158,7 @@ jobs:
 
   publish-alltools-darwin-amd64:
     needs: create-release
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -187,7 +187,7 @@ jobs:
 
   publish-darwin-arm64:
     needs: create-release
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -212,7 +212,7 @@ jobs:
 
   publish-alltools-darwin-arm64:
     needs: create-release
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
