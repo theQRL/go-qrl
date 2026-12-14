@@ -38,6 +38,9 @@ func (c Config) MarshalTOML() (interface{}, error) {
 		Preimages               bool
 		FilterLogCacheSize      int
 		LogQueryLimit           int
+		LogMaxResults           int `toml:",omitempty"`
+		LogMaxBytes             int `toml:",omitempty"`
+		LogMaxConcurrent        int `toml:",omitempty"`
 		Miner                   miner.Config
 		TxPool                  legacypool.Config
 		GPO                     gasprice.Config
@@ -72,6 +75,9 @@ func (c Config) MarshalTOML() (interface{}, error) {
 	enc.Preimages = c.Preimages
 	enc.FilterLogCacheSize = c.FilterLogCacheSize
 	enc.LogQueryLimit = c.LogQueryLimit
+	enc.LogMaxResults = c.LogMaxResults
+	enc.LogMaxBytes = c.LogMaxBytes
+	enc.LogMaxConcurrent = c.LogMaxConcurrent
 	enc.Miner = c.Miner
 	enc.TxPool = c.TxPool
 	enc.GPO = c.GPO
@@ -110,6 +116,9 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
 		Preimages               *bool
 		FilterLogCacheSize      *int
 		LogQueryLimit           *int
+		LogMaxResults           *int `toml:",omitempty"`
+		LogMaxBytes             *int `toml:",omitempty"`
+		LogMaxConcurrent        *int `toml:",omitempty"`
 		Miner                   *miner.Config
 		TxPool                  *legacypool.Config
 		GPO                     *gasprice.Config
@@ -190,6 +199,15 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
 	}
 	if dec.LogQueryLimit != nil {
 		c.LogQueryLimit = *dec.LogQueryLimit
+	}
+	if dec.LogMaxResults != nil {
+		c.LogMaxResults = *dec.LogMaxResults
+	}
+	if dec.LogMaxBytes != nil {
+		c.LogMaxBytes = *dec.LogMaxBytes
+	}
+	if dec.LogMaxConcurrent != nil {
+		c.LogMaxConcurrent = *dec.LogMaxConcurrent
 	}
 	if dec.Miner != nil {
 		c.Miner = *dec.Miner

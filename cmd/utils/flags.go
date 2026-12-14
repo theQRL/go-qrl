@@ -438,6 +438,24 @@ var (
 		Value:    qrlconfig.Defaults.LogQueryLimit,
 		Category: flags.APICategory,
 	}
+	RPCGlobalLogMaxResultsFlag = &cli.IntFlag{
+		Name:     "rpc.logmaxresults",
+		Usage:    "Maximum number of logs returned by a single qrl_getLogs/qrl_getFilterLogs query (0 = unlimited)",
+		Value:    qrlconfig.Defaults.LogMaxResults,
+		Category: flags.APICategory,
+	}
+	RPCGlobalLogMaxBytesFlag = &cli.IntFlag{
+		Name:     "rpc.logmaxbytes",
+		Usage:    "Maximum estimated JSON response bytes returned by a single qrl_getLogs/qrl_getFilterLogs query (0 = unlimited)",
+		Value:    qrlconfig.Defaults.LogMaxBytes,
+		Category: flags.APICategory,
+	}
+	RPCGlobalLogMaxConcurrentFlag = &cli.IntFlag{
+		Name:     "rpc.logmaxconcurrent",
+		Usage:    "Maximum number of concurrent qrl_getLogs/qrl_getFilterLogs queries executed at once (0 = unlimited)",
+		Value:    qrlconfig.Defaults.LogMaxConcurrent,
+		Category: flags.APICategory,
+	}
 	RPCGlobalRangeLimitFlag = &cli.Uint64Flag{
 		Name:     "rpc.rangelimit",
 		Usage:    "Maximum block range (end - begin) allowed for range queries (0 = unlimited)",
@@ -1507,6 +1525,15 @@ func SetQRLConfig(ctx *cli.Context, stack *node.Node, cfg *qrlconfig.Config) {
 	if ctx.IsSet(RPCGlobalLogQueryLimit.Name) {
 		cfg.LogQueryLimit = ctx.Int(RPCGlobalLogQueryLimit.Name)
 	}
+	if ctx.IsSet(RPCGlobalLogMaxResultsFlag.Name) {
+		cfg.LogMaxResults = ctx.Int(RPCGlobalLogMaxResultsFlag.Name)
+	}
+	if ctx.IsSet(RPCGlobalLogMaxBytesFlag.Name) {
+		cfg.LogMaxBytes = ctx.Int(RPCGlobalLogMaxBytesFlag.Name)
+	}
+	if ctx.IsSet(RPCGlobalLogMaxConcurrentFlag.Name) {
+		cfg.LogMaxConcurrent = ctx.Int(RPCGlobalLogMaxConcurrentFlag.Name)
+	}
 	if !ctx.Bool(SnapshotFlag.Name) || cfg.SnapshotCache == 0 {
 		// If snap-sync is requested, this flag is also required
 		if cfg.SyncMode == downloader.SnapSync {
@@ -1690,9 +1717,12 @@ func RegisterGraphQLService(stack *node.Node, backend qrlapi.Backend, filterSyst
 // RegisterFilterAPI adds the qrl log filtering RPC API to the node.
 func RegisterFilterAPI(stack *node.Node, backend qrlapi.Backend, qrlcfg *qrlconfig.Config) *filters.FilterSystem {
 	filterSystem := filters.NewFilterSystem(backend, filters.Config{
-		LogCacheSize:  qrlcfg.FilterLogCacheSize,
-		LogQueryLimit: qrlcfg.LogQueryLimit,
-		RangeLimit:    qrlcfg.RangeLimit,
+		LogCacheSize:     qrlcfg.FilterLogCacheSize,
+		LogQueryLimit:    qrlcfg.LogQueryLimit,
+		RangeLimit:       qrlcfg.RangeLimit,
+		LogMaxResults:    qrlcfg.LogMaxResults,
+		LogMaxBytes:      qrlcfg.LogMaxBytes,
+		LogMaxConcurrent: qrlcfg.LogMaxConcurrent,
 	})
 	stack.RegisterAPIs([]rpc.API{{
 		Namespace: "qrl",
