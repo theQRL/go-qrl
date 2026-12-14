@@ -38,9 +38,9 @@ func (c Config) MarshalTOML() (interface{}, error) {
 		Preimages               bool
 		FilterLogCacheSize      int
 		LogQueryLimit           int
-		LogMaxResults           int `toml:",omitempty"`
-		LogMaxBytes             int `toml:",omitempty"`
-		LogMaxConcurrent        int `toml:",omitempty"`
+		LogMaxResults           int
+		LogMaxBytes             int
+		LogMaxConcurrent        int
 		Miner                   miner.Config
 		TxPool                  legacypool.Config
 		GPO                     gasprice.Config
@@ -116,9 +116,9 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
 		Preimages               *bool
 		FilterLogCacheSize      *int
 		LogQueryLimit           *int
-		LogMaxResults           *int `toml:",omitempty"`
-		LogMaxBytes             *int `toml:",omitempty"`
-		LogMaxConcurrent        *int `toml:",omitempty"`
+		LogMaxResults           *int
+		LogMaxBytes             *int
+		LogMaxConcurrent        *int
 		Miner                   *miner.Config
 		TxPool                  *legacypool.Config
 		GPO                     *gasprice.Config

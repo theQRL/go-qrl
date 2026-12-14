@@ -678,6 +678,7 @@ func TestLogMaxConcurrent(t *testing.T) {
 type reproLogBackend struct {
 	*testBackend
 	getLogsCalls atomic.Int64
+	maxBlock     atomic.Uint64
 }
 
 // GetLogs mirrors the 504-block stress dataset that OOM-killed a 3 GiB node:
@@ -686,6 +687,12 @@ type reproLogBackend struct {
 // blocks 468..477: 8,000 x 3-topic logs each (80,000 logs, ~88 MB JSON)
 func (b *reproLogBackend) GetLogs(ctx context.Context, hash common.Hash512, number uint64) ([][]*types.Log, error) {
 	b.getLogsCalls.Add(1)
+	for {
+		prev := b.maxBlock.Load()
+		if number <= prev || b.maxBlock.CompareAndSwap(prev, number) {
+			break
+		}
+	}
 	addr := common.BytesToAddress([]byte("contract"))
 	t0 := common.BytesToRightAlignedLogTopic([]byte("topic0"))
 	t1 := common.BytesToRightAlignedLogTopic([]byte("topic1"))
@@ -751,13 +758,14 @@ func TestGetLogsReproducerConcurrentBounded(t *testing.T) {
 			t.Fatalf("expected -32005 limit error, got %v", err)
 		}
 	}
-	// Each query aborts around block 20 (well before block 504); cached blocks mean few backend calls.
-	if calls := rb.getLogsCalls.Load(); calls > 40 {
-		t.Fatalf("expected early abort well before scanning 504 blocks, got %d backend GetLogs calls", calls)
+	// Each query aborts around block 20-23 (well before block 504), independent of cache timing.
+	if got := rb.maxBlock.Load(); got > 30 {
+		t.Fatalf("expected early abort well before scanning 504 blocks, reached block %d", got)
 	}
 
 	// 2. Byte cap alone (LogMaxResults=0, LogMaxBytes=25 MB) must also abort early.
 	rb.getLogsCalls.Store(0)
+	rb.maxBlock.Store(0)
 	sysBytesOnly := NewFilterSystem(rb, Config{
 		LogMaxResults:    0,
 		LogMaxBytes:      25_000_000,
@@ -769,7 +777,7 @@ func TestGetLogsReproducerConcurrentBounded(t *testing.T) {
 	if err == nil || !errors.As(err, &re) || re.ErrorCode() != -32005 {
 		t.Fatalf("expected byte-limit -32005 error, got %v", err)
 	}
-	if calls := rb.getLogsCalls.Load(); calls > 30 {
-		t.Fatalf("expected byte-cap early abort within <= 30 block reads, got %d", calls)
+	if got := rb.maxBlock.Load(); got > 30 {
+		t.Fatalf("expected byte-cap early abort by block <= 30, reached block %d", got)
 	}
 }

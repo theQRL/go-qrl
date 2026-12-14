@@ -123,13 +123,13 @@ type Config struct {
 	LogQueryLimit int
 
 	// LogMaxResults limits the maximum number of logs returned by a single log query (0 = unlimited).
-	LogMaxResults int `toml:",omitempty"`
+	LogMaxResults int
 
 	// LogMaxBytes limits the maximum estimated JSON response bytes for a single log query (0 = unlimited).
-	LogMaxBytes int `toml:",omitempty"`
+	LogMaxBytes int
 
 	// LogMaxConcurrent limits the maximum number of concurrent log queries executed at once (0 = unlimited).
-	LogMaxConcurrent int `toml:",omitempty"`
+	LogMaxConcurrent int
 
 	// Mining options
 	Miner miner.Config
