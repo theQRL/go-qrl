@@ -94,10 +94,13 @@ var (
 )
 
 const (
-	bodyCacheLimit     = 256
-	blockCacheLimit    = 256
-	receiptsCacheLimit = 32
-	TriesInMemory      = 128
+	bodyCacheLimit       = 256
+	bodyCacheMaxBytes    = 64 * 1024 * 1024
+	bodyRLPCacheMaxBytes = 64 * 1024 * 1024
+	blockCacheLimit      = 256
+	blockCacheMaxBytes   = 64 * 1024 * 1024
+	receiptsCacheLimit   = 32
+	TriesInMemory        = 128
 
 	// BlockChainVersion ensures that an incompatible database forces a resync from scratch.
 	//
@@ -218,10 +221,10 @@ type BlockChain struct {
 	currentFinalBlock atomic.Pointer[types.Header] // Latest (consensus) finalized block
 	currentSafeBlock  atomic.Pointer[types.Header] // Latest (consensus) safe block
 
-	bodyCache     *lru.Cache[common.Hash512, *types.Body]
-	bodyRLPCache  *lru.Cache[common.Hash512, rlp.RawValue]
+	bodyCache     *lru.WeightedCache[common.Hash512, *types.Body]
+	bodyRLPCache  *lru.WeightedCache[common.Hash512, rlp.RawValue]
 	receiptsCache *lru.Cache[common.Hash512, []*types.Receipt]
-	blockCache    *lru.Cache[common.Hash512, *types.Block]
+	blockCache    *lru.WeightedCache[common.Hash512, *types.Block]
 
 	wg            sync.WaitGroup //
 	quit          chan struct{}  // shutdown signal, closed in Stop.
@@ -271,10 +274,10 @@ func NewBlockChain(db qrldb.Database, cacheConfig *CacheConfig, genesis *Genesis
 		triegc:        prque.New[int64, common.Hash512](nil),
 		quit:          make(chan struct{}),
 		chainmu:       syncx.NewClosableMutex(),
-		bodyCache:     lru.NewCache[common.Hash512, *types.Body](bodyCacheLimit),
-		bodyRLPCache:  lru.NewCache[common.Hash512, rlp.RawValue](bodyCacheLimit),
+		bodyCache:     lru.NewWeightedCache[common.Hash512, *types.Body](bodyCacheLimit, bodyCacheMaxBytes, bodyCacheWeight),
+		bodyRLPCache:  lru.NewWeightedCache[common.Hash512, rlp.RawValue](bodyCacheLimit, bodyRLPCacheMaxBytes, rawRLPWeight),
 		receiptsCache: lru.NewCache[common.Hash512, []*types.Receipt](receiptsCacheLimit),
-		blockCache:    lru.NewCache[common.Hash512, *types.Block](blockCacheLimit),
+		blockCache:    lru.NewWeightedCache[common.Hash512, *types.Block](blockCacheLimit, blockCacheMaxBytes, blockCacheWeight),
 		engine:        engine,
 		vmConfig:      vmConfig,
 	}
@@ -2263,4 +2266,27 @@ func (bc *BlockChain) SetTrieFlushInterval(interval time.Duration) {
 // GetTrieFlushInterval gets the in-memroy tries flush interval
 func (bc *BlockChain) GetTrieFlushInterval() time.Duration {
 	return time.Duration(bc.flushInterval.Load())
+}
+
+func blockCacheWeight(b *types.Block) uint64 {
+	if b == nil {
+		return 0
+	}
+	return uint64(b.Size())
+}
+
+func bodyCacheWeight(b *types.Body) uint64 {
+	if b == nil {
+		return 0
+	}
+	var size uint64 = 256
+	for _, tx := range b.Transactions {
+		size += uint64(tx.Size())
+	}
+	size += uint64(len(b.Withdrawals)) * 128
+	return size
+}
+
+func rawRLPWeight(v rlp.RawValue) uint64 {
+	return uint64(len(v))
 }
