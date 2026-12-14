@@ -288,6 +288,15 @@ func (db *Database) Journal(root common.Hash512) error {
 	return pdb.Journal(root)
 }
 
+// BufferSize returns the configured pathdb node buffer size in bytes (0 for non-path schemes).
+func (db *Database) BufferSize() int {
+	pdb, ok := db.backend.(*pathdb.Database)
+	if !ok {
+		return 0
+	}
+	return pdb.BufferSize()
+}
+
 // SetBufferSize sets the node buffer size to the provided value(in bytes).
 // It's only supported by path-based database and will return an error for
 // others.

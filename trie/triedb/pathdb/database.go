@@ -413,11 +413,22 @@ func (db *Database) Initialized(genesisRoot common.Hash512) bool {
 	return inited
 }
 
+// BufferSize returns the configured node buffer size in bytes.
+func (db *Database) BufferSize() int {
+	db.lock.RLock()
+	defer db.lock.RUnlock()
+
+	return db.bufferSize
+}
+
 // SetBufferSize sets the node buffer size to the provided value(in bytes).
 func (db *Database) SetBufferSize(size int) error {
 	db.lock.Lock()
 	defer db.lock.Unlock()
 
+	if size < 0 {
+		size = 0
+	}
 	if size > maxBufferSize {
 		log.Info("Capped node buffer size", "provided", common.StorageSize(size), "adjusted", common.StorageSize(maxBufferSize))
 		size = maxBufferSize
