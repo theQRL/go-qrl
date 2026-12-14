@@ -270,7 +270,10 @@ func (b *QRLAPIBackend) SubscribeLogsEvent(ch chan<- []*types.Log) event.Subscri
 }
 
 func (b *QRLAPIBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
-	return b.qrl.txPool.Add([]*types.Transaction{signedTx}, true, false)[0]
+	// Submit RPC transactions as remote so arbitrary callers cannot bypass
+	// txpool slot/queue/eviction limits or bloat the local journal; operators
+	// can still grant local privileges explicitly via --txpool.locals.
+	return b.qrl.txPool.Add([]*types.Transaction{signedTx}, false, false)[0]
 }
 
 func (b *QRLAPIBackend) GetPoolTransactions() (types.Transactions, error) {

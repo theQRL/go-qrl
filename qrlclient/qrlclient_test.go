@@ -754,6 +754,7 @@ func sendTransaction(zc *Client) error {
 		To:        &common.Address{2},
 		Value:     big.NewInt(1),
 		Gas:       22000,
+		GasTipCap: big.NewInt(params.Shor),
 		GasFeeCap: big.NewInt(100000000000),
 	})
 	if err != nil {
