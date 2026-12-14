@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"math/big"
+	"slices"
 	"time"
 
 	qrl "github.com/theQRL/go-qrl"
@@ -273,7 +274,15 @@ func (b *QRLAPIBackend) SendTx(ctx context.Context, signedTx *types.Transaction)
 	// Submit RPC transactions as remote so arbitrary callers cannot bypass
 	// txpool slot/queue/eviction limits or bloat the local journal; operators
 	// can still grant local privileges explicitly via --txpool.locals.
-	return b.qrl.txPool.Add([]*types.Transaction{signedTx}, false, false)[0]
+	//
+	// The pool checks the minimum tip against the flag passed here before it
+	// looks at its own set of local accounts, so a sender that is already
+	// local has to be submitted as such to keep its fee exemption.
+	local := false
+	if from, err := types.Sender(types.NewZondSigner(b.ChainConfig().ChainID), signedTx); err == nil {
+		local = slices.Contains(b.qrl.txPool.Locals(), from)
+	}
+	return b.qrl.txPool.Add([]*types.Transaction{signedTx}, local, false)[0]
 }
 
 func (b *QRLAPIBackend) GetPoolTransactions() (types.Transactions, error) {
