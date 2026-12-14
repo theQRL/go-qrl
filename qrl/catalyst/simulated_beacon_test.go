@@ -104,8 +104,10 @@ func TestSimulatedBeaconSendWithdrawals(t *testing.T) {
 
 	// generate a bunch of transactions
 	signer := types.NewZondSigner(qrlService.BlockChain().Config().ChainID)
+	tipCap := big.NewInt(params.Shor)
+	feeCap := new(big.Int).Add(big.NewInt(params.InitialBaseFee), tipCap)
 	for i := range 20 {
-		tx, err := types.SignTx(types.NewTx(&types.DynamicFeeTx{Nonce: uint64(i), To: &common.Address{}, Value: big.NewInt(1000), Gas: params.TxGas, GasFeeCap: big.NewInt(params.InitialBaseFee), Data: nil}), signer, testWallet)
+		tx, err := types.SignTx(types.NewTx(&types.DynamicFeeTx{Nonce: uint64(i), To: &common.Address{}, Value: big.NewInt(1000), Gas: params.TxGas, GasTipCap: tipCap, GasFeeCap: feeCap, Data: nil}), signer, testWallet)
 		if err != nil {
 			t.Fatalf("error signing transaction, err=%v", err)
 		}
