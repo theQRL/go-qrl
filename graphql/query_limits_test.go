@@ -24,6 +24,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/qrl/filters"
 )
 
@@ -80,24 +81,38 @@ func TestGraphQLFragmentExpansionRejectedBeforeExecution(t *testing.T) {
 func TestGraphQLInputExpansion(t *testing.T) {
 	backend := &budgetBackend{blocks: 1, txs: 1}
 	h := budgetTestHandler(t, backend, filters.Config{LogMaxConcurrent: 1})
-	query := `query Q($filter:FilterCriteria!){`
-	for i := 0; i < 50; i++ {
-		query += fmt.Sprintf("a%d:logs(filter:$filter){data} ", i)
+	addresses := make([]string, 1000)
+	address := testutil.LoadAccount(t, "dave").Address
+	for i := range addresses {
+		addresses[i] = address
 	}
-	query += `}`
-	body, _ := json.Marshal(map[string]any{
-		"query": query,
-		"variables": map[string]any{"filter": map[string]any{
-			"addresses": []string{strings.Repeat("a", 200000)},
-		}},
-	})
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/graphql", strings.NewReader(string(body))))
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "input expansion budget") {
-		t.Fatalf("amplified arguments accepted: %s", w.Body)
-	}
-	if backend.headerCalls.Load() != 0 {
-		t.Fatal("argument expansion reached the backend")
+	for _, aliases := range []int{1, 50} {
+		query := `query Q($filter:FilterCriteria!){`
+		for i := 0; i < aliases; i++ {
+			query += fmt.Sprintf("a%d:logs(filter:$filter){data} ", i)
+		}
+		query += `}`
+		body, _ := json.Marshal(map[string]any{
+			"query": query,
+			"variables": map[string]any{"filter": map[string]any{
+				"fromBlock": 1, "toBlock": 1, "addresses": addresses,
+			}},
+		})
+		backend.headerCalls.Store(0)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/graphql", strings.NewReader(string(body))))
+		if aliases == 1 {
+			if w.Code != http.StatusOK || backend.headerCalls.Load() == 0 {
+				t.Fatalf("valid control did not reach the backend: %s", w.Body)
+			}
+		} else {
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "input expansion budget") {
+				t.Fatalf("amplified arguments accepted: %s", w.Body)
+			}
+			if backend.headerCalls.Load() != 0 {
+				t.Fatal("argument expansion reached the backend")
+			}
+		}
 	}
 }
 

@@ -339,7 +339,8 @@ func TestGraphQLEarlyAdmission(t *testing.T) {
 		go h.ServeHTTP(w, budgetTestRequest(`{block(number:1){number}}`))
 		synctest.Wait()
 		second := httptest.NewRecorder()
-		h.ServeHTTP(second, budgetTestRequest(`{block(number:1){transactions{logs{data}}}}`))
+		// An empty body would fail decoding if admission moved after parsing.
+		h.ServeHTTP(second, httptest.NewRequest(http.MethodPost, "/graphql", http.NoBody))
 		if second.Code != http.StatusTooManyRequests || backend.headerCalls.Load() != 1 {
 			t.Fatalf("second request entered traversal: HTTP %d, header reads %d", second.Code, backend.headerCalls.Load())
 		}
@@ -519,6 +520,20 @@ func TestGraphQLAdmissionIndependentOfRPCLogs(t *testing.T) {
 	executeBudgetQuery(t, h, `{logs(filter:{fromBlock:1,toBlock:1}){index}}`, "too many concurrent requests")
 }
 
+type gzipFinalizationWriter struct {
+	*httptest.ResponseRecorder
+	returned, blocked atomic.Bool
+	gate              chan struct{}
+}
+
+func (w *gzipFinalizationWriter) Write(p []byte) (int, error) {
+	if w.returned.Load() {
+		w.blocked.Store(true)
+		<-w.gate
+	}
+	return w.ResponseRecorder.Write(p)
+}
+
 func TestGraphQLAdmissionThroughWrite(t *testing.T) {
 	for _, limit := range []int{0, 4} {
 		t.Run(fmt.Sprint(limit), func(t *testing.T) {
@@ -526,17 +541,28 @@ func TestGraphQLAdmissionThroughWrite(t *testing.T) {
 				backend := &budgetBackend{blocks: 1, txs: 1}
 				h := budgetTestHandler(t, backend, filters.Config{LogMaxConcurrent: 4})
 				h.limiter = rpc.NewRequestLimiter(limit)
-				stack := node.NewHTTPHandlerStack(h, nil, []string{"*"}, nil)
 				gate := make(chan struct{})
 				unblock := sync.OnceFunc(func() { close(gate) })
 				defer unblock()
+				var writers []*gzipFinalizationWriter
 				for i := 0; i < 4; i++ {
-					w := &logResponseWriter{ResponseRecorder: httptest.NewRecorder(), gate: gate}
+					w := &gzipFinalizationWriter{ResponseRecorder: httptest.NewRecorder(), gate: gate}
+					writers = append(writers, w)
+					inner := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+						h.ServeHTTP(rw, r)
+						w.returned.Store(true)
+					})
+					stack := node.NewHTTPHandlerStack(inner, nil, []string{"*"}, nil)
 					req := budgetTestRequest(`{__typename}`)
 					req.Header.Set("Accept-Encoding", "gzip")
 					go stack.ServeHTTP(w, req)
 				}
 				synctest.Wait()
+				for _, w := range writers {
+					if !w.returned.Load() || !w.blocked.Load() {
+						t.Fatal("writer did not block during gzip finalisation after the handler returned")
+					}
+				}
 				w := httptest.NewRecorder()
 				h.ServeHTTP(w, budgetTestRequest(`{__typename}`))
 				want := http.StatusOK

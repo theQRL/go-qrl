@@ -484,7 +484,7 @@ func (t *Transaction) Logs(ctx context.Context) (*[]*Log, error) {
 func (t *Transaction) getLogs(ctx context.Context, hash common.Hash512) (*[]*Log, error) {
 	var (
 		filter    = t.r.filterSystem.NewTransactionFilter(hash, t.index)
-		logs, err = filter.LogsWithBudget(ctx, logBudget(ctx))
+		logs, err = filter.LogsWithBudget(ctx, logBudget(ctx), logScanBudget(ctx))
 	)
 	if err != nil {
 		return nil, logQueryError(ctx, err)
@@ -978,7 +978,7 @@ type BlockFilterCriteria struct {
 // runFilter accepts a filter and executes it, returning all its results as
 // `Log` objects.
 func runFilter(ctx context.Context, r *Resolver, filter *filters.Filter) ([]*Log, error) {
-	logs, err := filter.LogsWithBudget(ctx, logBudget(ctx))
+	logs, err := filter.LogsWithBudget(ctx, logBudget(ctx), logScanBudget(ctx))
 	if err != nil || logs == nil {
 		return nil, logQueryError(ctx, err)
 	}

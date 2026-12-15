@@ -31,6 +31,7 @@ type selectionScope struct {
 	variants []*plannedField
 	width    int
 	keyBytes int
+	mutation bool // set only on the operation's root scope
 }
 
 func selectionScopes(variants []*plannedField) *selectionScope {
@@ -194,6 +195,7 @@ func planOperations(root []string, fragments map[string][]string, plans map[stri
 	p := selectionParser{tokens: root, fragments: fragments}
 	for p.peek() != "" {
 		name := ""
+		mutation := p.peek() == "mutation"
 		if p.peek() != "{" {
 			p.i++ // query, mutation, or subscription; validated by the library
 			if next := p.peek(); next != "{" && next != "(" && next != "@" {
@@ -209,6 +211,7 @@ func planOperations(root []string, fragments map[string][]string, plans map[stri
 			return err
 		}
 		plans[name] = selectionScopes([]*plannedField{{children: fields}})
+		plans[name].mutation = mutation
 	}
 	return nil
 }

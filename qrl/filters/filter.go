@@ -119,13 +119,14 @@ func EstimateLogJSONBytes(l *types.Log) int {
 // Logs searches the blockchain for matching log entries, returning all from the
 // first block that contains matches, updating the start of the filter accordingly.
 func (f *Filter) Logs(ctx context.Context) ([]*types.Log, error) {
-	return f.LogsWithBudget(ctx, nil)
+	return f.LogsWithBudget(ctx, nil, nil)
 }
 
-// LogsWithBudget applies an optional shared budget to each matching log before
-// accumulating the result. Returning an error from accept aborts the scan without
-// returning partial results. This supports aggregate limits across GraphQL fields.
-func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) error) ([]*types.Log, error) {
+// LogsWithBudget optionally reserves work for the resolved block range before
+// scanning and charges each matching log before accumulating it. reserveScan
+// includes blocks skipped by bloom filtering; singleton filters reserve one block.
+// Either callback can abort the scan without returning partial results.
+func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) error, reserveScan func(uint64) error) ([]*types.Log, error) {
 	if err := f.sys.requestLimiter.Acquire(ctx); err != nil {
 		return nil, err
 	}
@@ -147,6 +148,11 @@ func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) err
 
 	// If we're doing singleton block filtering, execute and return
 	if f.block != nil {
+		if reserveScan != nil {
+			if err := reserveScan(1); err != nil {
+				return nil, err
+			}
+		}
 		header, err := f.sys.backend.HeaderByHash(ctx, *f.block)
 		if err != nil {
 			return nil, err
@@ -221,6 +227,16 @@ func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) err
 	}
 	if f.rangeLimit != 0 && uint64(f.end-f.begin) > f.rangeLimit {
 		return nil, invalidParamsErr("exceed maximum block range %d", f.rangeLimit)
+	}
+	if reserveScan != nil {
+		if f.begin < 0 || f.end < f.begin {
+			return nil, invalidParamsErr("invalid block range")
+		}
+		// Convert before adding one so an inclusive range ending at MaxInt64
+		// cannot wrap around the work budget.
+		if err := reserveScan(uint64(f.end) - uint64(f.begin) + 1); err != nil {
+			return nil, err
+		}
 	}
 
 	subCtx, cancel := context.WithCancel(ctx)

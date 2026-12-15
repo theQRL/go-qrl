@@ -64,6 +64,13 @@ func logBudget(ctx context.Context) func(*types.Log) error {
 	return nil
 }
 
+func logScanBudget(ctx context.Context) func(uint64) error {
+	if b := budgetFromContext(ctx); b != nil {
+		return b.addScanWork
+	}
+	return nil
+}
+
 func selectionCost(ctx context.Context) int {
 	scope, _ := ctx.Value(selectionScopeKey{}).(*selectionScope)
 	if scope == nil {
@@ -170,6 +177,23 @@ func (b *requestBudget) addWork(n int) error {
 	return nil
 }
 
+// Scan work is independent of matching-result work and response bytes. Accept
+// uint64 counts so even the largest inclusive block ranges cannot overflow int.
+func (b *requestBudget) addScanWork(blocks uint64) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.err != nil {
+		return b.err
+	}
+	if b.maxWork > 0 {
+		if blocks > uint64(b.maxWork-b.work) {
+			return b.fail("work budget")
+		}
+		b.work += int(blocks)
+	}
+	return nil
+}
+
 func (b *requestBudget) addLogs(logs []*types.Log, cost int) error {
 	if b == nil {
 		return nil
@@ -251,9 +275,41 @@ type budgetTracer struct {
 
 func (t *budgetTracer) TraceQuery(ctx context.Context, query, operation string, vars map[string]interface{}, varTypes map[string]*introspection.Type) (context.Context, trace.TraceQueryFinishFunc) {
 	if b := budgetFromContext(ctx); b != nil {
-		ctx = context.WithValue(ctx, selectionScopeKey{}, b.plans[operation])
+		scope := b.plans[operation]
+		if scope != nil && scope.mutation {
+			b.preflightMutation(scope)
+		}
+		ctx = context.WithValue(ctx, selectionScopeKey{}, scope)
 	}
 	return t.OpenTracingTracer.TraceQuery(ctx, query, operation, vars, varTypes)
+}
+
+// Mutations currently return only fixed-size transaction hashes or __typename.
+// Reserve the selected operation's complete successful response and work before
+// any side effect. Skipped selections are included conservatively, as elsewhere
+// in the selection plan. Runtime resolver errors are not transactional.
+func (b *requestBudget) preflightMutation(scope *selectionScope) {
+	// For each field below, alias+4 includes its key punctuation and a comma.
+	// Ten more bytes cover the data object and the outer {"data":...} envelope,
+	// subtracting the unused final comma.
+	if b.addBytes(10) != nil {
+		return
+	}
+	for _, field := range scope.variants[0].children {
+		var size int
+		switch field.name {
+		case "sendRawTransaction":
+			size = 132 // quoted 0x-prefixed 64-byte hash
+		case "__typename":
+			size = len("Mutation") + 2
+		default:
+			b.reject("unsupported mutation field accounting")
+			return
+		}
+		if b.addWork(1) != nil || b.addBytes(len(field.alias)+4+size) != nil {
+			return
+		}
+	}
 }
 
 func (t *budgetTracer) TraceField(ctx context.Context, label, typeName, fieldName string, trivial bool, args map[string]any) (context.Context, trace.TraceFieldFinishFunc) {
@@ -268,6 +324,10 @@ func (t *budgetTracer) TraceField(ctx context.Context, label, typeName, fieldNam
 			return t.OpenTracingTracer.TraceField(ctx, label, typeName, fieldName, trivial, args)
 		}
 		ctx = context.WithValue(ctx, selectionScopeKey{}, scope)
+		if parent.mutation {
+			// Every root mutation field was charged before execution began.
+			return t.OpenTracingTracer.TraceField(ctx, label, typeName, fieldName, trivial, args)
+		}
 		// Reserve immediate child fields before object resolution can fan out.
 		// Lists reserve this width again for each returned item in addItems.
 		b.addWork(1 + scope.width)

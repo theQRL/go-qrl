@@ -590,7 +590,7 @@ var (
 	}
 	GraphQLMaxWorkFlag = &cli.IntFlag{
 		Name:     "graphql.maxwork",
-		Usage:    "Maximum resolver and list expansion work per GraphQL operation (0 = unlimited; separate from log count and byte limits)",
+		Usage:    "Maximum resolver, list expansion and log scan work per GraphQL operation (0 = unlimited; separate from log count and byte limits)",
 		Value:    node.DefaultConfig.GraphQLMaxWork,
 		Category: flags.APICategory,
 	}

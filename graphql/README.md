@@ -54,6 +54,19 @@ accounted within their parent; independent aliases do not multiply each other's
 cost. The tracer cannot distinguish aliases with the same field name, so it uses
 the widest alternative within that selection scope, rather than summing them.
 
+Log queries also reserve one work unit per block in their resolved inclusive
+range before scanning starts, including blocks skipped by bloom filtering and
+ranges with no matches. Block and transaction log filters reserve one block.
+Matching results are charged separately. This reservation applies only to
+GraphQL; RPC log-query behavior is unchanged.
+
+Mutations reserve the work and successful response size of all root fields,
+including the response envelope, before submitting any transactions. Repeated
+selections of the same alias are merged; skipped fields are conservatively
+included. This prevents predictable budget failures after partial submission.
+It does not make mutations transactional: backend failures or timeouts can still
+occur after an earlier field has submitted a transaction.
+
 The GraphQL settings can also be configured as `Node.GraphQLMaxConcurrent`,
 `Node.GraphQLMaxWork` and `Node.GraphQLMaxRetainedBytes` in TOML. Explicit zero
 values are retained by `dumpconfig`.

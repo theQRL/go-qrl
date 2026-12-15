@@ -178,7 +178,7 @@ type Config struct {
 	// writing, independently of RPC log admission (0 = unlimited).
 	GraphQLMaxConcurrent int
 
-	// GraphQLMaxWork limits resolver calls and reserved list expansion work per
+	// GraphQLMaxWork limits resolver calls, list expansion and log scan work per
 	// GraphQL operation (0 = unlimited).
 	GraphQLMaxWork int
 
