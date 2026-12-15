@@ -40,10 +40,13 @@ import (
 
 // Config represents the configuration of the filter system.
 type Config struct {
-	LogCacheSize  int           // maximum number of cached blocks (default: 32)
-	Timeout       time.Duration // how long filters stay active (default: 5min)
-	LogQueryLimit int           // maximum number of addresses allowed in filter criteria (default: 1000)
-	RangeLimit    uint64        // maximum block range allowed in filter criteria (default: 0)
+	LogCacheSize     int           // maximum number of cached blocks (default: 32)
+	Timeout          time.Duration // how long filters stay active (default: 5min)
+	LogQueryLimit    int           // maximum number of addresses allowed in filter criteria (default: 1000)
+	RangeLimit       uint64        // maximum block range allowed in filter criteria (default: 0)
+	LogMaxResults    int           // maximum number of logs returned by a single log query (0 = unlimited)
+	LogMaxBytes      int           // maximum estimated JSON response bytes for a single log query (0 = unlimited)
+	LogMaxConcurrent int           // maximum concurrent log queries executed at once (0 = unlimited)
 }
 
 func (cfg Config) withDefaults() Config {
@@ -80,15 +83,21 @@ type FilterSystem struct {
 	backend   Backend
 	logsCache *lru.Cache[common.Hash512, *logCacheElem]
 	cfg       *Config
+	querySem  chan struct{}
 }
 
 // NewFilterSystem creates a filter system.
 func NewFilterSystem(backend Backend, config Config) *FilterSystem {
 	config = config.withDefaults()
+	var querySem chan struct{}
+	if config.LogMaxConcurrent > 0 {
+		querySem = make(chan struct{}, config.LogMaxConcurrent)
+	}
 	return &FilterSystem{
 		backend:   backend,
 		logsCache: lru.NewCache[common.Hash512, *logCacheElem](config.LogCacheSize),
 		cfg:       &config,
+		querySem:  querySem,
 	}
 }
 

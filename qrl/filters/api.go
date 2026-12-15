@@ -53,6 +53,17 @@ func invalidParamsErr(format string, args ...any) error {
 	return invalidParamsError{fmt.Errorf(format, args...)}
 }
 
+type limitExceededError struct {
+	err error
+}
+
+func (e limitExceededError) Error() string  { return e.err.Error() }
+func (e limitExceededError) ErrorCode() int { return -32005 }
+
+func limitExceededErr(format string, args ...any) error {
+	return limitExceededError{fmt.Errorf(format, args...)}
+}
+
 const (
 	// The maximum number of topic criteria allowed, vm.LOG4 - vm.LOG0
 	maxTopics = 4

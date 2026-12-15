@@ -95,9 +95,34 @@ func newFilter(sys *FilterSystem, addresses []common.Address, topics [][]common.
 	}
 }
 
+// estimateLogJSONBytes returns a conservative estimate of the JSON-encoded
+// size of a single QRL log entry (64-byte address, 64-byte hashes/topics, and
+// hex-encoded data).
+func estimateLogJSONBytes(l *types.Log) int {
+	const (
+		baseOverhead = 576
+		topicBytes   = 136
+	)
+	return baseOverhead + len(l.Topics)*topicBytes + 2*len(l.Data)
+}
+
 // Logs searches the blockchain for matching log entries, returning all from the
 // first block that contains matches, updating the start of the filter accordingly.
 func (f *Filter) Logs(ctx context.Context) ([]*types.Log, error) {
+	if f.sys.querySem != nil {
+		select {
+		case f.sys.querySem <- struct{}{}:
+			defer func() { <-f.sys.querySem }()
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+
+	var (
+		maxResults = f.sys.cfg.LogMaxResults
+		maxBytes   = f.sys.cfg.LogMaxBytes
+	)
+
 	// If we're doing singleton block filtering, execute and return
 	if f.block != nil {
 		header, err := f.sys.backend.HeaderByHash(ctx, *f.block)
@@ -107,7 +132,23 @@ func (f *Filter) Logs(ctx context.Context) ([]*types.Log, error) {
 		if header == nil {
 			return nil, errors.New("unknown block")
 		}
-		return f.blockLogs(ctx, header)
+		logs, err := f.blockLogs(ctx, header)
+		if err != nil {
+			return nil, err
+		}
+		if maxResults > 0 && len(logs) > maxResults {
+			return nil, limitExceededErr("query returned more than %d results", maxResults)
+		}
+		if maxBytes > 0 {
+			var totalBytes int
+			for _, l := range logs {
+				totalBytes += estimateLogJSONBytes(l)
+				if totalBytes > maxBytes {
+					return nil, limitExceededErr("query response exceeds maximum size of %d bytes", maxBytes)
+				}
+			}
+		}
+		return logs, nil
 	}
 
 	// Disallow pending logs.
@@ -153,11 +194,35 @@ func (f *Filter) Logs(ctx context.Context) ([]*types.Log, error) {
 		return nil, invalidParamsErr("exceed maximum block range %d", f.rangeLimit)
 	}
 
-	logChan, errChan := f.rangeLogsAsync(ctx)
-	var logs []*types.Log
+	subCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	logChan, errChan := f.rangeLogsAsync(subCtx)
+	var (
+		logs       []*types.Log
+		totalBytes int
+	)
 	for {
 		select {
-		case log := <-logChan:
+		case log, ok := <-logChan:
+			if !ok {
+				return logs, nil
+			}
+			if maxResults > 0 && len(logs) >= maxResults {
+				cancel()
+				for range errChan {
+				}
+				return nil, limitExceededErr("query returned more than %d results", maxResults)
+			}
+			if maxBytes > 0 {
+				totalBytes += estimateLogJSONBytes(log)
+				if totalBytes > maxBytes {
+					cancel()
+					for range errChan {
+					}
+					return nil, limitExceededErr("query response exceeds maximum size of %d bytes", maxBytes)
+				}
+			}
 			logs = append(logs, log)
 		case err := <-errChan:
 			return logs, err
@@ -243,7 +308,11 @@ func (f *Filter) indexedLogs(ctx context.Context, end uint64, logChan chan *type
 				return err
 			}
 			for _, log := range found {
-				logChan <- log
+				select {
+				case logChan <- log:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
 			}
 
 		case <-ctx.Done():

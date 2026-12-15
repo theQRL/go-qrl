@@ -56,6 +56,9 @@ var Defaults = Config{
 	SnapshotCache:       102,
 	FilterLogCacheSize:  32,
 	LogQueryLimit:       1000,
+	LogMaxResults:       10000,
+	LogMaxBytes:         25 * 1000 * 1000,
+	LogMaxConcurrent:    4,
 	Miner:               miner.DefaultConfig,
 	TxPool:              legacypool.DefaultConfig,
 	RPCGasCap:           50000000,
@@ -118,6 +121,15 @@ type Config struct {
 	// This is the maximum number of addresses or topics allowed in filter criteria
 	// for qrl_getLogs.
 	LogQueryLimit int
+
+	// LogMaxResults limits the maximum number of logs returned by a single log query (0 = unlimited).
+	LogMaxResults int
+
+	// LogMaxBytes limits the maximum estimated JSON response bytes for a single log query (0 = unlimited).
+	LogMaxBytes int
+
+	// LogMaxConcurrent limits the maximum number of concurrent log queries executed at once (0 = unlimited).
+	LogMaxConcurrent int
 
 	// Mining options
 	Miner miner.Config
