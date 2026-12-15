@@ -103,6 +103,11 @@ func NewFilterSystem(backend Backend, config Config) *FilterSystem {
 	}
 }
 
+// LogQueryLimits returns the configured result and estimated byte limits.
+func (sys *FilterSystem) LogQueryLimits() (maxResults, maxBytes int) {
+	return sys.cfg.LogMaxResults, sys.cfg.LogMaxBytes
+}
+
 type logCacheElem struct {
 	logs []*types.Log
 	body atomic.Pointer[types.Body]

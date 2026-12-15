@@ -122,10 +122,10 @@ type Config struct {
 	// for qrl_getLogs.
 	LogQueryLimit int
 
-	// LogMaxResults limits the maximum number of logs returned by a single log query (0 = unlimited).
+	// LogMaxResults limits logs per RPC log query or complete GraphQL operation (0 = unlimited).
 	LogMaxResults int
 
-	// LogMaxBytes limits the maximum estimated JSON response bytes for a single log query (0 = unlimited).
+	// LogMaxBytes limits estimated response bytes per RPC log query or GraphQL operation (0 = unlimited).
 	LogMaxBytes int
 
 	// LogMaxConcurrent limits concurrent log scans and RPC/GraphQL log requests through

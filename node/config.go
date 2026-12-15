@@ -174,6 +174,18 @@ type Config struct {
 	// Requests using ip address directly are not affected
 	GraphQLVirtualHosts []string `toml:",omitempty"`
 
+	// GraphQLMaxConcurrent limits complete GraphQL operations through response
+	// writing, independently of RPC log admission (0 = unlimited).
+	GraphQLMaxConcurrent int
+
+	// GraphQLMaxWork limits resolver calls and reserved list expansion work per
+	// GraphQL operation (0 = unlimited).
+	GraphQLMaxWork int
+
+	// GraphQLMaxRetainedBytes limits estimated backend data retained per GraphQL
+	// operation, independently of response byte limits (0 = unlimited).
+	GraphQLMaxRetainedBytes int
+
 	// Logger is a custom logger to use with the p2p.Server.
 	Logger log.Logger `toml:",omitempty"`
 

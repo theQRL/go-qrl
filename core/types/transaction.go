@@ -62,8 +62,9 @@ func NewTx(inner TxData) *Transaction {
 //
 // This is implemented by DynamicFeeTx.
 type TxData interface {
-	txType() byte // returns the type ID
-	copy() TxData // creates a deep copy and initializes all fields
+	txType() byte       // returns the type ID
+	copy() TxData       // creates a deep copy and initializes all fields
+	memorySize() uint64 // decoded contents, including backing storage
 
 	chainID() *big.Int
 	accessList() AccessList

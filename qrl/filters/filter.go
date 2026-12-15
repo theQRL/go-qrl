@@ -105,10 +105,10 @@ func newFilter(sys *FilterSystem, addresses []common.Address, topics [][]common.
 	}
 }
 
-// estimateLogJSONBytes returns a conservative estimate of the JSON-encoded
+// EstimateLogJSONBytes returns a conservative estimate of the JSON-encoded
 // size of a single QRL log entry (64-byte address, 64-byte hashes/topics, and
 // hex-encoded data).
-func estimateLogJSONBytes(l *types.Log) int {
+func EstimateLogJSONBytes(l *types.Log) int {
 	const (
 		baseOverhead = 576
 		topicBytes   = 136
@@ -119,6 +119,13 @@ func estimateLogJSONBytes(l *types.Log) int {
 // Logs searches the blockchain for matching log entries, returning all from the
 // first block that contains matches, updating the start of the filter accordingly.
 func (f *Filter) Logs(ctx context.Context) ([]*types.Log, error) {
+	return f.LogsWithBudget(ctx, nil)
+}
+
+// LogsWithBudget applies an optional shared budget to each matching log before
+// accumulating the result. Returning an error from accept aborts the scan without
+// returning partial results. This supports aggregate limits across GraphQL fields.
+func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) error) ([]*types.Log, error) {
 	if err := f.sys.requestLimiter.Acquire(ctx); err != nil {
 		return nil, err
 	}
@@ -157,9 +164,16 @@ func (f *Filter) Logs(ctx context.Context) ([]*types.Log, error) {
 		if maxBytes > 0 {
 			var totalBytes int
 			for _, l := range logs {
-				totalBytes += estimateLogJSONBytes(l)
+				totalBytes += EstimateLogJSONBytes(l)
 				if totalBytes > maxBytes {
 					return nil, limitExceededErr("query response exceeds maximum size of %d bytes", maxBytes)
+				}
+			}
+		}
+		if accept != nil {
+			for _, log := range logs {
+				if err := accept(log); err != nil {
+					return nil, err
 				}
 			}
 		}
@@ -230,12 +244,20 @@ func (f *Filter) Logs(ctx context.Context) ([]*types.Log, error) {
 				return nil, limitExceededErr("query returned more than %d results", maxResults)
 			}
 			if maxBytes > 0 {
-				totalBytes += estimateLogJSONBytes(log)
+				totalBytes += EstimateLogJSONBytes(log)
 				if totalBytes > maxBytes {
 					cancel()
 					for range errChan {
 					}
 					return nil, limitExceededErr("query response exceeds maximum size of %d bytes", maxBytes)
+				}
+			}
+			if accept != nil {
+				if err := accept(log); err != nil {
+					cancel()
+					for range errChan {
+					}
+					return nil, err
 				}
 			}
 			logs = append(logs, log)

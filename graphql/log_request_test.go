@@ -27,7 +27,6 @@ import (
 	"testing"
 	"testing/synctest"
 
-	gql "github.com/graph-gophers/graphql-go"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/qrl/filters"
@@ -78,11 +77,11 @@ func TestLogRequestLimitThroughWrite(t *testing.T) {
 					if _, err := service.Logs(t.Context()); err != nil {
 						t.Fatal(err)
 					}
-					schema, err := gql.ParseSchema(schema, &Resolver{filterSystem: sys})
+					schema, err := parseSchema(&Resolver{filterSystem: sys})
 					if err != nil {
 						t.Fatal(err)
 					}
-					h := handler{Schema: schema}
+					h := handler{Schema: schema, filterSystem: sys}
 					srv := rpc.NewServer()
 					defer srv.Stop()
 					if err := srv.RegisterName("test", service); err != nil {
@@ -116,11 +115,11 @@ func TestLogRequestLimitThroughWrite(t *testing.T) {
 					go h.ServeHTTP(w, request())
 					synctest.Wait()
 					check(limit > 0)
-					// Requests without log fields don't use log-query capacity.
+					// Queries without logs do not consume the shared RPC log capacity.
 					plain := httptest.NewRecorder()
 					h.ServeHTTP(plain, httptest.NewRequest(http.MethodPost, "/graphql", strings.NewReader(`{"query":"{__typename}"}`)))
 					if plain.Code != http.StatusOK {
-						t.Fatalf("unrelated query rejected: %s", plain.Body)
+						t.Fatalf("unrelated GraphQL query rejected: %s", plain.Body)
 					}
 					close(w.gate)
 					synctest.Wait()

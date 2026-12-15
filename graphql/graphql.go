@@ -103,7 +103,7 @@ func (a *Account) Balance(ctx context.Context) (hexutil.Big, error) {
 	if balance == nil {
 		return hexutil.Big{}, fmt.Errorf("failed to load balance %x", a.address)
 	}
-	return hexutil.Big(*balance), nil
+	return responseBig(ctx, balance)
 }
 
 func (a *Account) TransactionCount(ctx context.Context) (hexutil.Uint64, error) {
@@ -127,7 +127,7 @@ func (a *Account) Code(ctx context.Context) (hexutil.Bytes, error) {
 	if err != nil {
 		return hexutil.Bytes{}, err
 	}
-	return state.GetCode(a.address), nil
+	return responseBytes(ctx, state.GetCode(a.address))
 }
 
 func (a *Account) Storage(ctx context.Context, args struct{ Slot common.StorageKey }) (common.StorageValue64, error) {
@@ -161,12 +161,18 @@ func (l *Log) Index(ctx context.Context) hexutil.Uint64 {
 	return hexutil.Uint64(l.log.Index)
 }
 
-func (l *Log) Topics(ctx context.Context) []common.LogTopic {
-	return l.log.Topics
+func (l *Log) Topics(ctx context.Context) ([]common.LogTopic, error) {
+	if err := budgetFromContext(ctx).addItems(uint64(len(l.log.Topics)), selectionCost(ctx)); err != nil {
+		return nil, err
+	}
+	if err := budgetFromContext(ctx).addBytes(136 * len(l.log.Topics)); err != nil {
+		return nil, err
+	}
+	return l.log.Topics, nil
 }
 
-func (l *Log) Data(ctx context.Context) hexutil.Bytes {
-	return l.log.Data
+func (l *Log) Data(ctx context.Context) (hexutil.Bytes, error) {
+	return responseBytes(ctx, l.log.Data)
 }
 
 type AccessTuple struct {
@@ -178,8 +184,14 @@ func (at *AccessTuple) Address(ctx context.Context) common.Address {
 	return at.address
 }
 
-func (at *AccessTuple) StorageKeys(ctx context.Context) []common.StorageKey {
-	return at.storageKeys
+func (at *AccessTuple) StorageKeys(ctx context.Context) ([]common.StorageKey, error) {
+	if err := budgetFromContext(ctx).addItems(uint64(len(at.storageKeys)), selectionCost(ctx)); err != nil {
+		return nil, err
+	}
+	if err := budgetFromContext(ctx).addBytes(136 * len(at.storageKeys)); err != nil {
+		return nil, err
+	}
+	return at.storageKeys, nil
 }
 
 // Withdrawal represents a withdrawal of value from the beacon chain
@@ -224,12 +236,21 @@ type Transaction struct {
 func (t *Transaction) resolve(ctx context.Context) (*types.Transaction, *Block) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if ctx.Err() != nil {
+		return nil, nil
+	}
 	if t.tx != nil {
 		return t.tx, t.block
 	}
 	// Try to return an already finalized transaction
 	tx, blockHash, _, index, err := t.r.backend.GetTransaction(ctx, t.hash)
+	if ctx.Err() != nil {
+		return nil, nil
+	}
 	if err == nil && tx != nil {
+		if budgetFromContext(ctx).retainTransaction(tx) != nil {
+			return nil, nil
+		}
 		t.tx = tx
 		blockNrOrHash := rpc.BlockNumberOrHashWithHash(blockHash, false)
 		t.block = &Block{
@@ -241,7 +262,11 @@ func (t *Transaction) resolve(ctx context.Context) (*types.Transaction, *Block) 
 		return t.tx, t.block
 	}
 	// No finalized transaction, try to retrieve it from the pool
-	t.tx = t.r.backend.GetPoolTransaction(t.hash)
+	tx = t.r.backend.GetPoolTransaction(t.hash)
+	if ctx.Err() != nil || budgetFromContext(ctx).retainTransaction(tx) != nil {
+		return nil, nil
+	}
+	t.tx = tx
 	return t.tx, nil
 }
 
@@ -249,12 +274,12 @@ func (t *Transaction) Hash(ctx context.Context) common.Hash512 {
 	return t.hash
 }
 
-func (t *Transaction) InputData(ctx context.Context) hexutil.Bytes {
+func (t *Transaction) InputData(ctx context.Context) (hexutil.Bytes, error) {
 	tx, _ := t.resolve(ctx)
 	if tx == nil {
-		return hexutil.Bytes{}
+		return hexutil.Bytes{}, nil
 	}
-	return tx.Data()
+	return responseBytes(ctx, tx.Data())
 }
 
 func (t *Transaction) Gas(ctx context.Context) hexutil.Uint64 {
@@ -279,25 +304,25 @@ func (t *Transaction) EffectiveGasPrice(ctx context.Context) (*hexutil.Big, erro
 		return nil, err
 	}
 	if header.BaseFee == nil {
-		return (*hexutil.Big)(tx.GasPrice()), nil
+		return responseBigPtr(ctx, tx.GasPrice())
 	}
-	return (*hexutil.Big)(math.BigMin(new(big.Int).Add(tx.GasTipCap(), header.BaseFee), tx.GasFeeCap())), nil
+	return responseBigPtr(ctx, math.BigMin(new(big.Int).Add(tx.GasTipCap(), header.BaseFee), tx.GasFeeCap()))
 }
 
-func (t *Transaction) MaxFeePerGas(ctx context.Context) hexutil.Big {
+func (t *Transaction) MaxFeePerGas(ctx context.Context) (hexutil.Big, error) {
 	tx, _ := t.resolve(ctx)
 	if tx == nil {
-		return hexutil.Big{}
+		return hexutil.Big{}, nil
 	}
-	return hexutil.Big(*tx.GasFeeCap())
+	return responseBig(ctx, tx.GasFeeCap())
 }
 
-func (t *Transaction) MaxPriorityFeePerGas(ctx context.Context) hexutil.Big {
+func (t *Transaction) MaxPriorityFeePerGas(ctx context.Context) (hexutil.Big, error) {
 	tx, _ := t.resolve(ctx)
 	if tx == nil {
-		return hexutil.Big{}
+		return hexutil.Big{}, nil
 	}
-	return hexutil.Big(*tx.GasTipCap())
+	return responseBig(ctx, tx.GasTipCap())
 }
 
 func (t *Transaction) EffectiveTip(ctx context.Context) (*hexutil.Big, error) {
@@ -314,14 +339,14 @@ func (t *Transaction) EffectiveTip(ctx context.Context) (*hexutil.Big, error) {
 		return nil, err
 	}
 	if header.BaseFee == nil {
-		return (*hexutil.Big)(tx.GasPrice()), nil
+		return responseBigPtr(ctx, tx.GasPrice())
 	}
 
 	tip, err := tx.EffectiveGasTip(header.BaseFee)
 	if err != nil {
 		return nil, err
 	}
-	return (*hexutil.Big)(tip), nil
+	return responseBigPtr(ctx, tip)
 }
 
 func (t *Transaction) Value(ctx context.Context) (hexutil.Big, error) {
@@ -332,7 +357,7 @@ func (t *Transaction) Value(ctx context.Context) (hexutil.Big, error) {
 	if tx.Value() == nil {
 		return hexutil.Big{}, fmt.Errorf("invalid transaction value %x", t.hash)
 	}
-	return hexutil.Big(*tx.Value()), nil
+	return responseBig(ctx, tx.Value())
 }
 
 func (t *Transaction) Nonce(ctx context.Context) hexutil.Uint64 {
@@ -459,10 +484,10 @@ func (t *Transaction) Logs(ctx context.Context) (*[]*Log, error) {
 func (t *Transaction) getLogs(ctx context.Context, hash common.Hash512) (*[]*Log, error) {
 	var (
 		filter    = t.r.filterSystem.NewTransactionFilter(hash, t.index)
-		logs, err = filter.Logs(ctx)
+		logs, err = filter.LogsWithBudget(ctx, logBudget(ctx))
 	)
 	if err != nil {
-		return nil, err
+		return nil, logQueryError(ctx, err)
 	}
 	var ret []*Log
 	for _, log := range logs {
@@ -483,12 +508,15 @@ func (t *Transaction) Type(ctx context.Context) hexutil.Uint64 {
 	return hexutil.Uint64(tx.Type())
 }
 
-func (t *Transaction) AccessList(ctx context.Context) []*AccessTuple {
+func (t *Transaction) AccessList(ctx context.Context) ([]*AccessTuple, error) {
 	tx, _ := t.resolve(ctx)
 	if tx == nil {
-		return []*AccessTuple{}
+		return []*AccessTuple{}, nil
 	}
 	accessList := tx.AccessList()
+	if err := budgetFromContext(ctx).addItems(uint64(len(accessList)), selectionCost(ctx)); err != nil {
+		return nil, err
+	}
 	ret := make([]*AccessTuple, 0, len(accessList))
 	for _, al := range accessList {
 		ret = append(ret, &AccessTuple{
@@ -496,14 +524,14 @@ func (t *Transaction) AccessList(ctx context.Context) []*AccessTuple {
 			storageKeys: al.StorageKeys,
 		})
 	}
-	return ret
+	return ret, nil
 }
 func (t *Transaction) PublicKey(ctx context.Context) (hexutil.Bytes, error) {
 	tx, _ := t.resolve(ctx)
 	if tx == nil {
 		return hexutil.Bytes{}, nil
 	}
-	return tx.RawPublicKeyValue(), nil
+	return responseBytes(ctx, tx.RawPublicKeyValue())
 }
 
 func (t *Transaction) Signature(ctx context.Context) (hexutil.Bytes, error) {
@@ -511,7 +539,7 @@ func (t *Transaction) Signature(ctx context.Context) (hexutil.Bytes, error) {
 	if tx == nil {
 		return hexutil.Bytes{}, nil
 	}
-	return tx.RawSignatureValue(), nil
+	return responseBytes(ctx, tx.RawSignatureValue())
 }
 
 func (t *Transaction) Descriptor(ctx context.Context) (hexutil.Bytes, error) {
@@ -519,7 +547,7 @@ func (t *Transaction) Descriptor(ctx context.Context) (hexutil.Bytes, error) {
 	if tx == nil {
 		return hexutil.Bytes{}, nil
 	}
-	return tx.Descriptor(), nil
+	return responseBytes(ctx, tx.Descriptor())
 }
 
 func (t *Transaction) ExtraParams(ctx context.Context) (hexutil.Bytes, error) {
@@ -527,7 +555,7 @@ func (t *Transaction) ExtraParams(ctx context.Context) (hexutil.Bytes, error) {
 	if tx == nil {
 		return hexutil.Bytes{}, nil
 	}
-	return tx.ExtraParams(), nil
+	return responseBytes(ctx, tx.ExtraParams())
 }
 
 func (t *Transaction) Raw(ctx context.Context) (hexutil.Bytes, error) {
@@ -535,7 +563,11 @@ func (t *Transaction) Raw(ctx context.Context) (hexutil.Bytes, error) {
 	if tx == nil {
 		return hexutil.Bytes{}, nil
 	}
-	return tx.MarshalBinary()
+	data, err := tx.MarshalBinary()
+	if err != nil {
+		return nil, err
+	}
+	return responseBytes(ctx, data)
 }
 
 func (t *Transaction) RawReceipt(ctx context.Context) (hexutil.Bytes, error) {
@@ -543,7 +575,11 @@ func (t *Transaction) RawReceipt(ctx context.Context) (hexutil.Bytes, error) {
 	if err != nil || receipt == nil {
 		return hexutil.Bytes{}, err
 	}
-	return receipt.MarshalBinary()
+	data, err := receipt.MarshalBinary()
+	if err != nil {
+		return nil, err
+	}
+	return responseBytes(ctx, data)
 }
 
 type BlockType int
@@ -567,6 +603,9 @@ type Block struct {
 func (b *Block) resolve(ctx context.Context) (*types.Block, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if b.block != nil {
 		return b.block, nil
 	}
@@ -574,15 +613,26 @@ func (b *Block) resolve(ctx context.Context) (*types.Block, error) {
 		latest := rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
 		b.numberOrHash = &latest
 	}
-	var err error
-	b.block, err = b.r.backend.BlockByNumberOrHash(ctx, *b.numberOrHash)
-	if b.block != nil {
-		b.hash = b.block.Hash()
-		if b.header == nil {
-			b.header = b.block.Header()
-		}
+	block, err := b.r.backend.BlockByNumberOrHash(ctx, *b.numberOrHash)
+	if err != nil || block == nil {
+		return nil, err
 	}
-	return b.block, err
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	header := block.Header()
+	if err := budgetFromContext(ctx).retainBlock(block, header); err != nil {
+		return nil, err
+	}
+	if b.header == nil {
+		if err := budgetFromContext(ctx).retainHeader(header); err != nil {
+			return nil, err
+		}
+		b.header = header
+	}
+	b.block = block
+	b.hash = block.Hash()
+	return block, nil
 }
 
 // resolveHeader returns the internal Header object for this block, fetching it
@@ -591,20 +641,26 @@ func (b *Block) resolve(ctx context.Context) (*types.Block, error) {
 func (b *Block) resolveHeader(ctx context.Context) (*types.Header, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if b.header != nil {
 		return b.header, nil
 	}
 	if b.numberOrHash == nil && b.hash == (common.Hash512{}) {
 		return nil, errBlockInvariant
 	}
-	var err error
-	b.header, err = b.r.backend.HeaderByNumberOrHash(ctx, *b.numberOrHash)
-	if err != nil {
+	header, err := b.r.backend.HeaderByNumberOrHash(ctx, *b.numberOrHash)
+	if err != nil || header == nil {
 		return nil, err
 	}
-	if b.header == nil {
-		return nil, nil
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
+	if err := budgetFromContext(ctx).retainHeader(header); err != nil {
+		return nil, err
+	}
+	b.header = header
 	if b.hash == (common.Hash512{}) {
 		b.hash = b.header.Hash()
 	}
@@ -616,11 +672,20 @@ func (b *Block) resolveHeader(ctx context.Context) (*types.Header, error) {
 func (b *Block) resolveReceipts(ctx context.Context) ([]*types.Receipt, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if b.receipts != nil {
 		return b.receipts, nil
 	}
 	receipts, err := b.r.backend.GetReceipts(ctx, b.hash)
 	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := budgetFromContext(ctx).retainReceipts(receipts); err != nil {
 		return nil, err
 	}
 	b.receipts = receipts
@@ -663,7 +728,7 @@ func (b *Block) BaseFeePerGas(ctx context.Context) (hexutil.Big, error) {
 	if err != nil {
 		return hexutil.Big{}, err
 	}
-	return hexutil.Big(*header.BaseFee), nil
+	return responseBig(ctx, header.BaseFee)
 }
 
 func (b *Block) NextBaseFeePerGas(ctx context.Context) (hexutil.Big, error) {
@@ -673,7 +738,7 @@ func (b *Block) NextBaseFeePerGas(ctx context.Context) (hexutil.Big, error) {
 	}
 	chaincfg := b.r.backend.ChainConfig()
 	nextBaseFee := eip1559.CalcBaseFee(chaincfg, header)
-	return hexutil.Big(*nextBaseFee), nil
+	return responseBig(ctx, nextBaseFee)
 }
 
 func (b *Block) Parent(ctx context.Context) (*Block, error) {
@@ -743,7 +808,7 @@ func (b *Block) ExtraData(ctx context.Context) (hexutil.Bytes, error) {
 	if err != nil {
 		return hexutil.Bytes{}, err
 	}
-	return header.Extra, nil
+	return responseBytes(ctx, header.Extra)
 }
 
 func (b *Block) LogsBloom(ctx context.Context) (hexutil.Bytes, error) {
@@ -751,7 +816,7 @@ func (b *Block) LogsBloom(ctx context.Context) (hexutil.Bytes, error) {
 	if err != nil {
 		return hexutil.Bytes{}, err
 	}
-	return header.Bloom.Bytes(), nil
+	return responseBytes(ctx, header.Bloom.Bytes())
 }
 
 func (b *Block) RawHeader(ctx context.Context) (hexutil.Bytes, error) {
@@ -759,7 +824,11 @@ func (b *Block) RawHeader(ctx context.Context) (hexutil.Bytes, error) {
 	if err != nil {
 		return hexutil.Bytes{}, err
 	}
-	return rlp.EncodeToBytes(header)
+	data, err := rlp.EncodeToBytes(header)
+	if err != nil {
+		return nil, err
+	}
+	return responseBytes(ctx, data)
 }
 
 func (b *Block) Raw(ctx context.Context) (hexutil.Bytes, error) {
@@ -767,7 +836,11 @@ func (b *Block) Raw(ctx context.Context) (hexutil.Bytes, error) {
 	if err != nil || block == nil {
 		return hexutil.Bytes{}, err
 	}
-	return rlp.EncodeToBytes(block)
+	data, err := rlp.EncodeToBytes(block)
+	if err != nil {
+		return nil, err
+	}
+	return responseBytes(ctx, data)
 }
 
 // BlockNumberArgs encapsulates arguments to accessors that specify a block number.
@@ -820,6 +893,9 @@ func (b *Block) Transactions(ctx context.Context) (*[]*Transaction, error) {
 	if err != nil || block == nil {
 		return nil, err
 	}
+	if err := budgetFromContext(ctx).addItems(uint64(len(block.Transactions())), selectionCost(ctx)); err != nil {
+		return nil, err
+	}
 	ret := make([]*Transaction, 0, len(block.Transactions()))
 	for i, tx := range block.Transactions() {
 		ret = append(ret, &Transaction{
@@ -865,6 +941,9 @@ func (b *Block) Withdrawals(ctx context.Context) (*[]*Withdrawal, error) {
 	if err != nil || block == nil {
 		return nil, err
 	}
+	if err := budgetFromContext(ctx).addItems(uint64(len(block.Withdrawals())), selectionCost(ctx)); err != nil {
+		return nil, err
+	}
 	ret := make([]*Withdrawal, 0, len(block.Withdrawals()))
 	for _, w := range block.Withdrawals() {
 		ret = append(ret, &Withdrawal{
@@ -899,9 +978,9 @@ type BlockFilterCriteria struct {
 // runFilter accepts a filter and executes it, returning all its results as
 // `Log` objects.
 func runFilter(ctx context.Context, r *Resolver, filter *filters.Filter) ([]*Log, error) {
-	logs, err := filter.Logs(ctx)
+	logs, err := filter.LogsWithBudget(ctx, logBudget(ctx))
 	if err != nil || logs == nil {
-		return nil, err
+		return nil, logQueryError(ctx, err)
 	}
 	ret := make([]*Log, 0, len(logs))
 	for _, log := range logs {
@@ -963,8 +1042,8 @@ type CallResult struct {
 	status  hexutil.Uint64 // The return status of the call - 0 for failure or 1 for success.
 }
 
-func (c *CallResult) Data() hexutil.Bytes {
-	return c.data
+func (c *CallResult) Data(ctx context.Context) (hexutil.Bytes, error) {
+	return responseBytes(ctx, c.data)
 }
 
 func (c *CallResult) GasUsed() hexutil.Uint64 {
@@ -1010,8 +1089,20 @@ func (p *Pending) TransactionCount(ctx context.Context) (hexutil.Uint64, error) 
 }
 
 func (p *Pending) Transactions(ctx context.Context) (*[]*Transaction, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	txs, err := p.r.backend.GetPoolTransactions()
 	if err != nil {
+		return nil, err
+	}
+	if err := budgetFromContext(ctx).addItems(uint64(len(txs)), selectionCost(ctx)); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := budgetFromContext(ctx).retainTransactions(txs); err != nil {
 		return nil, err
 	}
 	ret := make([]*Transaction, 0, len(txs))
@@ -1123,8 +1214,17 @@ func (r *Resolver) Blocks(ctx context.Context, args struct {
 	if to < from {
 		return nil, errInvalidBlockRange
 	}
+	// Compare the distance before adding one so the full int64 range cannot
+	// overflow the budget check. Reserve before fetching any headers.
+	distance := uint64(to) - uint64(from)
+	if distance == ^uint64(0) {
+		return nil, budgetFromContext(ctx).reject("block range is too large")
+	}
+	if err := budgetFromContext(ctx).addItems(distance+1, selectionCost(ctx)); err != nil {
+		return nil, err
+	}
 	var ret []*Block
-	for i := from; i <= to; i++ {
+	for i := from; ; i++ {
 		numberOrHash := rpc.BlockNumberOrHashWithNumber(i)
 		block := &Block{
 			r:            r,
@@ -1143,6 +1243,9 @@ func (r *Resolver) Blocks(ctx context.Context, args struct {
 		ret = append(ret, block)
 		if err := ctx.Err(); err != nil {
 			return nil, err
+		}
+		if i == to {
+			break
 		}
 	}
 	return ret, nil
@@ -1228,7 +1331,7 @@ func (r *Resolver) GasPrice(ctx context.Context) (hexutil.Big, error) {
 	if head := r.backend.CurrentHeader(); head.BaseFee != nil {
 		tipcap.Add(tipcap, head.BaseFee)
 	}
-	return (hexutil.Big)(*tipcap), nil
+	return responseBig(ctx, tipcap)
 }
 
 func (r *Resolver) MaxPriorityFeePerGas(ctx context.Context) (hexutil.Big, error) {
@@ -1236,11 +1339,11 @@ func (r *Resolver) MaxPriorityFeePerGas(ctx context.Context) (hexutil.Big, error
 	if err != nil {
 		return hexutil.Big{}, err
 	}
-	return (hexutil.Big)(*tipcap), nil
+	return responseBig(ctx, tipcap)
 }
 
 func (r *Resolver) ChainID(ctx context.Context) (hexutil.Big, error) {
-	return hexutil.Big(*r.backend.ChainConfig().ChainID), nil
+	return responseBig(ctx, r.backend.ChainConfig().ChainID)
 }
 
 // SyncState represents the synchronisation status returned from the `syncing` accessor.
