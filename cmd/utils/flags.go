@@ -440,19 +440,19 @@ var (
 	}
 	RPCGlobalLogMaxResultsFlag = &cli.IntFlag{
 		Name:     "rpc.logmaxresults",
-		Usage:    "Maximum number of logs returned by a single qrl_getLogs/qrl_getFilterLogs query (0 = unlimited)",
+		Usage:    "Maximum logs per qrl_getLogs/qrl_getFilterLogs query or complete GraphQL operation (0 = unlimited log count; graphql.maxwork applies separately)",
 		Value:    qrlconfig.Defaults.LogMaxResults,
 		Category: flags.APICategory,
 	}
 	RPCGlobalLogMaxBytesFlag = &cli.IntFlag{
 		Name:     "rpc.logmaxbytes",
-		Usage:    "Maximum estimated JSON response bytes returned by a single qrl_getLogs/qrl_getFilterLogs query (0 = unlimited)",
+		Usage:    "Maximum estimated response bytes per qrl_getLogs/qrl_getFilterLogs query or GraphQL operation (0 = unlimited; graphql.maxretainedbytes applies separately)",
 		Value:    qrlconfig.Defaults.LogMaxBytes,
 		Category: flags.APICategory,
 	}
 	RPCGlobalLogMaxConcurrentFlag = &cli.IntFlag{
 		Name:     "rpc.logmaxconcurrent",
-		Usage:    "Maximum concurrent log scans and RPC/GraphQL log requests, including response writes; excess requests are rejected (0 = unlimited)",
+		Usage:    "Maximum concurrent log scans and RPC/GraphQL log requests, including response writes (0 = unlimited; graphql.maxconcurrent applies separately)",
 		Value:    qrlconfig.Defaults.LogMaxConcurrent,
 		Category: flags.APICategory,
 	}
@@ -580,6 +580,24 @@ var (
 		Name:     "graphql.vhosts",
 		Usage:    "Comma separated list of virtual hostnames from which to accept requests (server enforced). Accepts '*' wildcard.",
 		Value:    strings.Join(node.DefaultConfig.GraphQLVirtualHosts, ","),
+		Category: flags.APICategory,
+	}
+	GraphQLMaxConcurrentFlag = &cli.IntFlag{
+		Name:     "graphql.maxconcurrent",
+		Usage:    "Maximum concurrent GraphQL operations including response writes (0 = unlimited; independent of rpc.logmaxconcurrent)",
+		Value:    node.DefaultConfig.GraphQLMaxConcurrent,
+		Category: flags.APICategory,
+	}
+	GraphQLMaxWorkFlag = &cli.IntFlag{
+		Name:     "graphql.maxwork",
+		Usage:    "Maximum resolver, list expansion and log scan work per GraphQL operation (0 = unlimited; separate from log count and byte limits)",
+		Value:    node.DefaultConfig.GraphQLMaxWork,
+		Category: flags.APICategory,
+	}
+	GraphQLMaxRetainedBytesFlag = &cli.IntFlag{
+		Name:     "graphql.maxretainedbytes",
+		Usage:    "Maximum estimated backend data bytes retained per GraphQL operation (0 = unlimited; independent of rpc.logmaxbytes)",
+		Value:    node.DefaultConfig.GraphQLMaxRetainedBytes,
 		Category: flags.APICategory,
 	}
 	WSEnabledFlag = &cli.BoolFlag{
@@ -1086,6 +1104,18 @@ func setHTTP(ctx *cli.Context, cfg *node.Config) {
 // setGraphQL creates the GraphQL listener interface string from the set
 // command line flags, returning empty if the GraphQL endpoint is disabled.
 func setGraphQL(ctx *cli.Context, cfg *node.Config) {
+	if ctx.IsSet(GraphQLMaxConcurrentFlag.Name) {
+		cfg.GraphQLMaxConcurrent = ctx.Int(GraphQLMaxConcurrentFlag.Name)
+	}
+	if ctx.IsSet(GraphQLMaxWorkFlag.Name) {
+		cfg.GraphQLMaxWork = ctx.Int(GraphQLMaxWorkFlag.Name)
+	}
+	if ctx.IsSet(GraphQLMaxRetainedBytesFlag.Name) {
+		cfg.GraphQLMaxRetainedBytes = ctx.Int(GraphQLMaxRetainedBytesFlag.Name)
+	}
+	if cfg.GraphQLMaxConcurrent < 0 || cfg.GraphQLMaxWork < 0 || cfg.GraphQLMaxRetainedBytes < 0 {
+		Fatalf("GraphQL limits must be non-negative")
+	}
 	if ctx.IsSet(GraphQLCORSDomainFlag.Name) {
 		cfg.GraphQLCors = SplitAndTrim(ctx.String(GraphQLCORSDomainFlag.Name))
 	}

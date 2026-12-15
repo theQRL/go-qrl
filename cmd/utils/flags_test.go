@@ -18,9 +18,51 @@
 package utils
 
 import (
+	"flag"
 	"reflect"
 	"testing"
+
+	"github.com/naoina/toml"
+	"github.com/theQRL/go-qrl/node"
+	"github.com/urfave/cli/v2"
 )
+
+func TestGraphQLResourceFlags(t *testing.T) {
+	for _, value := range []string{"default", "0", "12"} {
+		t.Run(value, func(t *testing.T) {
+			set := flag.NewFlagSet("graphql", flag.ContinueOnError)
+			for _, f := range []cli.Flag{GraphQLMaxConcurrentFlag, GraphQLMaxWorkFlag, GraphQLMaxRetainedBytesFlag} {
+				if err := f.Apply(set); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var args []string
+			if value != "default" {
+				args = []string{"--graphql.maxconcurrent=" + value, "--graphql.maxwork=" + value, "--graphql.maxretainedbytes=" + value}
+			}
+			if err := set.Parse(args); err != nil {
+				t.Fatal(err)
+			}
+			ctx := cli.NewContext(nil, set, nil)
+			cfg := node.DefaultConfig
+			setGraphQL(ctx, &cfg)
+			if cfg.GraphQLMaxConcurrent != ctx.Int(GraphQLMaxConcurrentFlag.Name) || cfg.GraphQLMaxWork != ctx.Int(GraphQLMaxWorkFlag.Name) || cfg.GraphQLMaxRetainedBytes != ctx.Int(GraphQLMaxRetainedBytesFlag.Name) {
+				t.Fatal("GraphQL limits were not applied")
+			}
+			encoded, err := toml.Marshal(&cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			decoded := node.DefaultConfig
+			if err := toml.Unmarshal(encoded, &decoded); err != nil {
+				t.Fatal(err)
+			}
+			if decoded.GraphQLMaxConcurrent != cfg.GraphQLMaxConcurrent || decoded.GraphQLMaxWork != cfg.GraphQLMaxWork || decoded.GraphQLMaxRetainedBytes != cfg.GraphQLMaxRetainedBytes {
+				t.Fatal("GraphQL limits did not survive TOML round trip")
+			}
+		})
+	}
+}
 
 func Test_SplitTagsFlag(t *testing.T) {
 	t.Parallel()
