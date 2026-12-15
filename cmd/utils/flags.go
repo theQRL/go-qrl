@@ -452,7 +452,7 @@ var (
 	}
 	RPCGlobalLogMaxConcurrentFlag = &cli.IntFlag{
 		Name:     "rpc.logmaxconcurrent",
-		Usage:    "Maximum number of concurrent qrl_getLogs/qrl_getFilterLogs queries executed at once (0 = unlimited)",
+		Usage:    "Maximum concurrent log scans and RPC/GraphQL log requests, including response writes; excess requests are rejected (0 = unlimited)",
 		Value:    qrlconfig.Defaults.LogMaxConcurrent,
 		Category: flags.APICategory,
 	}

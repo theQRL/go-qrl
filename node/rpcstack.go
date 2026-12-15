@@ -403,7 +403,13 @@ func NewHTTPHandlerStack(srv http.Handler, cors []string, vhosts []string, jwtSe
 	if len(jwtSecret) != 0 {
 		handler = newJWTHandler(jwtSecret, handler)
 	}
-	return newGzipHandler(handler)
+	handler = newGzipHandler(handler)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Retain request slots until gzip has also written its buffered output.
+		ctx, release := rpc.WithRequestScope(r.Context())
+		defer release()
+		handler.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 // NewWSHandlerStack returns a wrapped ws-related handler.

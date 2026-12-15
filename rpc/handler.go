@@ -388,6 +388,8 @@ func (h *handler) startCallProc(fn func(*callProc)) {
 	h.callWG.Go(func() {
 		ctx, cancel := context.WithCancel(h.rootCtx)
 		defer cancel()
+		ctx, release := WithRequestScope(ctx)
+		defer release()
 		fn(&callProc{ctx: ctx})
 	})
 }

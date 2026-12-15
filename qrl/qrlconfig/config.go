@@ -128,7 +128,8 @@ type Config struct {
 	// LogMaxBytes limits the maximum estimated JSON response bytes for a single log query (0 = unlimited).
 	LogMaxBytes int
 
-	// LogMaxConcurrent limits the maximum number of concurrent log queries executed at once (0 = unlimited).
+	// LogMaxConcurrent limits concurrent log scans and RPC/GraphQL log requests through
+	// response writing. Excess requests are rejected (0 = unlimited).
 	LogMaxConcurrent int
 
 	// Mining options
