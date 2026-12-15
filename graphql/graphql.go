@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -459,22 +458,19 @@ func (t *Transaction) Logs(ctx context.Context) (*[]*Log, error) {
 // Assumes block hash is resolved.
 func (t *Transaction) getLogs(ctx context.Context, hash common.Hash512) (*[]*Log, error) {
 	var (
-		filter    = t.r.filterSystem.NewBlockFilter(hash, nil, nil)
+		filter    = t.r.filterSystem.NewTransactionFilter(hash, t.index)
 		logs, err = filter.Logs(ctx)
 	)
 	if err != nil {
 		return nil, err
 	}
 	var ret []*Log
-	// Select tx logs from all block logs
-	ix := sort.Search(len(logs), func(i int) bool { return uint64(logs[i].TxIndex) >= t.index })
-	for ix < len(logs) && uint64(logs[ix].TxIndex) == t.index {
+	for _, log := range logs {
 		ret = append(ret, &Log{
 			r:           t.r,
 			transaction: t,
-			log:         logs[ix],
+			log:         log,
 		})
-		ix++
 	}
 	return &ret, nil
 }

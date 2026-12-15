@@ -21,6 +21,7 @@ import (
 	"errors"
 	"math/big"
 	"slices"
+	"sort"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/bloombits"
@@ -36,6 +37,7 @@ type Filter struct {
 	topics    [][]common.LogTopic
 
 	block      *common.Hash512 // Block hash if filtering a single block
+	txIndex    *uint64         // Transaction index if filtering a single transaction
 	begin, end int64           // Range interval if filtering multiple blocks
 	rangeLimit uint64
 
@@ -82,6 +84,14 @@ func (sys *FilterSystem) NewBlockFilter(block common.Hash512, addresses []common
 	// Create a generic filter and convert it into a block filter
 	filter := newFilter(sys, addresses, topics)
 	filter.block = &block
+	return filter
+}
+
+// NewTransactionFilter creates a block filter restricted to one transaction.
+// Query limits apply only to the selected transaction's logs.
+func (sys *FilterSystem) NewTransactionFilter(block common.Hash512, index uint64) *Filter {
+	filter := sys.NewBlockFilter(block, nil, nil)
+	filter.txIndex = &index
 	return filter
 }
 
@@ -325,6 +335,9 @@ func (f *Filter) indexedLogs(ctx context.Context, end uint64, logChan chan *type
 // iteration and bloom matching.
 func (f *Filter) unindexedLogs(ctx context.Context, end uint64, logChan chan *types.Log) error {
 	for ; f.begin <= int64(end); f.begin++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		header, err := f.sys.backend.HeaderByNumber(ctx, rpc.BlockNumber(f.begin))
 		if header == nil || err != nil {
 			return err
@@ -365,7 +378,15 @@ func (f *Filter) checkMatches(ctx context.Context, header *types.Header) ([]*typ
 	if err != nil {
 		return nil, err
 	}
-	logs := filterLogs(cached.logs, nil, nil, f.addresses, f.topics)
+	logs := cached.logs
+	if f.txIndex != nil {
+		// Cached logs are ordered by transaction index. Select the transaction
+		// before copying logs, deriving transaction hashes or applying limits.
+		start := sort.Search(len(logs), func(i int) bool { return uint64(logs[i].TxIndex) >= *f.txIndex })
+		end := sort.Search(len(logs), func(i int) bool { return uint64(logs[i].TxIndex) > *f.txIndex })
+		logs = logs[start:end]
+	}
+	logs = filterLogs(logs, nil, nil, f.addresses, f.topics)
 	if len(logs) == 0 {
 		return nil, nil
 	}

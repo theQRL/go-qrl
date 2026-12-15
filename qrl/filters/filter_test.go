@@ -675,6 +675,65 @@ func TestLogMaxConcurrent(t *testing.T) {
 	}
 }
 
+type sparseLogBackend struct {
+	*testBackend
+	maxBlock atomic.Int64
+}
+
+func (b *sparseLogBackend) HeaderByNumber(ctx context.Context, number rpc.BlockNumber) (*types.Header, error) {
+	b.maxBlock.Store(int64(number))
+	if number == 2 {
+		// Let the next database read finish after the limit cancels the scan.
+		// Like the real backend, the read itself does not return a context error.
+		<-ctx.Done()
+	}
+	return b.testBackend.HeaderByNumber(ctx, number)
+}
+
+func (b *sparseLogBackend) GetLogs(ctx context.Context, hash common.Hash512, number uint64) ([][]*types.Log, error) {
+	if number != 1 {
+		return [][]*types.Log{}, nil
+	}
+	return [][]*types.Log{{
+		{TxHash: common.HexToHash512("0x01"), Data: make([]byte, 256)},
+		{TxHash: common.HexToHash512("0x01"), Data: make([]byte, 256)},
+	}}, nil
+}
+
+func TestLogLimitCancelsSparseTail(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		config Config
+	}{
+		{name: "results", config: Config{LogMaxResults: 1, LogMaxConcurrent: 1}},
+		{name: "bytes", config: Config{LogMaxBytes: 1500, LogMaxConcurrent: 1}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, backend, _ := setupLogLimitChain(t, 100)
+			backendWithGap := &sparseLogBackend{testBackend: backend}
+			sys := NewFilterSystem(backendWithGap, tt.config)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+
+			logs, err := sys.NewRangeFilter(1, 100, nil, nil, 0).Logs(ctx)
+			var rpcErr rpc.Error
+			if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -32005 {
+				t.Fatalf("expected limit error, got %v", err)
+			}
+			if logs != nil {
+				t.Fatal("limit error returned partial results")
+			}
+			if got := backendWithGap.maxBlock.Load(); got > 2 {
+				t.Fatalf("scan continued to block %d after exceeding the limit in block 1", got)
+			}
+			// The aborted scan must also release its concurrency slot.
+			if _, err := sys.NewRangeFilter(100, 100, nil, nil, 0).Logs(ctx); err != nil {
+				t.Fatalf("query after limit error failed: %v", err)
+			}
+		})
+	}
+}
+
 type reproLogBackend struct {
 	*testBackend
 	getLogsCalls atomic.Int64
