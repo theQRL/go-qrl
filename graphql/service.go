@@ -45,6 +45,8 @@ type handler struct {
 }
 
 func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	ctx, release := rpc.WithRequestScope(r.Context())
+	defer release()
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodySize)
 
 	var params struct {
@@ -66,7 +68,6 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var (
-		ctx       = r.Context()
 		responded sync.Once
 		timer     *time.Timer
 		cancel    context.CancelFunc

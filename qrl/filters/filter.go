@@ -119,6 +119,11 @@ func estimateLogJSONBytes(l *types.Log) int {
 // Logs searches the blockchain for matching log entries, returning all from the
 // first block that contains matches, updating the start of the filter accordingly.
 func (f *Filter) Logs(ctx context.Context) ([]*types.Log, error) {
+	if err := f.sys.requestLimiter.Acquire(ctx); err != nil {
+		return nil, err
+	}
+	// A request may run several GraphQL fields concurrently. Bound scans as well
+	// as requests, and keep this guard for callers without a response scope.
 	if f.sys.querySem != nil {
 		select {
 		case f.sys.querySem <- struct{}{}:

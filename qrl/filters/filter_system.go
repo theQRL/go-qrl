@@ -46,7 +46,7 @@ type Config struct {
 	RangeLimit       uint64        // maximum block range allowed in filter criteria (default: 0)
 	LogMaxResults    int           // maximum number of logs returned by a single log query (0 = unlimited)
 	LogMaxBytes      int           // maximum estimated JSON response bytes for a single log query (0 = unlimited)
-	LogMaxConcurrent int           // maximum concurrent log queries executed at once (0 = unlimited)
+	LogMaxConcurrent int           // maximum concurrent log scans and requests including response writes (0 = unlimited)
 }
 
 func (cfg Config) withDefaults() Config {
@@ -80,10 +80,11 @@ type Backend interface {
 
 // FilterSystem holds resources shared by all filters.
 type FilterSystem struct {
-	backend   Backend
-	logsCache *lru.Cache[common.Hash512, *logCacheElem]
-	cfg       *Config
-	querySem  chan struct{}
+	backend        Backend
+	logsCache      *lru.Cache[common.Hash512, *logCacheElem]
+	cfg            *Config
+	querySem       chan struct{}
+	requestLimiter *rpc.RequestLimiter
 }
 
 // NewFilterSystem creates a filter system.
@@ -94,10 +95,11 @@ func NewFilterSystem(backend Backend, config Config) *FilterSystem {
 		querySem = make(chan struct{}, config.LogMaxConcurrent)
 	}
 	return &FilterSystem{
-		backend:   backend,
-		logsCache: lru.NewCache[common.Hash512, *logCacheElem](config.LogCacheSize),
-		cfg:       &config,
-		querySem:  querySem,
+		backend:        backend,
+		logsCache:      lru.NewCache[common.Hash512, *logCacheElem](config.LogCacheSize),
+		cfg:            &config,
+		querySem:       querySem,
+		requestLimiter: rpc.NewRequestLimiter(config.LogMaxConcurrent),
 	}
 }
 
