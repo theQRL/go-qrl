@@ -42,6 +42,9 @@ const (
 	// maxBlockFetchers is the max number of goroutines to spin up to pull blocks
 	// for the fee history calculation (mostly relevant for LES).
 	maxBlockFetchers = 4
+	// maxConcurrentFeeHistory bounds the number of concurrent FeeHistory scans
+	// so parallel RPC callers cannot exhaust CPU or memory.
+	maxConcurrentFeeHistory = 4
 	// maxQueryLimit is the max number of requested percentiles.
 	maxQueryLimit = 100
 )
@@ -146,6 +149,9 @@ func (oracle *Oracle) resolveBlockRange(ctx context.Context, reqEnd rpc.BlockNum
 	if headBlock, err = oracle.backend.HeaderByNumber(ctx, rpc.LatestBlockNumber); err != nil {
 		return nil, nil, 0, 0, err
 	}
+	if headBlock == nil {
+		return nil, nil, 0, 0, nil
+	}
 	head := rpc.BlockNumber(headBlock.Number.Uint64())
 
 	// Fail if request block is beyond the chain's current head.
@@ -235,6 +241,15 @@ func (oracle *Oracle) FeeHistory(ctx context.Context, blocks uint64, unresolvedL
 			return common.Big0, nil, nil, nil, fmt.Errorf("%w: #%d:%f >= #%d:%f", errInvalidPercentile, i-1, rewardPercentiles[i-1], i, p)
 		}
 	}
+	if oracle.feeHistorySem != nil {
+		select {
+		case oracle.feeHistorySem <- struct{}{}:
+			defer func() { <-oracle.feeHistorySem }()
+		case <-ctx.Done():
+			return common.Big0, nil, nil, nil, ctx.Err()
+		}
+	}
+
 	var (
 		pendingBlock    *types.Block
 		pendingReceipts []*types.Receipt
@@ -245,6 +260,9 @@ func (oracle *Oracle) FeeHistory(ctx context.Context, blocks uint64, unresolvedL
 		return common.Big0, nil, nil, nil, err
 	}
 	oldestBlock := lastBlock + 1 - blocks
+
+	workerCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
 	var next atomic.Uint64
 	next.Store(oldestBlock)
@@ -257,6 +275,9 @@ func (oracle *Oracle) FeeHistory(ctx context.Context, blocks uint64, unresolvedL
 	for i := 0; i < maxBlockFetchers && i < int(blocks); i++ {
 		go func() {
 			for {
+				if workerCtx.Err() != nil {
+					return
+				}
 				// Retrieve the next block number to fetch with this goroutine
 				blockNumber := next.Add(1) - 1
 				if blockNumber > lastBlock {
@@ -268,22 +289,20 @@ func (oracle *Oracle) FeeHistory(ctx context.Context, blocks uint64, unresolvedL
 					fees.block, fees.receipts = pendingBlock, pendingReceipts
 					fees.header = fees.block.Header()
 					oracle.processBlock(fees, rewardPercentiles)
-					results <- fees
 				} else {
 					cacheKey := cacheKey{number: blockNumber, percentiles: string(percentileKey)}
 
 					if p, ok := oracle.historyCache.Get(cacheKey); ok {
 						fees.results = p
-						results <- fees
 					} else {
 						if len(rewardPercentiles) != 0 {
-							fees.block, fees.err = oracle.backend.BlockByNumber(ctx, rpc.BlockNumber(blockNumber))
+							fees.block, fees.err = oracle.backend.BlockByNumber(workerCtx, rpc.BlockNumber(blockNumber))
 							if fees.block != nil && fees.err == nil {
-								fees.receipts, fees.err = oracle.backend.GetReceipts(ctx, fees.block.Hash())
+								fees.receipts, fees.err = oracle.backend.GetReceipts(workerCtx, fees.block.Hash())
 								fees.header = fees.block.Header()
 							}
 						} else {
-							fees.header, fees.err = oracle.backend.HeaderByNumber(ctx, rpc.BlockNumber(blockNumber))
+							fees.header, fees.err = oracle.backend.HeaderByNumber(workerCtx, rpc.BlockNumber(blockNumber))
 						}
 						if fees.header != nil && fees.err == nil {
 							oracle.processBlock(fees, rewardPercentiles)
@@ -291,9 +310,16 @@ func (oracle *Oracle) FeeHistory(ctx context.Context, blocks uint64, unresolvedL
 								oracle.historyCache.Add(cacheKey, fees.results)
 							}
 						}
-						// send to results even if empty to guarantee that blocks items are sent in total
-						results <- fees
 					}
+				}
+				// Release heavy block/receipt references before buffering in results.
+				fees.block = nil
+				fees.receipts = nil
+				fees.header = nil
+				select {
+				case results <- fees:
+				case <-workerCtx.Done():
+					return
 				}
 			}
 		}()
@@ -305,7 +331,12 @@ func (oracle *Oracle) FeeHistory(ctx context.Context, blocks uint64, unresolvedL
 		firstMissing = blocks
 	)
 	for ; blocks > 0; blocks-- {
-		fees := <-results
+		var fees *blockFees
+		select {
+		case fees = <-results:
+		case <-workerCtx.Done():
+			return common.Big0, nil, nil, nil, workerCtx.Err()
+		}
 		if fees.err != nil {
 			return common.Big0, nil, nil, nil, fees.err
 		}

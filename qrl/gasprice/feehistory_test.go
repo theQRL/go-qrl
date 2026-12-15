@@ -17,8 +17,10 @@
 package gasprice
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/theQRL/go-qrl/rpc"
 )
@@ -85,5 +87,37 @@ func TestFeeHistory(t *testing.T) {
 		if err != c.expErr && !errors.Is(err, c.expErr) {
 			t.Fatalf("Test case %d: error mismatch, want %v, got %v", i, c.expErr, err)
 		}
+	}
+}
+
+func TestFeeHistoryContextAndConcurrencyBounds(t *testing.T) {
+	backend := newTestBackend(t, false)
+	defer backend.teardown()
+
+	oracle := NewOracle(backend, Config{
+		MaxHeaderHistory: 100,
+		MaxBlockHistory:  100,
+	})
+
+	// Cancelled context returns immediately.
+	cancelledCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, _, _, err := oracle.FeeHistory(cancelledCtx, 10, rpc.LatestBlockNumber, []float64{50}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+
+	// Saturate the concurrency semaphore and verify another caller respects context timeout.
+	for range cap(oracle.feeHistorySem) {
+		oracle.feeHistorySem <- struct{}{}
+	}
+	defer func() {
+		for range cap(oracle.feeHistorySem) {
+			<-oracle.feeHistorySem
+		}
+	}()
+	timeoutCtx, timeoutCancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer timeoutCancel()
+	if _, _, _, _, err := oracle.FeeHistory(timeoutCtx, 10, rpc.LatestBlockNumber, nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected context.DeadlineExceeded when concurrency slots are full, got %v", err)
 	}
 }
