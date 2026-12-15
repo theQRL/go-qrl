@@ -434,7 +434,7 @@ var (
 	}
 	RPCGlobalLogQueryLimit = &cli.IntFlag{
 		Name:     "rpc.logquerylimit",
-		Usage:    "Maximum number of alternative addresses or topics allowed per search position in qrl_getLogs filter criteria (0 = no cap)",
+		Usage:    "Maximum number of alternative addresses or topics per search position in RPC and GraphQL log filters (0 = no cap)",
 		Value:    qrlconfig.Defaults.LogQueryLimit,
 		Category: flags.APICategory,
 	}

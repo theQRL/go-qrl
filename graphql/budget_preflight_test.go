@@ -89,6 +89,40 @@ func TestGraphQLLogScanWork(t *testing.T) {
 	}
 }
 
+func TestGraphQLLogFilterLimits(t *testing.T) {
+	addresses := fmt.Sprintf("[%q,%q]", common.Address{1}.Hex(), common.Address{2}.Hex())
+	topics := fmt.Sprintf("[[%q,%q]]", common.LogTopic{1}.Hex(), common.LogTopic{2}.Hex())
+	limits := filters.Config{RangeLimit: 2, LogQueryLimit: 1}
+	for _, tt := range []struct {
+		name, query, wantErr string
+	}{
+		{"range", `{logs(filter:{fromBlock:1,toBlock:4}){index}}`, "exceed maximum block range 2"},
+		{"latest", `{logs(filter:{fromBlock:1}){index}}`, "exceed maximum block range 2"},
+		{"addresses", `{block(number:1){logs(filter:{addresses:` + addresses + `}){index}}}`, "exceed max addresses or topics"},
+		{"alternatives", `{logs(filter:{topics:` + topics + `}){index}}`, "exceed max addresses or topics"},
+		{"positions", `{logs(filter:{topics:[[],[],[],[],[]]}){index}}`, "exceed max topics"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			backend := &budgetBackend{blocks: 4}
+			h := budgetTestHandler(t, backend, limits)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, budgetTestRequest(tt.query))
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), tt.wantErr) {
+				t.Fatalf("want HTTP 400 with %q, got %d: %s", tt.wantErr, w.Code, w.Body)
+			}
+			if backend.logCalls.Load() != 0 {
+				t.Fatal("invalid filter fetched logs")
+			}
+		})
+	}
+
+	// RangeLimit measures end minus begin. GraphQL work counts both endpoints.
+	h := budgetTestHandler(t, &budgetBackend{blocks: 4}, limits)
+	executeBudgetQuery(t, h, `{logs(filter:{fromBlock:2,toBlock:4}){index}}`, "")
+	h = budgetTestHandler(t, &budgetBackend{blocks: 4}, filters.Config{})
+	executeBudgetQuery(t, h, `{logs(filter:{fromBlock:1,toBlock:4,addresses:`+addresses+`,topics:`+topics+`}){index}}`, "")
+}
+
 func TestGraphQLLogScanReservations(t *testing.T) {
 	for _, tt := range []struct {
 		name, query string

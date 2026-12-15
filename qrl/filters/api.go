@@ -87,24 +87,20 @@ type filter struct {
 // FilterAPI offers support to create and manage filters. This will allow external clients to retrieve various
 // information related to the QRL protocol such as blocks, transactions and logs.
 type FilterAPI struct {
-	sys           *FilterSystem
-	events        *EventSystem
-	filtersMu     sync.Mutex
-	filters       map[rpc.ID]*filter
-	timeout       time.Duration
-	logQueryLimit int
-	rangeLimit    uint64
+	sys       *FilterSystem
+	events    *EventSystem
+	filtersMu sync.Mutex
+	filters   map[rpc.ID]*filter
+	timeout   time.Duration
 }
 
 // NewFilterAPI returns a new FilterAPI instance.
 func NewFilterAPI(system *FilterSystem) *FilterAPI {
 	api := &FilterAPI{
-		sys:           system,
-		events:        NewEventSystem(system),
-		filters:       make(map[rpc.ID]*filter),
-		timeout:       system.cfg.Timeout,
-		logQueryLimit: system.cfg.LogQueryLimit,
-		rangeLimit:    system.cfg.RangeLimit,
+		sys:     system,
+		events:  NewEventSystem(system),
+		filters: make(map[rpc.ID]*filter),
+		timeout: system.cfg.Timeout,
 	}
 	go api.timeoutLoop(system.cfg.Timeout)
 
@@ -369,18 +365,8 @@ func (api *FilterAPI) NewFilter(crit FilterCriteria) (rpc.ID, error) {
 
 // GetLogs returns logs matching the given argument that are stored within the state.
 func (api *FilterAPI) GetLogs(ctx context.Context, crit FilterCriteria) ([]*types.Log, error) {
-	if len(crit.Topics) > maxTopics {
-		return nil, errExceedMaxTopics
-	}
-	if api.logQueryLimit != 0 {
-		if len(crit.Addresses) > api.logQueryLimit {
-			return nil, errExceedLogQueryLimit
-		}
-		for _, topics := range crit.Topics {
-			if len(topics) > api.logQueryLimit {
-				return nil, errExceedLogQueryLimit
-			}
-		}
+	if err := api.sys.ValidateLogCriteria(crit.Addresses, crit.Topics); err != nil {
+		return nil, err
 	}
 
 	var filter *Filter
@@ -401,7 +387,7 @@ func (api *FilterAPI) GetLogs(ctx context.Context, crit FilterCriteria) ([]*type
 			return nil, errInvalidBlockRange
 		}
 		// Construct the range filter
-		filter = api.sys.NewRangeFilter(begin, end, crit.Addresses, crit.Topics, api.rangeLimit)
+		filter = api.sys.NewRangeFilter(begin, end, crit.Addresses, crit.Topics, api.sys.RangeLimit())
 	}
 	// Run the filter and return all the logs
 	logs, err := filter.Logs(ctx)
@@ -452,7 +438,7 @@ func (api *FilterAPI) GetFilterLogs(ctx context.Context, id rpc.ID) ([]*types.Lo
 			end = f.crit.ToBlock.Int64()
 		}
 		// Construct the range filter
-		filter = api.sys.NewRangeFilter(begin, end, f.crit.Addresses, f.crit.Topics, api.rangeLimit)
+		filter = api.sys.NewRangeFilter(begin, end, f.crit.Addresses, f.crit.Topics, api.sys.RangeLimit())
 	}
 	// Run the filter and return all the logs
 	logs, err := filter.Logs(ctx)

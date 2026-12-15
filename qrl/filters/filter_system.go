@@ -108,6 +108,31 @@ func (sys *FilterSystem) LogQueryLimits() (maxResults, maxBytes int) {
 	return sys.cfg.LogMaxResults, sys.cfg.LogMaxBytes
 }
 
+// RangeLimit returns the maximum difference between the end and start blocks
+// of a log query. Zero disables the range limit.
+func (sys *FilterSystem) RangeLimit() uint64 {
+	return sys.cfg.RangeLimit
+}
+
+// ValidateLogCriteria checks the topic positions and the number of alternatives
+// per address or topic list before constructing a filter.
+func (sys *FilterSystem) ValidateLogCriteria(addresses []common.Address, topics [][]common.LogTopic) error {
+	if len(topics) > maxTopics {
+		return errExceedMaxTopics
+	}
+	if limit := sys.cfg.LogQueryLimit; limit != 0 {
+		if len(addresses) > limit {
+			return errExceedLogQueryLimit
+		}
+		for _, alternatives := range topics {
+			if len(alternatives) > limit {
+				return errExceedLogQueryLimit
+			}
+		}
+	}
+	return nil
+}
+
 type logCacheElem struct {
 	logs []*types.Log
 	body atomic.Pointer[types.Body]
@@ -303,18 +328,8 @@ func (es *EventSystem) subscribe(sub *subscription) *Subscription {
 // given criteria to the given logs channel. Default value for the from and to
 // block is "latest". If the fromBlock > toBlock an error is returned.
 func (es *EventSystem) SubscribeLogs(crit qrl.FilterQuery, logs chan []*types.Log) (*Subscription, error) {
-	if len(crit.Topics) > maxTopics {
-		return nil, errExceedMaxTopics
-	}
-	if es.sys.cfg.LogQueryLimit != 0 {
-		if len(crit.Addresses) > es.sys.cfg.LogQueryLimit {
-			return nil, errExceedLogQueryLimit
-		}
-		for _, topics := range crit.Topics {
-			if len(topics) > es.sys.cfg.LogQueryLimit {
-				return nil, errExceedLogQueryLimit
-			}
-		}
+	if err := es.sys.ValidateLogCriteria(crit.Addresses, crit.Topics); err != nil {
+		return nil, err
 	}
 	var from, to rpc.BlockNumber
 	if crit.FromBlock == nil {
