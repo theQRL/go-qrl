@@ -362,6 +362,9 @@ func handleNewPooledTransactionHashes(backend Backend, msg Decoder, peer *Peer) 
 	if len(ann.Hashes) != len(ann.Types) || len(ann.Hashes) != len(ann.Sizes) {
 		return fmt.Errorf("%w: message %v: invalid len of fields: %v %v %v", errDecode, msg, len(ann.Hashes), len(ann.Types), len(ann.Sizes))
 	}
+	if len(ann.Hashes) > maxTxAnnounces {
+		return fmt.Errorf("%w: message %v: too many transaction announcements: %d > %d", errDecode, msg, len(ann.Hashes), maxTxAnnounces)
+	}
 	// Schedule all the unknown hashes for retrieval
 	for _, hash := range ann.Hashes {
 		peer.markTransaction(hash)
