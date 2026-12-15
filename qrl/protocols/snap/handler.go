@@ -54,6 +54,15 @@ const (
 	// If we spend too much time, then it's a fairly high chance of timing out
 	// at the remote side, which means all the work is in vain.
 	maxTrieNodeTimeSpent = 5 * time.Second
+
+	// maxStorageRangeLookups is the maximum number of accounts to inspect per
+	// GetStorageRanges request. This limits database iterator churn on requests
+	// containing many empty-storage accounts.
+	maxStorageRangeLookups = 1024
+
+	// maxStorageRangeTimeSpent is the maximum time spent serving a single
+	// GetStorageRanges request.
+	maxStorageRangeTimeSpent = 5 * time.Second
 )
 
 // Handler is a callback to invoke from an outside runner after the boilerplate
@@ -338,6 +347,10 @@ func ServiceGetAccountRangeQuery(chain *core.BlockChain, req *GetAccountRangePac
 }
 
 func ServiceGetStorageRangesQuery(chain *core.BlockChain, req *GetStorageRangesPacket) ([][]*StorageData, [][]byte) {
+	return serviceGetStorageRangesQuery(chain, req, time.Now())
+}
+
+func serviceGetStorageRangesQuery(chain *core.BlockChain, req *GetStorageRangesPacket, start time.Time) ([][]*StorageData, [][]byte) {
 	if req.Bytes > softResponseLimit {
 		req.Bytes = softResponseLimit
 	}
@@ -354,10 +367,11 @@ func ServiceGetStorageRangesQuery(chain *core.BlockChain, req *GetStorageRangesP
 		proofs [][]byte
 		size   uint64
 	)
-	for _, account := range req.Accounts {
-		// If we've exceeded the requested data limit, abort without opening
-		// a new storage range (that we'd need to prove due to exceeded size)
-		if size >= req.Bytes {
+	for i, account := range req.Accounts {
+		// If we've exceeded the requested data, lookup, or time limit, abort
+		// without opening a new storage range (that we'd need to prove due to
+		// exceeded size)
+		if size >= req.Bytes || i >= maxStorageRangeLookups || time.Since(start) >= maxStorageRangeTimeSpent {
 			break
 		}
 		// The first account might start from a different origin and end sooner
@@ -381,7 +395,7 @@ func ServiceGetStorageRangesQuery(chain *core.BlockChain, req *GetStorageRangesP
 			abort   bool
 		)
 		for it.Next() {
-			if size >= hardLimit {
+			if size >= hardLimit || time.Since(start) >= maxStorageRangeTimeSpent {
 				abort = true
 				break
 			}
