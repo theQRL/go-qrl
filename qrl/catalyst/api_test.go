@@ -1312,11 +1312,25 @@ func TestGetBlockBodiesByHash(t *testing.T) {
 	}
 
 	for k, test := range tests {
-		result := api.GetPayloadBodiesByHashV1(test.hashes)
+		result, err := api.GetPayloadBodiesByHashV1(test.hashes)
+		if err != nil {
+			t.Fatalf("test %v: unexpected error: %v", k, err)
+		}
 		for i, r := range result {
 			if !equalBody(test.results[i], r) {
 				t.Fatalf("test %v: invalid response: expected %+v got %+v", k, test.results[i], r)
 			}
+		}
+	}
+
+	// Requests exceeding 1024 hashes must fail with TooLargeRequest.
+	tooMany := make([]common.Hash512, 1025)
+	if _, err := api.GetPayloadBodiesByHashV1(tooMany); err == nil {
+		t.Fatalf("expected error for %d hashes, got nil", len(tooMany))
+	} else {
+		var apiErr *engine.EngineAPIError
+		if !errors.As(err, &apiErr) || apiErr.ErrorCode() != engine.TooLargeRequest.ErrorCode() {
+			t.Fatalf("error mismatch: want %v, got %v", engine.TooLargeRequest, err)
 		}
 	}
 }
@@ -1513,5 +1527,46 @@ func TestForkchoiceAppliedOnBadAttributes(t *testing.T) {
 				t.Fatalf("head = %x, want %x", head, block)
 			}
 		})
+	}
+}
+
+func TestRejectNilWithdrawalElements(t *testing.T) {
+	genesis, blocks := generateChain(2)
+	n, qrlservice := startQRLService(t, genesis, blocks)
+	defer n.Close()
+	api := newConsensusAPIWithoutHeartbeat(qrlservice)
+	head := qrlservice.BlockChain().CurrentBlock()
+
+	// ForkchoiceUpdatedV2 must reject a nil entry in Withdrawals without panicking.
+	_, err := api.ForkchoiceUpdatedV2(
+		engine.ForkchoiceStateV1{HeadBlockHash: head.Hash()},
+		&engine.PayloadAttributes{
+			Timestamp:   head.Time + 5,
+			Withdrawals: []*types.Withdrawal{nil},
+		},
+	)
+	var apiErr *engine.EngineAPIError
+	if !errors.As(err, &apiErr) || apiErr.ErrorCode() != engine.InvalidPayloadAttributes.ErrorCode() {
+		t.Fatalf("ForkchoiceUpdatedV2 error = %v, want %v", err, engine.InvalidPayloadAttributes)
+	}
+
+	// NewPayloadV2 must reject a nil entry in Withdrawals without panicking.
+	_, err = api.NewPayloadV2(engine.ExecutableData{
+		ParentHash:  head.Hash(),
+		Number:      head.Number.Uint64() + 1,
+		Timestamp:   head.Time + 5,
+		LogsBloom:   make([]byte, 256),
+		Withdrawals: []*types.Withdrawal{nil},
+	})
+	if !errors.As(err, &apiErr) || apiErr.ErrorCode() != engine.InvalidParams.ErrorCode() {
+		t.Fatalf("NewPayloadV2 error = %v, want %v", err, engine.InvalidParams)
+	}
+
+	// ExecutableDataToBlockNoHash must reject a nil withdrawal element cleanly.
+	if _, err := engine.ExecutableDataToBlockNoHash(engine.ExecutableData{
+		LogsBloom:   make([]byte, 256),
+		Withdrawals: []*types.Withdrawal{nil},
+	}); err == nil {
+		t.Fatal("expected error for nil withdrawal in ExecutableDataToBlockNoHash, got nil")
 	}
 }

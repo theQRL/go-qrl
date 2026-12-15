@@ -169,6 +169,11 @@ func (api *ConsensusAPI) verifyAttributesV2(params *engine.PayloadAttributes) er
 	if params.Withdrawals == nil {
 		return engine.InvalidPayloadAttributes.With(errors.New("missing withdrawals"))
 	}
+	for i, w := range params.Withdrawals {
+		if w == nil {
+			return engine.InvalidPayloadAttributes.With(fmt.Errorf("nil withdrawal at index %d", i))
+		}
+	}
 	return nil
 }
 
@@ -367,6 +372,11 @@ func (api *ConsensusAPI) getPayload(payloadID engine.PayloadID, full bool) (*eng
 func (api *ConsensusAPI) NewPayloadV2(params engine.ExecutableData) (engine.PayloadStatusV1, error) {
 	if params.Withdrawals == nil {
 		return engine.PayloadStatusV1{Status: engine.INVALID}, engine.InvalidParams.With(errors.New("nil withdrawals post-zond"))
+	}
+	for i, w := range params.Withdrawals {
+		if w == nil {
+			return engine.PayloadStatusV1{Status: engine.INVALID}, engine.InvalidParams.With(fmt.Errorf("nil withdrawal at index %d", i))
+		}
 	}
 
 	return api.newPayload(params)
@@ -627,13 +637,16 @@ func (api *ConsensusAPI) ExchangeCapabilities([]string) []string {
 
 // GetPayloadBodiesByHashV1 implements engine_getPayloadBodiesByHashV1 which allows for retrieval of a list
 // of block bodies by the engine api.
-func (api *ConsensusAPI) GetPayloadBodiesByHashV1(hashes []common.Hash512) []*engine.ExecutionPayloadBodyV1 {
+func (api *ConsensusAPI) GetPayloadBodiesByHashV1(hashes []common.Hash512) ([]*engine.ExecutionPayloadBodyV1, error) {
+	if len(hashes) > 1024 {
+		return nil, engine.TooLargeRequest.With(fmt.Errorf("requested hash count too large: %v", len(hashes)))
+	}
 	bodies := make([]*engine.ExecutionPayloadBodyV1, len(hashes))
 	for i, hash := range hashes {
 		block := api.qrl.BlockChain().GetBlockByHash(hash)
 		bodies[i] = getBody(block)
 	}
-	return bodies
+	return bodies, nil
 }
 
 // GetPayloadBodiesByRangeV1 implements engine_getPayloadBodiesByRangeV1 which allows for retrieval of a range

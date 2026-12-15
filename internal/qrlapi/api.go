@@ -671,7 +671,7 @@ func (context *ChainContext) GetHeader(hash common.Hash512, number uint64) *type
 	// This method is called to get the hash for a block number when executing the BLOCKHASH
 	// opcode. Hence no need to search for non-canonical blocks.
 	header, err := context.b.HeaderByNumber(context.ctx, rpc.BlockNumber(number))
-	if err != nil || header.Hash() != hash {
+	if err != nil || header == nil || header.Hash() != hash {
 		return nil
 	}
 	return header
@@ -1345,6 +1345,9 @@ func (s *TransactionAPI) GetTransactionByHash(ctx context.Context, hash common.H
 		header, err := s.b.HeaderByHash(ctx, blockHash)
 		if err != nil {
 			return nil, err
+		}
+		if header == nil {
+			return nil, nil
 		}
 		return newRPCTransaction(tx, blockHash, blockNumber, index, header.BaseFee, s.b.ChainConfig()), nil
 	}
