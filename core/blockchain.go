@@ -2272,7 +2272,7 @@ func blockCacheWeight(b *types.Block) uint64 {
 	if b == nil {
 		return 0
 	}
-	return uint64(b.Size())
+	return b.Size()
 }
 
 func bodyCacheWeight(b *types.Body) uint64 {
@@ -2281,7 +2281,7 @@ func bodyCacheWeight(b *types.Body) uint64 {
 	}
 	var size uint64 = 256
 	for _, tx := range b.Transactions {
-		size += uint64(tx.Size())
+		size += tx.Size()
 	}
 	size += uint64(len(b.Withdrawals)) * 128
 	return size
