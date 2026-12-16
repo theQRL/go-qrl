@@ -1593,3 +1593,46 @@ func TestAccessListAndEstimateGasTimeout(t *testing.T) {
 		}
 	})
 }
+
+type nilHeaderBackend struct {
+	*testBackend
+	tx          *types.Transaction
+	blockHash   common.Hash512
+	blockNumber uint64
+}
+
+func (b *nilHeaderBackend) HeaderByNumber(context.Context, rpc.BlockNumber) (*types.Header, error) {
+	return nil, nil
+}
+
+func (b *nilHeaderBackend) HeaderByHash(context.Context, common.Hash512) (*types.Header, error) {
+	return nil, nil
+}
+
+func (b *nilHeaderBackend) GetTransaction(context.Context, common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error) {
+	return b.tx, b.blockHash, b.blockNumber, 0, nil
+}
+
+func TestNilHeaderGuards(t *testing.T) {
+	t.Parallel()
+
+	genesis := &core.Genesis{Config: params.TestChainConfig}
+	base := newTestBackend(t, 0, genesis, beacon.NewFaker(), nil)
+	tx := types.NewTx(&types.DynamicFeeTx{Nonce: 0, Gas: params.TxGas})
+	backend := &nilHeaderBackend{
+		testBackend: base,
+		tx:          tx,
+		blockHash:   common.Hash512{0x01},
+		blockNumber: 1,
+	}
+
+	chainCtx := NewChainContext(t.Context(), backend)
+	if got := chainCtx.GetHeader(common.Hash512{0x01}, 1); got != nil {
+		t.Fatalf("expected nil header, got %v", got)
+	}
+
+	txAPI := NewTransactionAPI(backend, new(AddrLocker))
+	if got, err := txAPI.GetTransactionByHash(t.Context(), tx.Hash()); err != nil || got != nil {
+		t.Fatalf("expected (nil, nil) for missing header, got (%v, %v)", got, err)
+	}
+}

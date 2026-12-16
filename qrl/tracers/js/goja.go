@@ -299,7 +299,7 @@ func (t *jsTracer) CaptureFault(pc uint64, op vm.OpCode, gas, cost uint64, scope
 
 // CaptureEnd is called after the call finishes to finalize the tracing.
 func (t *jsTracer) CaptureEnd(output []byte, gasUsed uint64, err error) {
-	t.ctx["output"] = t.vm.ToValue(output)
+	t.ctx["output"] = t.vm.ToValue(common.CopyBytes(output))
 	if err != nil {
 		t.ctx["error"] = t.vm.ToValue(err.Error())
 	}
