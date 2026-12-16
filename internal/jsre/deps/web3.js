@@ -2071,7 +2071,13 @@ var isTopic = function (topic) {
     return false;
 };
 
+// Block hashes and quantities both have a hex prefix. Only hashes fill 64 bytes.
+var isBlockHash = function (value) {
+    return isString(value) && /^0x[0-9a-f]{128}$/i.test(value);
+};
+
 module.exports = {
+    isBlockHash: isBlockHash,
     padLeft: padLeft,
     padRight: padRight,
     toHex: toHex,
@@ -3323,7 +3329,7 @@ var inputDefaultBlockNumberFormatter = function (blockNumber) {
 var inputBlockNumberFormatter = function (blockNumber) {
     if (blockNumber === undefined) {
         return undefined;
-    } else if (isPredefinedBlockNumber(blockNumber)) {
+    } else if (isPredefinedBlockNumber(blockNumber) || utils.isBlockHash(blockNumber)) {
         return blockNumber;
     }
     return utils.toHex(blockNumber);
@@ -4600,15 +4606,15 @@ var IsSyncing = require('../syncing');
 var namereg = require('../namereg');
 
 var blockCall = function (args) {
-    return (utils.isString(args[0]) && args[0].indexOf('0x') === 0) ? "qrl_getBlockByHash" : "qrl_getBlockByNumber";
+    return utils.isBlockHash(args[0]) ? "qrl_getBlockByHash" : "qrl_getBlockByNumber";
 };
 
 var transactionFromBlockCall = function (args) {
-    return (utils.isString(args[0]) && args[0].indexOf('0x') === 0) ? 'qrl_getTransactionByBlockHashAndIndex' : 'qrl_getTransactionByBlockNumberAndIndex';
+    return utils.isBlockHash(args[0]) ? 'qrl_getTransactionByBlockHashAndIndex' : 'qrl_getTransactionByBlockNumberAndIndex';
 };
 
 var getBlockTransactionCountCall = function (args) {
-    return (utils.isString(args[0]) && args[0].indexOf('0x') === 0) ? 'qrl_getBlockTransactionCountByHash' : 'qrl_getBlockTransactionCountByNumber';
+    return utils.isBlockHash(args[0]) ? 'qrl_getBlockTransactionCountByHash' : 'qrl_getBlockTransactionCountByNumber';
 };
 
 function QRL(web3) {
