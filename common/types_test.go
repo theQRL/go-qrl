@@ -705,6 +705,100 @@ func TestHash_Format(t *testing.T) {
 	}
 }
 
+func TestLogTopic_Format(t *testing.T) {
+	var topic LogTopic
+	topic[0], topic[LogTopicLength-1] = 0xb2, 0x2a
+
+	var (
+		lower = "b2" + strings.Repeat("00", LogTopicLength-2) + "2a"
+		upper = strings.ToUpper(lower)
+	)
+	tests := []struct {
+		name string
+		out  string
+		want string
+	}{
+		{name: "print", out: fmt.Sprint(topic), want: "0x" + lower},
+		{
+			name: "printf-s",
+			out: func() string {
+				buf := new(bytes.Buffer)
+				fmt.Fprintf(buf, "%s", topic)
+				return buf.String()
+			}(),
+			want: "0x" + lower,
+		},
+		{name: "printf-v", out: fmt.Sprintf("%v", topic), want: "0x" + lower},
+		{name: "printf-q", out: fmt.Sprintf("%q", topic), want: `"0x` + lower + `"`},
+		{name: "printf-x", out: fmt.Sprintf("%x", topic), want: lower},
+		{name: "printf-X", out: fmt.Sprintf("%X", topic), want: upper},
+		{name: "printf-#x", out: fmt.Sprintf("%#x", topic), want: "0x" + lower},
+		{name: "printf-#X", out: fmt.Sprintf("%#X", topic), want: "0X" + upper},
+		// The original default formatter for byte slice
+		{
+			name: "printf-d",
+			out:  fmt.Sprintf("%d", topic),
+			want: "[178 " + strings.Repeat("0 ", LogTopicLength-2) + "42]",
+		},
+		// Invalid format char.
+		{name: "printf-t", out: fmt.Sprintf("%t", topic), want: "%!t(topic=" + lower + ")"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.out != tt.want {
+				t.Errorf("%s does not render as expected:\n got %s\nwant %s", tt.name, tt.out, tt.want)
+			}
+		})
+	}
+}
+
+func TestStorageValue64_Format(t *testing.T) {
+	var value StorageValue64
+	value[0], value[StorageValue64Length-1] = 0xb2, 0x2a
+
+	var (
+		lower = "b2" + strings.Repeat("00", StorageValue64Length-2) + "2a"
+		upper = strings.ToUpper(lower)
+	)
+	tests := []struct {
+		name string
+		out  string
+		want string
+	}{
+		{name: "print", out: fmt.Sprint(value), want: "0x" + lower},
+		{
+			name: "printf-s",
+			out: func() string {
+				buf := new(bytes.Buffer)
+				fmt.Fprintf(buf, "%s", value)
+				return buf.String()
+			}(),
+			want: "0x" + lower,
+		},
+		{name: "printf-v", out: fmt.Sprintf("%v", value), want: "0x" + lower},
+		{name: "printf-q", out: fmt.Sprintf("%q", value), want: `"0x` + lower + `"`},
+		{name: "printf-x", out: fmt.Sprintf("%x", value), want: lower},
+		{name: "printf-X", out: fmt.Sprintf("%X", value), want: upper},
+		{name: "printf-#x", out: fmt.Sprintf("%#x", value), want: "0x" + lower},
+		{name: "printf-#X", out: fmt.Sprintf("%#X", value), want: "0X" + upper},
+		// The original default formatter for byte slice
+		{
+			name: "printf-d",
+			out:  fmt.Sprintf("%d", value),
+			want: "[178 " + strings.Repeat("0 ", StorageValue64Length-2) + "42]",
+		},
+		// Invalid format char.
+		{name: "printf-t", out: fmt.Sprintf("%t", value), want: "%!t(storagevalue=" + lower + ")"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.out != tt.want {
+				t.Errorf("%s does not render as expected:\n got %s\nwant %s", tt.name, tt.out, tt.want)
+			}
+		})
+	}
+}
+
 func BenchmarkPrettyDuration(b *testing.B) {
 	var x = PrettyDuration(time.Duration(int64(1203123912312)))
 	b.Logf("Pre %s", time.Duration(x).String())
