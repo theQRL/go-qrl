@@ -324,6 +324,38 @@ func (t LogTopic) Big() *big.Int { return new(big.Int).SetBytes(t[:]) }
 // String implements fmt.Stringer.
 func (t LogTopic) String() string { return t.Hex() }
 
+// Format implements fmt.Formatter.
+// LogTopic supports the %v, %s, %q, %x, %X and %d format verbs. Without it,
+// %x and %X would hex-encode the text returned by String instead of the
+// topic's bytes.
+func (t LogTopic) Format(s fmt.State, c rune) {
+	hexb := make([]byte, 2+len(t)*2)
+	copy(hexb, "0x")
+	hex.Encode(hexb[2:], t[:])
+
+	switch c {
+	case 'x', 'X':
+		if !s.Flag('#') {
+			hexb = hexb[2:]
+		}
+		if c == 'X' {
+			hexb = bytes.ToUpper(hexb)
+		}
+		fallthrough
+	case 'v', 's':
+		s.Write(hexb)
+	case 'q':
+		q := []byte{'"'}
+		s.Write(q)
+		s.Write(hexb)
+		s.Write(q)
+	case 'd':
+		fmt.Fprint(s, ([len(t)]byte)(t))
+	default:
+		fmt.Fprintf(s, "%%!%c(topic=%x)", c, t)
+	}
+}
+
 // IsZero reports whether t is the zero topic.
 func (t LogTopic) IsZero() bool {
 	for _, b := range t {
@@ -392,6 +424,38 @@ func (v StorageValue64) Big() *big.Int { return new(big.Int).SetBytes(v[:]) }
 
 // String implements fmt.Stringer.
 func (v StorageValue64) String() string { return v.Hex() }
+
+// Format implements fmt.Formatter.
+// StorageValue64 supports the %v, %s, %q, %x, %X and %d format verbs. Without
+// it, %x and %X would hex-encode the text returned by String instead of the
+// value's bytes.
+func (v StorageValue64) Format(s fmt.State, c rune) {
+	hexb := make([]byte, 2+len(v)*2)
+	copy(hexb, "0x")
+	hex.Encode(hexb[2:], v[:])
+
+	switch c {
+	case 'x', 'X':
+		if !s.Flag('#') {
+			hexb = hexb[2:]
+		}
+		if c == 'X' {
+			hexb = bytes.ToUpper(hexb)
+		}
+		fallthrough
+	case 'v', 's':
+		s.Write(hexb)
+	case 'q':
+		q := []byte{'"'}
+		s.Write(q)
+		s.Write(hexb)
+		s.Write(q)
+	case 'd':
+		fmt.Fprint(s, ([len(v)]byte)(v))
+	default:
+		fmt.Fprintf(s, "%%!%c(storagevalue=%x)", c, v)
+	}
+}
 
 // IsZero reports whether v is the zero value.
 func (v StorageValue64) IsZero() bool {

@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
+	"strings"
 	"testing"
 
 	"github.com/theQRL/go-qrl/common"
@@ -78,6 +79,44 @@ func TestStoreCapture(t *testing.T) {
 	exp := common.BytesToStorageValue64(common.BigToHash512(big.NewInt(1)).Bytes())
 	if logger.storage[contract.Address()][index] != exp {
 		t.Errorf("expected %x, got %x", exp, logger.storage[contract.Address()][index])
+	}
+}
+
+// Tests that storage slots and values in formatted struct logs are both written
+// as 128 hex digits without a 0x prefix.
+func TestFormatLogsStorage(t *testing.T) {
+	logs := formatLogs([]StructLog{{
+		Op: vm.SSTORE,
+		Storage: map[common.Hash512]common.StorageValue64{
+			common.BigToHash512(big.NewInt(1)): common.HexToStorageValue64("0x2a"),
+		},
+	}})
+	blob, err := json.Marshal(logs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var (
+		slot  = strings.Repeat("0", 127) + "1"
+		value = strings.Repeat("0", 126) + "2a"
+		want  = `[{"pc":0,"op":"SSTORE","gas":0,"gasCost":0,"depth":0,"storage":{"` + slot + `":"` + value + `"}}]`
+	)
+	if have := string(blob); have != want {
+		t.Fatalf("mismatched results\n\thave: %v\n\twant: %v", have, want)
+	}
+}
+
+// Tests that log topics are written as 128 hex digits without a 0x prefix.
+func TestWriteLogsTopic(t *testing.T) {
+	var topic common.LogTopic
+	topic[common.LogTopicLength-1] = 0x2a
+
+	var buf strings.Builder
+	WriteLogs(&buf, []*types.Log{{Topics: []common.LogTopic{topic}}})
+
+	want := "LOG1: " + strings.Repeat("0", 128) + " bn=0 txi=0\n" +
+		"00000000  " + strings.Repeat("0", 126) + "2a\n\n"
+	if have := buf.String(); have != want {
+		t.Fatalf("mismatched results\n\thave: %q\n\twant: %q", have, want)
 	}
 }
 
