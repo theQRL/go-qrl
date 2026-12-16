@@ -189,6 +189,41 @@ func TestEvaluate(t *testing.T) {
 	}
 }
 
+func TestBlockSelectors(t *testing.T) {
+	tester := newTester(t, nil)
+	defer tester.Close(t)
+
+	// The raw RPC methods return hex quantities. The web3 methods return numbers.
+	js := tester.console.jsre
+	if _, err := js.Run(`var genesis = qrl.getBlockByNumber("0x0", false)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ expr, want string }{
+		{"genesis.number", "0x0"},
+		{"qrl.getBlock(genesis.number).number", "0"},
+		{"qrl.getBlock(genesis.hash).number", "0"},
+		{"qrl.getBlock('earliest').number", "0"},
+		{"qrl.getBlockTransactionCount(genesis.number)", "0"},
+		{"qrl.getBlockTransactionCount(genesis.hash)", "0"},
+		{"qrl.getTransactionFromBlock(genesis.number, 0)", "null"},
+		{"qrl.getTransactionFromBlock(genesis.hash, 0)", "null"},
+		{"qrl.getRawTransactionFromBlock(genesis.number, 0)", "0x"},
+		{"qrl.getRawTransactionFromBlock(genesis.hash, 0)", "0x"},
+		{"qrl.getBlockReceipts(qrl.getBlock(0).number).length", "0"},
+		{"qrl.getBlockReceipts(genesis.number).length", "0"},
+		{"qrl.getBlockReceipts(genesis.hash).length", "0"},
+		{"qrl.getBlockReceipts('earliest').length", "0"},
+		{"qrl.getBlockReceipts({blockHash: genesis.hash, requireCanonical: true}).length", "0"},
+	} {
+		got, err := js.Run(test.expr)
+		if err != nil {
+			t.Errorf("%s failed: %v", test.expr, err)
+		} else if got.String() != test.want {
+			t.Errorf("%s = %s, want %s", test.expr, got, test.want)
+		}
+	}
+}
+
 // Tests that the console can be used in interactive mode.
 func TestInteractive(t *testing.T) {
 	// Create a tester and run an interactive console in the background
