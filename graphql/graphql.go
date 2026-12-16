@@ -1002,7 +1002,9 @@ func (b *Block) Logs(ctx context.Context, args struct{ Filter BlockFilterCriteri
 	if args.Filter.Topics != nil {
 		topics = *args.Filter.Topics
 	}
-	// Construct the range filter
+	if err := b.r.filterSystem.ValidateLogCriteria(addresses, topics); err != nil {
+		return nil, err
+	}
 	hash, err := b.Hash(ctx)
 	if err != nil {
 		return nil, err
@@ -1318,8 +1320,10 @@ func (r *Resolver) Logs(ctx context.Context, args struct{ Filter FilterCriteria 
 	if args.Filter.Topics != nil {
 		topics = *args.Filter.Topics
 	}
-	// Construct the range filter
-	filter := r.filterSystem.NewRangeFilter(begin, end, addresses, topics, 0)
+	if err := r.filterSystem.ValidateLogCriteria(addresses, topics); err != nil {
+		return nil, err
+	}
+	filter := r.filterSystem.NewRangeFilter(begin, end, addresses, topics, r.filterSystem.RangeLimit())
 	return runFilter(ctx, r, filter)
 }
 

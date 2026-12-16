@@ -10,6 +10,12 @@ queries remain available when RPC log capacity is full. GraphQL log fields still
 use the existing shared RPC log-request and scan limits. Zero disables the
 corresponding concurrency limit.
 
+`--rpc.logquerylimit` bounds the address list and each list of alternative
+topics in `logs` and `block.logs`. Both fields accept up to four topic positions.
+`--rpc.rangelimit` bounds the difference between the resolved end and start
+blocks in `logs`. Setting either flag to zero disables that configurable limit.
+The GraphQL work budget still counts every block in the inclusive range.
+
 `--rpc.logmaxresults` applies cumulatively to log results across an operation,
 including aliases, fragments, block logs and transaction logs. Each returned
 occurrence counts, even if it selects the same log again. Topics do not consume
