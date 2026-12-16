@@ -111,3 +111,91 @@ func createTestTransaction(w wallet.Wallet, signer types.Signer, nonce uint64) *
 	signedTx, _ := types.SignNewTx(w, signer, txdata)
 	return signedTx
 }
+
+// TestValidateTransactionCheapChecksBeforeSender verifies that cheap stateless
+// checks reject malformed transactions before ML-DSA-87 signature verification.
+func TestValidateTransactionCheapChecksBeforeSender(t *testing.T) {
+	t.Parallel()
+
+	head := &types.Header{
+		Number:   big.NewInt(1),
+		GasLimit: 5_000_000,
+		Time:     1,
+	}
+	signer := types.NewZondSigner(params.TestChainConfig.ChainID)
+	opts := &ValidationOptions{
+		Config:  params.TestChainConfig,
+		Accept:  0xFF,
+		MaxSize: 32 * 1024,
+		MinTip:  big.NewInt(100),
+	}
+	to := common.BytesToAddress([]byte{0x01})
+
+	tests := []struct {
+		name    string
+		tx      *types.Transaction
+		wantErr error
+	}{
+		{
+			name: "nonce overflow rejected before signature check",
+			tx: types.NewTx(&types.DynamicFeeTx{
+				ChainID:   params.TestChainConfig.ChainID,
+				Nonce:     math.MaxUint64,
+				To:        &to,
+				Value:     big.NewInt(0),
+				Gas:       params.TxGas,
+				GasTipCap: big.NewInt(100),
+				GasFeeCap: big.NewInt(100),
+			}),
+			wantErr: core.ErrNonceMax,
+		},
+		{
+			name: "insufficient intrinsic gas rejected before signature check",
+			tx: types.NewTx(&types.DynamicFeeTx{
+				ChainID:   params.TestChainConfig.ChainID,
+				Nonce:     0,
+				To:        &to,
+				Value:     big.NewInt(0),
+				Gas:       params.TxGas - 1,
+				GasTipCap: big.NewInt(100),
+				GasFeeCap: big.NewInt(100),
+			}),
+			wantErr: core.ErrIntrinsicGas,
+		},
+		{
+			name: "underpriced tip rejected before signature check",
+			tx: types.NewTx(&types.DynamicFeeTx{
+				ChainID:   params.TestChainConfig.ChainID,
+				Nonce:     0,
+				To:        &to,
+				Value:     big.NewInt(0),
+				Gas:       params.TxGas,
+				GasTipCap: big.NewInt(99),
+				GasFeeCap: big.NewInt(100),
+			}),
+			wantErr: ErrUnderpriced,
+		},
+		{
+			name: "valid parameters with bad signature returns invalid sender",
+			tx: types.NewTx(&types.DynamicFeeTx{
+				ChainID:   params.TestChainConfig.ChainID,
+				Nonce:     0,
+				To:        &to,
+				Value:     big.NewInt(0),
+				Gas:       params.TxGas,
+				GasTipCap: big.NewInt(100),
+				GasFeeCap: big.NewInt(100),
+			}),
+			wantErr: ErrInvalidSender,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateTransaction(tt.tx, head, signer, opts)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("ValidateTransaction() error = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}

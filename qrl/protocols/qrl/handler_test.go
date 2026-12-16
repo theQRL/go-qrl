@@ -796,3 +796,80 @@ func TestOversizedMessageDiscarded(t *testing.T) {
 		t.Errorf("message payload not discarded: %d bytes unread", unread)
 	}
 }
+
+type announceTestBackend struct {
+	*testBackend
+	handled int
+}
+
+func (b *announceTestBackend) AcceptTxs() bool { return true }
+func (b *announceTestBackend) Handle(*Peer, Packet) error {
+	b.handled++
+	return nil
+}
+
+// Tests that transaction announcement packets exceeding maxTxAnnounces are
+// rejected at decode time without marking transactions or invoking the backend.
+func TestHandleNewPooledTransactionHashesLimit(t *testing.T) {
+	t.Parallel()
+
+	base := newTestBackend(0)
+	defer base.close()
+
+	makePacket := func(n int) NewPooledTransactionHashesPacket {
+		hashes := make([]common.Hash512, n)
+		types := make([]byte, n)
+		sizes := make([]uint32, n)
+		for i := range n {
+			hashes[i] = common.BigToHash512(big.NewInt(int64(i + 1)))
+			types[i] = 2
+			sizes[i] = 1024
+		}
+		return NewPooledTransactionHashesPacket{
+			Types:  types,
+			Sizes:  sizes,
+			Hashes: hashes,
+		}
+	}
+
+	t.Run("at limit accepted", func(t *testing.T) {
+		backend := &announceTestBackend{testBackend: base}
+		app, net := p2p.MsgPipe()
+		defer app.Close()
+
+		peer := NewPeer(QRL1, p2p.NewPeer(qnode.ID{1}, "peer-ok", nil), net, backend.TxPool())
+		defer peer.Close()
+
+		pkt := makePacket(maxTxAnnounces)
+		go p2p.Send(app, NewPooledTransactionHashesMsg, &pkt)
+
+		if err := handleMessage(backend, peer); err != nil {
+			t.Fatalf("unexpected error for %d announcements: %v", maxTxAnnounces, err)
+		}
+		if backend.handled != 1 {
+			t.Fatalf("backend.Handle call count = %d, want 1", backend.handled)
+		}
+	})
+
+	t.Run("above limit rejected", func(t *testing.T) {
+		backend := &announceTestBackend{testBackend: base}
+		app, net := p2p.MsgPipe()
+		defer app.Close()
+
+		peer := NewPeer(QRL1, p2p.NewPeer(qnode.ID{2}, "peer-dos", nil), net, backend.TxPool())
+		defer peer.Close()
+
+		pkt := makePacket(maxTxAnnounces + 1)
+		go p2p.Send(app, NewPooledTransactionHashesMsg, &pkt)
+
+		if err := handleMessage(backend, peer); !errors.Is(err, errDecode) {
+			t.Fatalf("error mismatch: have %v, want %v", err, errDecode)
+		}
+		if backend.handled != 0 {
+			t.Fatalf("backend.Handle called %d times for oversized announcement, want 0", backend.handled)
+		}
+		if peer.KnownTransaction(pkt.Hashes[0]) {
+			t.Fatal("oversized announcement still marked transaction as known")
+		}
+	})
+}
