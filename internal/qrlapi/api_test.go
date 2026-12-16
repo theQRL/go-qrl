@@ -1491,3 +1491,105 @@ func testRPCResponseWithFile(t *testing.T, testid int, result any, rpc string, f
 	}
 	require.JSONEqf(t, string(want), string(data), "test %d: json not match, want: %s, have: %s", testid, string(want), string(data))
 }
+
+type customTimeoutBackend struct {
+	*testBackend
+	timeout time.Duration
+	gasCap  uint64
+}
+
+func (b *customTimeoutBackend) RPCQRVMTimeout() time.Duration { return b.timeout }
+func (b *customTimeoutBackend) RPCGasCap() uint64             { return b.gasCap }
+
+func TestAccessListIterationLimit(t *testing.T) {
+	t.Parallel()
+
+	// Contract bytecode: GAS (0x5a), BALANCE (0x31), STOP (0x00).
+	// Each iteration adds a distinct non-excluded address to the access list,
+	// raising intrinsic gas by 2400 and shifting GAS so the next run touches a
+	// brand-new address without converging.
+	contractAddr := common.Address{0xaa, 0x01}
+	callerAddr := common.Address{0xbb, 0x01}
+	genesis := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc: core.GenesisAlloc{
+			contractAddr: {
+				Balance: big.NewInt(0),
+				Code:    []byte{byte(vm.GAS), byte(vm.BALANCE), byte(vm.STOP)},
+			},
+		},
+	}
+	backend := &customTimeoutBackend{
+		testBackend: newTestBackend(t, 1, genesis, beacon.NewFaker(), nil),
+		timeout:     5 * time.Second,
+		gasCap:      10_000_000,
+	}
+	gasLimit := hexutil.Uint64(5_000_000)
+	zeroFee := hexutil.Big(*big.NewInt(0))
+	args := TransactionArgs{
+		From:                 &callerAddr,
+		To:                   &contractAddr,
+		Gas:                  &gasLimit,
+		MaxFeePerGas:         &zeroFee,
+		MaxPriorityFeePerGas: &zeroFee,
+	}
+	_, _, _, err := AccessList(t.Context(), backend, rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber), args)
+	if err == nil {
+		t.Fatal("expected iteration limit error, got nil")
+	}
+	if !strings.Contains(err.Error(), "did not converge") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestAccessListAndEstimateGasTimeout(t *testing.T) {
+	t.Parallel()
+
+	// Tight loop bytecode: JUMPDEST (0x5b), PUSH1 0x00 (0x60 0x00), JUMP (0x56).
+	loopAddr := common.Address{0xaa, 0x02}
+	callerAddr := common.Address{0xbb, 0x02}
+	genesis := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc: core.GenesisAlloc{
+			loopAddr: {
+				Balance: big.NewInt(0),
+				Code:    []byte{byte(vm.JUMPDEST), byte(vm.PUSH1), 0x00, byte(vm.JUMP)},
+			},
+		},
+	}
+	backend := &customTimeoutBackend{
+		testBackend: newTestBackend(t, 1, genesis, beacon.NewFaker(), nil),
+		timeout:     20 * time.Millisecond,
+		gasCap:      1_000_000_000,
+	}
+	gasLimit := hexutil.Uint64(1_000_000_000)
+	zeroFee := hexutil.Big(*big.NewInt(0))
+	args := TransactionArgs{
+		From:                 &callerAddr,
+		To:                   &loopAddr,
+		Gas:                  &gasLimit,
+		MaxFeePerGas:         &zeroFee,
+		MaxPriorityFeePerGas: &zeroFee,
+	}
+	latest := rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+
+	t.Run("AccessList", func(t *testing.T) {
+		_, _, _, err := AccessList(t.Context(), backend, latest, args)
+		if err == nil {
+			t.Fatal("expected timeout error from AccessList, got nil")
+		}
+		if !strings.Contains(err.Error(), "execution aborted") && !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("unexpected AccessList error: %v", err)
+		}
+	})
+
+	t.Run("DoEstimateGas", func(t *testing.T) {
+		_, err := DoEstimateGas(t.Context(), backend, args, latest, nil, backend.RPCGasCap())
+		if err == nil {
+			t.Fatal("expected timeout error from DoEstimateGas, got nil")
+		}
+		if !strings.Contains(err.Error(), "execution aborted") && !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("unexpected DoEstimateGas error: %v", err)
+		}
+	})
+}
