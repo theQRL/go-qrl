@@ -74,7 +74,8 @@ type Oracle struct {
 	checkBlocks, percentile           int
 	maxHeaderHistory, maxBlockHistory uint64
 
-	historyCache *lru.Cache[cacheKey, processedFees]
+	historyCache  *lru.Cache[cacheKey, processedFees]
+	feeHistorySem chan struct{}
 }
 
 // NewOracle returns a new gasprice oracle which can recommend suitable
@@ -139,6 +140,7 @@ func NewOracle(backend OracleBackend, params Config) *Oracle {
 		maxHeaderHistory: maxHeaderHistory,
 		maxBlockHistory:  maxBlockHistory,
 		historyCache:     cache,
+		feeHistorySem:    make(chan struct{}, maxConcurrentFeeHistory),
 	}
 }
 
