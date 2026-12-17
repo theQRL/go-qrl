@@ -217,7 +217,7 @@ func (abi *ABI) EventByID(topic common.Hash512) (*Event, error) {
 			return &event, nil
 		}
 	}
-	return nil, fmt.Errorf("no event with id: %#x", topic.Hex())
+	return nil, fmt.Errorf("no event with id: %#x", topic)
 }
 
 // ErrorByID looks up an error by the 4-byte id,
