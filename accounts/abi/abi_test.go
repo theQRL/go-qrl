@@ -1033,6 +1033,8 @@ func TestABI_EventById(t *testing.T) {
 		unknownEvent, err := abi.EventByID(unknowntopicID)
 		if err == nil {
 			t.Errorf("EventByID should return an error if a topic is not found, test #%d", testnum)
+		} else if want := "no event with id: " + unknowntopicID.Hex(); err.Error() != want {
+			t.Errorf("unexpected error for unknown topic, test #%d: have %q, want %q", testnum, err.Error(), want)
 		}
 		if unknownEvent != nil {
 			t.Errorf("We should not find any event for topic %s, test #%d", unknowntopicID.Hex(), testnum)
