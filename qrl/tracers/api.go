@@ -849,7 +849,12 @@ func (api *API) TraceTransaction(ctx context.Context, hash common.Hash512, confi
 // TraceCall lets you trace a given qrl_call. It collects the structured logs
 // created during the execution of QRVM if the given transaction was added on
 // top of the provided block and returns them as a JSON object.
-func (api *API) TraceCall(ctx context.Context, args qrlapi.TransactionArgs, blockNrOrHash rpc.BlockNumberOrHash, config *TraceCallConfig) (any, error) {
+// If no block is specified, the latest block is used.
+func (api *API) TraceCall(ctx context.Context, args qrlapi.TransactionArgs, blockNrOrHash *rpc.BlockNumberOrHash, config *TraceCallConfig) (any, error) {
+	if blockNrOrHash == nil {
+		latest := rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+		blockNrOrHash = &latest
+	}
 	// Try to retrieve the specified block
 	var (
 		err   error
