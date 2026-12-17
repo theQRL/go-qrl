@@ -810,6 +810,23 @@ func TestCall(t *testing.T) {
 			blockOverrides: BlockOverrides{Number: (*hexutil.Big)(big.NewInt(11))},
 			want:           "0x000000000000000000000000000000000000000000000000000000000000000b",
 		},
+		// The gas price should be derived from the overridden base fee:
+		// min(tip + baseFee, feeCap) = min(1 + 1000, 2000) = 1001.
+		{
+			blockNumber: rpc.LatestBlockNumber,
+			call: TransactionArgs{
+				From:                 &accounts[1].addr,
+				MaxFeePerGas:         (*hexutil.Big)(big.NewInt(2000)),
+				MaxPriorityFeePerGas: (*hexutil.Big)(big.NewInt(1)),
+				Input: &hexutil.Bytes{
+					0x3a,             // GASPRICE
+					0x60, 0x00, 0x52, // PUSH1 0, MSTORE
+					0x60, 0x20, 0x60, 0x20, 0xf3, // PUSH1 32, PUSH1 32, RETURN
+				},
+			},
+			blockOverrides: BlockOverrides{BaseFee: (*hexutil.Big)(big.NewInt(1000))},
+			want:           "0x00000000000000000000000000000000000000000000000000000000000003e9",
+		},
 	}
 	for i, tc := range testSuite {
 		result, err := api.Call(t.Context(), tc.call, &rpc.BlockNumberOrHash{BlockNumber: &tc.blockNumber}, &tc.overrides, &tc.blockOverrides)

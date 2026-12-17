@@ -587,6 +587,21 @@ func TestTracingWithOverrides(t *testing.T) {
 			},
 			want: `{"gas":59551,"failed":false,"returnValue":"0x0000000000000000000000000000000000000000000000000000000000001337"}`,
 		},
+		{ // Override base fee. GASPRICE PUSH1 MSTORE; the gas price should be
+			// derived from the overridden base fee:
+			// min(tip + baseFee, feeCap) = min(1 + 1000, 2000) = 1001.
+			blockNumber: rpc.LatestBlockNumber,
+			call: qrlapi.TransactionArgs{
+				From:                 &accounts[0].addr,
+				MaxFeePerGas:         (*hexutil.Big)(big.NewInt(2000)),
+				MaxPriorityFeePerGas: (*hexutil.Big)(big.NewInt(1)),
+				Input:                newRPCBytes(common.Hex2Bytes("3a60005260206020f3")),
+			},
+			config: &TraceCallConfig{
+				BlockOverrides: &qrlapi.BlockOverrides{BaseFee: (*hexutil.Big)(big.NewInt(1000))},
+			},
+			want: `{"gas":59551,"failed":false,"returnValue":"0x00000000000000000000000000000000000000000000000000000000000003e9"}`,
+		},
 		{ // Override blocknumber, and query a blockhash
 			blockNumber: rpc.LatestBlockNumber,
 			call: qrlapi.TransactionArgs{
