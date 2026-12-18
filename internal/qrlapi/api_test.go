@@ -1562,6 +1562,51 @@ func TestAccessListIterationLimit(t *testing.T) {
 	}
 }
 
+func TestCreateAccessListFeeDefaults(t *testing.T) {
+	t.Parallel()
+	funded := newAccounts(1)[0]
+	genesis := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc: core.GenesisAlloc{
+			funded.addr: {Balance: new(big.Int).Mul(big.NewInt(100), big.NewInt(params.Quanta))},
+		},
+	}
+	backend := newTestBackend(t, 1, genesis, beacon.NewFaker(), nil)
+	api := NewBlockChainAPI(backend)
+
+	var (
+		to     = common.Address{0xbb}
+		latest = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+	)
+	tests := []struct {
+		name string
+		args TransactionArgs
+	}{
+		{
+			name: "unfunded sender, all fee fields omitted",
+			args: TransactionArgs{From: &common.Address{0xaa}, To: &to},
+		},
+		{
+			name: "priority fee only",
+			args: TransactionArgs{From: &funded.addr, To: &to, MaxPriorityFeePerGas: (*hexutil.Big)(big.NewInt(1))},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := api.CreateAccessList(t.Context(), tt.args, &latest)
+			if err != nil {
+				t.Fatalf("CreateAccessList failed: %v", err)
+			}
+			if result.Error != "" {
+				t.Fatalf("unexpected vm error: %v", result.Error)
+			}
+			if uint64(result.GasUsed) != params.TxGas {
+				t.Fatalf("unexpected gasUsed (got %d want %d)", uint64(result.GasUsed), params.TxGas)
+			}
+		})
+	}
+}
+
 func TestAccessListAndEstimateGasTimeout(t *testing.T) {
 	t.Parallel()
 
