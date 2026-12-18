@@ -104,7 +104,7 @@ var (
 		Usage:    "Root directory for ancient data (default = inside chaindata)",
 		Category: flags.QRLCategory,
 	}
-	MinFreeDiskSpaceFlag = &flags.DirectoryFlag{
+	MinFreeDiskSpaceFlag = &cli.IntFlag{
 		Name:     "datadir.minfreedisk",
 		Usage:    "Minimum free disk space in MB, once reached triggers auto shut down (default = --cache.gc converted to MB, 0 = disabled)",
 		Category: flags.QRLCategory,
