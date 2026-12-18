@@ -54,6 +54,7 @@ func newLookup(ctx context.Context, tab *Table, target qnode.ID, q queryFunc) *l
 	// Don't query further if we hit ourself.
 	// Unlikely to happen often in practice.
 	it.asked[tab.self().ID()] = true
+	it.seen[tab.self().ID()] = true
 	return it
 }
 
