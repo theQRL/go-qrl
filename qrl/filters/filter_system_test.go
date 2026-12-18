@@ -39,7 +39,7 @@ import (
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rpc"
-	"github.com/theQRL/go-qrl/trie"
+	"github.com/theQRL/go-qrl/triedb"
 )
 
 type testBackend struct {
@@ -472,7 +472,7 @@ func TestExceedLogQueryLimit(t *testing.T) {
 		}
 	)
 
-	_, err := gspec.Commit(db, trie.NewDatabase(db, nil))
+	_, err := gspec.Commit(db, triedb.NewDatabase(db, nil))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -41,7 +41,7 @@ import (
 	"github.com/theQRL/go-qrl/qrl/protocols/qrl"
 	"github.com/theQRL/go-qrl/qrl/protocols/snap"
 	"github.com/theQRL/go-qrl/qrldb"
-	"github.com/theQRL/go-qrl/trie/triedb/pathdb"
+	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
 
 const (

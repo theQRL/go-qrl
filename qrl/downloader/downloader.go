@@ -34,7 +34,7 @@ import (
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl/protocols/snap"
 	"github.com/theQRL/go-qrl/qrldb"
-	"github.com/theQRL/go-qrl/trie"
+	"github.com/theQRL/go-qrl/triedb"
 )
 
 var (
@@ -188,7 +188,7 @@ type BlockChain interface {
 
 	// TrieDB retrieves the low level trie database used for interacting
 	// with trie nodes.
-	TrieDB() *trie.Database
+	TrieDB() *triedb.Database
 }
 
 // New creates a new downloader to fetch hashes and blocks from remote peers.

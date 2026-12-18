@@ -39,6 +39,7 @@ import (
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/trie"
+	"github.com/theQRL/go-qrl/triedb"
 )
 
 //go:generate go run github.com/fjl/gencodec -type Genesis -field-override genesisSpecMarshaling -out gen_genesis.go
@@ -156,7 +157,7 @@ func (ga *GenesisAlloc) deriveHash() (common.Hash512, error) {
 // flush is very similar with deriveHash, but the main difference is
 // all the generated states will be persisted into the given database.
 // Also, the genesis state specification will be flushed as well.
-func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *trie.Database, blockhash common.Hash512) error {
+func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *triedb.Database, blockhash common.Hash512) error {
 	statedb, err := state.New(types.EmptyRootHash, state.NewDatabaseWithNodeDB(db, triedb), nil)
 	if err != nil {
 		return err
@@ -192,7 +193,7 @@ func (ga *GenesisAlloc) flush(db qrldb.Database, triedb *trie.Database, blockhas
 
 // CommitGenesisState loads the stored genesis state with the given block
 // hash and commits it into the provided trie database.
-func CommitGenesisState(db qrldb.Database, triedb *trie.Database, blockhash common.Hash512) error {
+func CommitGenesisState(db qrldb.Database, triedb *triedb.Database, blockhash common.Hash512) error {
 	source, err := rawdb.OpenGenesisJSON(db, blockhash)
 	if err != nil {
 		return err
@@ -331,7 +332,7 @@ func (e *GenesisMismatchError) Error() string {
 // error is a *params.ConfigCompatError and the new, unwritten config is returned.
 //
 // The returned chain configuration is never nil.
-func SetupGenesisBlock(db qrldb.Database, triedb *trie.Database, genesis *Genesis) (*params.ChainConfig, common.Hash512, error) {
+func SetupGenesisBlock(db qrldb.Database, triedb *triedb.Database, genesis *Genesis) (*params.ChainConfig, common.Hash512, error) {
 	return SetupGenesisBlockWithOverride(db, triedb, genesis)
 }
 
@@ -350,7 +351,7 @@ func CheckStateFormat(db qrldb.Database) error {
 	return nil
 }
 
-func SetupGenesisBlockWithOverride(db qrldb.Database, triedb *trie.Database, genesis *Genesis) (*params.ChainConfig, common.Hash512, error) {
+func SetupGenesisBlockWithOverride(db qrldb.Database, triedb *triedb.Database, genesis *Genesis) (*params.ChainConfig, common.Hash512, error) {
 	if genesis != nil && genesis.Config == nil {
 		return params.AllBeaconProtocolChanges, common.Hash512{}, errGenesisNoConfig
 	}
@@ -524,7 +525,7 @@ func (g *Genesis) ToBlock() *types.Block {
 
 // Commit writes the block and state of a genesis specification to the database.
 // The block is committed as the canonical head block.
-func (g *Genesis) Commit(db qrldb.Database, triedb *trie.Database) (*types.Block, error) {
+func (g *Genesis) Commit(db qrldb.Database, triedb *triedb.Database) (*types.Block, error) {
 	block := g.ToBlock()
 	if block.Number().Sign() != 0 {
 		return nil, errors.New("can't commit genesis block with number > 0")
@@ -566,7 +567,7 @@ func (g *Genesis) Commit(db qrldb.Database, triedb *trie.Database) (*types.Block
 
 // MustCommit writes the genesis block and state to db, panicking on error.
 // The block is committed as the canonical head block.
-func (g *Genesis) MustCommit(db qrldb.Database, triedb *trie.Database) *types.Block {
+func (g *Genesis) MustCommit(db qrldb.Database, triedb *triedb.Database) *types.Block {
 	block, err := g.Commit(db, triedb)
 	if err != nil {
 		panic(err)

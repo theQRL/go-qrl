@@ -31,9 +31,10 @@ import (
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/trie"
-	"github.com/theQRL/go-qrl/trie/triedb/hashdb"
-	"github.com/theQRL/go-qrl/trie/triedb/pathdb"
 	"github.com/theQRL/go-qrl/trie/trienode"
+	"github.com/theQRL/go-qrl/triedb"
+	"github.com/theQRL/go-qrl/triedb/hashdb"
+	"github.com/theQRL/go-qrl/triedb/pathdb"
 	"go.uber.org/goleak"
 	"golang.org/x/crypto/sha3"
 )
@@ -157,20 +158,20 @@ func checkSnapRoot(t *testing.T, snap *diskLayer, trieRoot common.Hash512) {
 
 type testHelper struct {
 	diskdb  qrldb.Database
-	triedb  *trie.Database
+	triedb  *triedb.Database
 	accTrie *trie.StateTrie
 	nodes   *trienode.MergedNodeSet
 }
 
 func newHelper(scheme string) *testHelper {
 	diskdb := rawdb.NewMemoryDatabase()
-	config := &trie.Config{}
+	config := &triedb.Config{}
 	if scheme == rawdb.PathScheme {
 		config.PathDB = &pathdb.Config{} // disable caching
 	} else {
 		config.HashDB = &hashdb.Config{} // disable caching
 	}
-	triedb := trie.NewDatabase(diskdb, config)
+	triedb := triedb.NewDatabase(diskdb, config)
 	accTrie, _ := trie.NewStateTrie(trie.StateTrieID(types.EmptyRootHash), triedb)
 	return &testHelper{
 		diskdb:  diskdb,

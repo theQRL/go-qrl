@@ -9,18 +9,19 @@ import (
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/trie"
-	"github.com/theQRL/go-qrl/trie/triedb/pathdb"
+	"github.com/theQRL/go-qrl/triedb"
+	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
 
 func TestState512PersistenceAndProofs(t *testing.T) {
 	for _, scheme := range []string{rawdb.HashScheme, rawdb.PathScheme} {
 		t.Run(scheme, func(t *testing.T) {
 			disk := rawdb.NewMemoryDatabase()
-			config := &trie.Config{Preimages: true}
+			config := &triedb.Config{Preimages: true}
 			if scheme == rawdb.PathScheme {
 				config.PathDB = pathdb.Defaults
 			}
-			tdb := trie.NewDatabase(disk, config)
+			tdb := triedb.NewDatabase(disk, config)
 			defer tdb.Close()
 			db := NewDatabaseWithNodeDB(disk, tdb)
 			s, err := New(types.EmptyRootHash, db, nil)
