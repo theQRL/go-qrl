@@ -468,7 +468,7 @@ web3._extend({
 			name: 'getStorageValues',
 			call: 'qrl_getStorageValues',
 			params: 2,
-			inputFormatter: [null, web3._extend.formatters.inputBlockNumberFormatter]
+			inputFormatter: [null, web3._extend.formatters.inputDefaultBlockNumberFormatter]
 		}),
 		new web3._extend.Method({
 			name: 'createAccessList',

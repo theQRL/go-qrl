@@ -1726,6 +1726,10 @@ func TestStateMethodsDefaultToLatest(t *testing.T) {
 	call("qrl_getProof",
 		func() any { return new(AccountResult) },
 		[]any{acc, []string{slot.Hex()}, "latest"}, []any{acc, []string{slot.Hex()}})
+	call("qrl_getStorageValues",
+		func() any { return new(map[common.Address][]hexutil.Bytes) },
+		[]any{map[common.Address][]common.Hash512{acc: {slot}}, "latest"},
+		[]any{map[common.Address][]common.Hash512{acc: {slot}}})
 }
 
 func TestGetStorageValues(t *testing.T) {
@@ -1767,7 +1771,7 @@ func TestGetStorageValues(t *testing.T) {
 	result, err := api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{
 		addr1: {slot0, slot1},
 		addr2: {slot2},
-	}, latest)
+	}, &latest)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1787,7 +1791,7 @@ func TestGetStorageValues(t *testing.T) {
 	// Missing slot returns zero.
 	result, err = api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{
 		addr1: {common.HexToHash512("0xff")},
-	}, latest)
+	}, &latest)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1796,7 +1800,7 @@ func TestGetStorageValues(t *testing.T) {
 	}
 
 	// Empty request returns error.
-	_, err = api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{}, latest)
+	_, err = api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{}, &latest)
 	if err == nil {
 		t.Fatal("expected error for empty request")
 	}
@@ -1808,7 +1812,7 @@ func TestGetStorageValues(t *testing.T) {
 	}
 	_, err = api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{
 		addr1: tooMany,
-	}, latest)
+	}, &latest)
 	if err == nil {
 		t.Fatal("expected error for exceeding slot limit")
 	}
