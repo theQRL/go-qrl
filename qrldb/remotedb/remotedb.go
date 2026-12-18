@@ -137,7 +137,8 @@ func (db *Database) Close() error {
 }
 
 func New(client *rpc.Client) qrldb.Database {
-	return &Database{
-		remote: client,
+	if client == nil {
+		return nil
 	}
+	return &Database{remote: client}
 }
