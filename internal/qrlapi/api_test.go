@@ -1727,3 +1727,89 @@ func TestStateMethodsDefaultToLatest(t *testing.T) {
 		func() any { return new(AccountResult) },
 		[]any{acc, []string{slot.Hex()}, "latest"}, []any{acc, []string{slot.Hex()}})
 }
+
+func TestGetStorageValues(t *testing.T) {
+	t.Parallel()
+
+	var (
+		addr1 = common.BytesToAddress(common.FromHex("0x1111"))
+		addr2 = common.BytesToAddress(common.FromHex("0x2222"))
+		slot0 = common.Hash512{}
+		slot1 = common.BigToHash512(big.NewInt(1))
+		slot2 = common.BigToHash512(big.NewInt(2))
+		val0  = common.BytesToStorageValue64(big.NewInt(42).Bytes())
+		val1  = common.BytesToStorageValue64(big.NewInt(100).Bytes())
+		val2  = common.BytesToStorageValue64(big.NewInt(200).Bytes())
+
+		genesis = &core.Genesis{
+			Config: params.TestChainConfig,
+			Alloc: core.GenesisAlloc{
+				addr1: {
+					Balance: big.NewInt(params.Quanta),
+					Storage: map[common.Hash512]common.StorageValue64{
+						slot0: val0,
+						slot1: val1,
+					},
+				},
+				addr2: {
+					Balance: big.NewInt(params.Quanta),
+					Storage: map[common.Hash512]common.StorageValue64{
+						slot2: val2,
+					},
+				},
+			},
+		}
+	)
+	api := NewBlockChainAPI(newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {}))
+	latest := rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+
+	// Happy path: multiple addresses, multiple slots.
+	result, err := api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{
+		addr1: {slot0, slot1},
+		addr2: {slot2},
+	}, latest)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result) != 2 {
+		t.Fatalf("expected 2 addresses in result, got %d", len(result))
+	}
+	if got := common.BytesToStorageValue64(result[addr1][0]); got != val0 {
+		t.Errorf("addr1 slot0: want %x, got %x", val0, got)
+	}
+	if got := common.BytesToStorageValue64(result[addr1][1]); got != val1 {
+		t.Errorf("addr1 slot1: want %x, got %x", val1, got)
+	}
+	if got := common.BytesToStorageValue64(result[addr2][0]); got != val2 {
+		t.Errorf("addr2 slot2: want %x, got %x", val2, got)
+	}
+
+	// Missing slot returns zero.
+	result, err = api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{
+		addr1: {common.HexToHash512("0xff")},
+	}, latest)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := common.BytesToStorageValue64(result[addr1][0]); got != (common.StorageValue64{}) {
+		t.Errorf("missing slot: want zero, got %x", got)
+	}
+
+	// Empty request returns error.
+	_, err = api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{}, latest)
+	if err == nil {
+		t.Fatal("expected error for empty request")
+	}
+
+	// Exceeding slot limit returns error.
+	tooMany := make([]common.Hash512, maxGetStorageSlots+1)
+	for i := range tooMany {
+		tooMany[i] = common.BigToHash512(big.NewInt(int64(i)))
+	}
+	_, err = api.GetStorageValues(context.Background(), map[common.Address][]common.Hash512{
+		addr1: tooMany,
+	}, latest)
+	if err == nil {
+		t.Fatal("expected error for exceeding slot limit")
+	}
+}
