@@ -321,14 +321,16 @@ func (t *tester) verifyState(root common.Hash512) error {
 		return errors.New("root node is not available")
 	}
 	for addrHash, account := range t.snapAccounts[root] {
-		blob, err := reader.Node(common.Hash512{}, addrHash.Bytes(), crypto.Keccak512Hash(account))
+		path := crypto.Keccak512(addrHash.Bytes())
+		blob, err := reader.Node(common.Hash512{}, path, crypto.Keccak512Hash(account))
 		if err != nil || !bytes.Equal(blob, account) {
 			return fmt.Errorf("account is mismatched: %w", err)
 		}
 	}
 	for addrHash, slots := range t.snapStorages[root] {
 		for hash, slot := range slots {
-			blob, err := reader.Node(addrHash, hash.Bytes(), crypto.Keccak512Hash(slot))
+			path := crypto.Keccak512(hash.Bytes())
+			blob, err := reader.Node(addrHash, path, crypto.Keccak512Hash(slot))
 			if err != nil || !bytes.Equal(blob, slot) {
 				return fmt.Errorf("slot is mismatched: %w", err)
 			}
