@@ -16,13 +16,7 @@
 
 package pathdb
 
-import (
-	"errors"
-	"fmt"
-
-	"github.com/theQRL/go-qrl/common"
-	"github.com/theQRL/go-qrl/common/hexutil"
-)
+import "errors"
 
 var (
 	// errSnapshotReadOnly is returned if the database is opened in read only mode
@@ -41,16 +35,4 @@ var (
 	// errStateUnrecoverable is returned if state is required to be reverted to
 	// a destination without associated state history available.
 	errStateUnrecoverable = errors.New("state is unrecoverable")
-
-	// errUnexpectedNode is returned if the requested node with specified path is
-	// not hash matched with expectation.
-	errUnexpectedNode = errors.New("unexpected node")
 )
-
-func newUnexpectedNodeError(loc string, expHash common.Hash512, gotHash common.Hash512, owner common.Hash512, path []byte, blob []byte) error {
-	blobHex := "nil"
-	if len(blob) > 0 {
-		blobHex = hexutil.Encode(blob)
-	}
-	return fmt.Errorf("%w, loc: %s, node: (%x %v), %x!=%x, blob: %s", errUnexpectedNode, loc, owner, path, expHash, gotHash, blobHex)
-}

@@ -57,7 +57,6 @@ func BenchmarkSearch1Layer(b *testing.B) { benchmarkSearch(b, 127, 128) }
 func benchmarkSearch(b *testing.B, depth int, total int) {
 	var (
 		npath []byte
-		nhash common.Hash512
 		nblob []byte
 	)
 	// First, we set up 128 diff layers, with 3K items each
@@ -73,7 +72,6 @@ func benchmarkSearch(b *testing.B, depth int, total int) {
 			if npath == nil && depth == index {
 				npath = common.CopyBytes(path)
 				nblob = common.CopyBytes(node.Blob)
-				nhash = node.Hash
 			}
 		}
 		return newDiffLayer(parent, common.Hash512{}, 0, 0, nodes, nil)
@@ -89,7 +87,7 @@ func benchmarkSearch(b *testing.B, depth int, total int) {
 		err  error
 	)
 	for b.Loop() {
-		have, err = layer.Node(common.Hash512{}, npath, nhash)
+		have, _, _, err = layer.node(common.Hash512{}, npath, 0)
 		if err != nil {
 			b.Fatal(err)
 		}

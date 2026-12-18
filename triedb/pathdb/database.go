@@ -57,11 +57,12 @@ const (
 // layer is the interface implemented by all state layers which includes some
 // public methods and some additional methods for internal usage.
 type layer interface {
-	// Node retrieves the trie node with the node info. An error will be returned
-	// if the read operation exits abnormally. For example, if the layer is already
-	// stale, or the associated state is regarded as corrupted. Notably, no error
-	// will be returned if the requested node is not found in database.
-	Node(owner common.Hash512, path []byte, hash common.Hash512) ([]byte, error)
+	// node retrieves the trie node with the node info. An error will be returned
+	// if the read operation exits abnormally. Specifically, if the layer is
+	// already stale.
+	//
+	// Note, no error will be returned if the requested node is not found in database.
+	node(owner common.Hash512, path []byte, depth int) ([]byte, common.Hash512, *nodeLoc, error)
 
 	// rootHash returns the root hash for which this layer was made.
 	rootHash() common.Hash512
@@ -181,15 +182,6 @@ func New(diskdb qrldb.Database, config *Config) *Database {
 	}
 
 	return db
-}
-
-// Reader retrieves a layer belonging to the given state root.
-func (db *Database) Reader(root common.Hash512) (layer, error) {
-	l := db.tree.get(root)
-	if l == nil {
-		return nil, fmt.Errorf("state %#x is not available", root)
-	}
-	return l, nil
 }
 
 // Update adds a new layer into the tree, if that can be linked to an existing
