@@ -109,15 +109,16 @@ func runStateTest(fname string, cfg vm.Config, jsonOut, dump bool) error {
 						fmt.Fprintf(os.Stderr, "{\"stateRoot\": \"%#x\"}\n", root)
 					}
 				}
-				if err != nil {
-					// Test failed, mark as so and dump any state to aid debugging
-					result.Pass, result.Error = false, err.Error()
-					if dump && statedb != nil {
-						if cpy, err := state.New(root, statedb.Database(), nil); err == nil {
-							dump := cpy.RawDump(nil)
-							result.State = &dump
-						}
+				// Dump any state to aid debugging
+				if dump && statedb != nil {
+					if cpy, err := state.New(root, statedb.Database(), nil); err == nil {
+						dump := cpy.RawDump(nil)
+						result.State = &dump
 					}
+				}
+				if err != nil {
+					// Test failed, mark as so
+					result.Pass, result.Error = false, err.Error()
 				}
 			})
 			results = append(results, *result)
