@@ -216,7 +216,12 @@ func (qrl *QRL) stateAtBlock(ctx context.Context, block *types.Block, reexec uin
 	return qrl.pathState(block)
 }
 
-// stateAtTransaction returns the execution environment of a certain transaction.
+// stateAtTransaction returns the execution environment of a certain
+// transaction.
+//
+// Note: when a block is empty and the state for tx index 0 is requested, this
+// function will return the state of the parent block together with the block
+// context of the requested block.
 func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIndex int, reexec uint64) (*core.Message, vm.BlockContext, *state.StateDB, tracers.StateReleaseFunc, error) {
 	// Short circuit if it's genesis block.
 	if block.NumberU64() == 0 {
@@ -234,7 +239,7 @@ func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIn
 		return nil, vm.BlockContext{}, nil, nil, err
 	}
 	if txIndex == 0 && len(block.Transactions()) == 0 {
-		return nil, vm.BlockContext{}, statedb, release, nil
+		return nil, core.NewQRVMBlockContext(block.Header(), qrl.blockchain, nil), statedb, release, nil
 	}
 	// Recompute transactions up to the target index.
 	signer := types.NewZondSigner(qrl.blockchain.Config().ChainID)
