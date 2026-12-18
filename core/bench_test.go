@@ -224,7 +224,7 @@ func BenchmarkChainWrite_full_500k(b *testing.B) {
 
 // makeChainForBench writes a given number of headers or empty blocks/receipts
 // into a database.
-func makeChainForBench(db qrldb.Database, full bool, count uint64) {
+func makeChainForBench(db qrldb.Database, genesis *Genesis, full bool, count uint64) {
 	var hash common.Hash512
 	for n := range count {
 		header := &types.Header{
@@ -234,13 +234,16 @@ func makeChainForBench(db qrldb.Database, full bool, count uint64) {
 			TxHash:      types.EmptyTxsHash,
 			ReceiptHash: types.EmptyReceiptsHash,
 		}
+		if n == 0 {
+			header = genesis.ToBlock().Header()
+		}
 		hash = header.Hash()
 
 		rawdb.WriteHeader(db, header)
 		rawdb.WriteCanonicalHash(db, hash, n)
 
 		if n == 0 {
-			rawdb.WriteChainConfig(db, hash, params.AllBeaconProtocolChanges)
+			rawdb.WriteChainConfig(db, hash, genesis.Config)
 		}
 		rawdb.WriteHeadHeaderHash(db, hash)
 
@@ -254,13 +257,14 @@ func makeChainForBench(db qrldb.Database, full bool, count uint64) {
 }
 
 func benchWriteChain(b *testing.B, full bool, count uint64) {
+	genesis := &Genesis{Config: params.AllBeaconProtocolChanges}
 	for b.Loop() {
 		pdb, err := pebble.New(b.TempDir(), 1024, 128, "", false)
 		if err != nil {
 			b.Fatalf("error opening database: %v", err)
 		}
 		db := rawdb.NewDatabase(pdb)
-		makeChainForBench(db, full, count)
+		makeChainForBench(db, genesis, full, count)
 		db.Close()
 	}
 }
@@ -274,7 +278,8 @@ func benchReadChain(b *testing.B, full bool, count uint64) {
 	}
 	db := rawdb.NewDatabase(pdb)
 
-	makeChainForBench(db, full, count)
+	genesis := &Genesis{Config: params.AllBeaconProtocolChanges}
+	makeChainForBench(db, genesis, full, count)
 	db.Close()
 	cacheConfig := *defaultCacheConfig
 	cacheConfig.TrieDirtyDisabled = true
@@ -288,7 +293,7 @@ func benchReadChain(b *testing.B, full bool, count uint64) {
 		}
 		db = rawdb.NewDatabase(pdb)
 
-		chain, err := NewBlockChain(db, &cacheConfig, nil, beacon.NewFaker(), vm.Config{}, nil)
+		chain, err := NewBlockChain(db, &cacheConfig, genesis, beacon.NewFaker(), vm.Config{}, nil)
 		if err != nil {
 			b.Fatalf("error creating chain: %v", err)
 		}
