@@ -210,8 +210,13 @@ func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.Merg
 		ctx     = newCtx()
 		dirties = make(map[common.Hash512]struct{})
 	)
-	for range 20 {
-		switch rand.Intn(opLen) {
+	for i := range 20 {
+		// Start with account creation always
+		op := createAccountOp
+		if i > 0 {
+			op = rand.Intn(opLen)
+		}
+		switch op {
 		case createAccountOp:
 			// account creation
 			addr := testutil.RandomAddress()
