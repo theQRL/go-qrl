@@ -17,6 +17,8 @@
 package simulated
 
 import (
+	"math/big"
+
 	"github.com/theQRL/go-qrl/node"
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 )
@@ -35,5 +37,19 @@ func WithBlockGasLimit(gaslimit uint64) func(nodeConf *node.Config, qrlConf *qrl
 func WithCallGasLimit(gaslimit uint64) func(nodeConf *node.Config, qrlConf *qrlconfig.Config) {
 	return func(nodeConf *node.Config, qrlConf *qrlconfig.Config) {
 		qrlConf.RPCGasCap = gaslimit
+	}
+}
+
+// WithMinerMinTip configures the simulated backend to require a specific minimum
+// gas tip for a transaction to be included.
+//
+// 0 is not possible as a live Gqrl node would reject that due to DoS protection,
+// so the simulated backend will replicate that behavior for consisntency.
+func WithMinerMinTip(tip *big.Int) func(nodeConf *node.Config, qrlConf *qrlconfig.Config) {
+	if tip == nil || tip.Cmp(new(big.Int)) <= 0 {
+		panic("invalid miner minimum tip")
+	}
+	return func(nodeConf *node.Config, qrlConf *qrlconfig.Config) {
+		qrlConf.Miner.GasPrice = tip
 	}
 }
