@@ -34,11 +34,11 @@ var newTestHasher = blocktest.NewHasher
 func TestLookupStorage(t *testing.T) {
 	tests := []struct {
 		name                        string
-		writeTxLookupEntriesByBlock func(qrldb.Writer, *types.Block)
+		writeTxLookupEntriesByBlock func(qrldb.KeyValueWriter, *types.Block)
 	}{
 		{
 			"DatabaseV6",
-			func(db qrldb.Writer, block *types.Block) {
+			func(db qrldb.KeyValueWriter, block *types.Block) {
 				WriteTxLookupEntriesByBlock(db, block)
 			},
 		},
