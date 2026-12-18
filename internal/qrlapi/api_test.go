@@ -79,7 +79,7 @@ func testTransactionMarshal(t *testing.T, tests []txData, config *params.ChainCo
 		}
 
 		// rpcTransaction
-		rpcTx := newRPCTransaction(tx, common.Hash512{}, 0, 0, nil, config)
+		rpcTx := newRPCTransaction(tx, common.Hash512{}, 0, 0, 0, nil, config)
 		if data, err := json.Marshal(rpcTx); err != nil {
 			t.Fatalf("test %d: marshalling failed; %v", i, err)
 		} else if err = tx2.UnmarshalJSON(data); err != nil {
@@ -233,7 +233,7 @@ func TestRPCTransactionPreservesExtraParams(t *testing.T) {
 		t.Fatalf("re-wrap with extra params: %v", err)
 	}
 
-	rpcTx := newRPCTransaction(tampered, common.Hash512{}, 0, 0, nil, config)
+	rpcTx := newRPCTransaction(tampered, common.Hash512{}, 0, 0, 0, nil, config)
 	if got := []byte(rpcTx.ExtraParams); !reflect.DeepEqual(got, paramsB) {
 		t.Fatalf("extraParams mismatch: got %x want %x", got, paramsB)
 	}
@@ -290,6 +290,7 @@ func allTransactionTypes(addr common.Address, config *params.ChainConfig) []txDa
 {
 	"blockHash": null,
 	"blockNumber": null,
+	"blockTimestamp": null,
 	"from": "Q69BE3D04d5E9c47341a9CB58F4CBa97a7D56AEBE57d64D24C687b73c8e9833b4B7485d775F3a50213b7776Ea8f7Ee75c726497AF8de0cb1264b0Ee592083b5d1",
 	"gas": "0x7",
 	"gasPrice": "0x9",
@@ -338,6 +339,7 @@ func allTransactionTypes(addr common.Address, config *params.ChainConfig) []txDa
 {
 	"blockHash": null,
 	"blockNumber": null,
+	"blockTimestamp": null,
 	"from": "Q69BE3D04d5E9c47341a9CB58F4CBa97a7D56AEBE57d64D24C687b73c8e9833b4B7485d775F3a50213b7776Ea8f7Ee75c726497AF8de0cb1264b0Ee592083b5d1",
 	"gas": "0x7",
 	"gasPrice": "0x9",
