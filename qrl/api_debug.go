@@ -443,3 +443,15 @@ func (api *DebugAPI) GetTrieFlushInterval() (string, error) {
 	}
 	return api.qrl.blockchain.GetTrieFlushInterval().String(), nil
 }
+
+// ClearTxpool clears all transactions from the transaction pool.
+// This method removes all pending and queued transactions from the
+// legacy transaction pool.
+//
+// Note: This operation invokes Sync() internally and should be used with
+// caution as it can be susceptible to DoS vectors. It's primarily intended
+// for testing and debugging purposes.
+func (api *DebugAPI) ClearTxpool() error {
+	api.qrl.TxPool().Clear()
+	return nil
+}
