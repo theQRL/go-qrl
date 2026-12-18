@@ -494,7 +494,7 @@ func InspectDatabase(db qrldb.Database, keyPrefix, keyStart []byte) error {
 				fmt.Sprintf("Ancient store (%s)", caser.String(ancient.name)),
 				caser.String(table.name),
 				table.size.String(),
-				fmt.Sprintf("%d", ancient.count()),
+				fmt.Sprintf("%d", ancient.count),
 			})
 		}
 		total += ancient.size()
