@@ -163,7 +163,6 @@ func runCmd(ctx *cli.Context) error {
 			return err
 		}
 	}
-	statedb.CreateAccount(sender)
 
 	if ctx.String(ReceiverFlag.Name) != "" {
 		receiver, err = common.NewAddressFromString(ctx.String(ReceiverFlag.Name))
