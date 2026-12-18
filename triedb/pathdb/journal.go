@@ -363,7 +363,7 @@ func (db *Database) Journal(root common.Hash512) error {
 	// being lost. After a restart, the ancient store would then be misaligned
 	// with the disk layer, causing data corruption.
 	if db.freezer != nil {
-		if err := db.freezer.Sync(); err != nil {
+		if err := db.freezer.SyncAncient(); err != nil {
 			return err
 		}
 	}

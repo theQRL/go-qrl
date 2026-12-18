@@ -214,10 +214,13 @@ func (b *nodebuffer) flush(db qrldb.KeyValueStore, freezer *rawdb.ResettableFree
 		start = time.Now()
 		batch = db.NewBatchWithSize(int(b.size))
 	)
-	// Explicitly sync the state freezer, ensuring that all written
-	// data is transferred to disk before updating the key-value store.
+	// Explicitly sync the state freezer to ensure all written data is persisted to disk
+	// before updating the key-value store.
+	//
+	// This step is crucial to guarantee that the corresponding state history remains
+	// available for state rollback.
 	if freezer != nil {
-		if err := freezer.Sync(); err != nil {
+		if err := freezer.SyncAncient(); err != nil {
 			return err
 		}
 	}

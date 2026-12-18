@@ -811,6 +811,7 @@ func (s *spongeDb) NewBatch() qrldb.Batch                    { return &spongeBat
 func (s *spongeDb) NewBatchWithSize(size int) qrldb.Batch    { return &spongeBatch{s} }
 func (s *spongeDb) Stat() (string, error)                    { panic("implement me") }
 func (s *spongeDb) Compact(start []byte, limit []byte) error { panic("implement me") }
+func (s *spongeDb) SyncKeyValue() error                      { return nil }
 func (s *spongeDb) Close() error                             { return nil }
 func (s *spongeDb) Put(key []byte, value []byte) error {
 	var (
