@@ -17,12 +17,14 @@
 package catalyst
 
 import (
+	"context"
 	"math/big"
 	"testing"
 	"time"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core"
+	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/internal/testutil"
 	"github.com/theQRL/go-qrl/miner"
@@ -34,7 +36,7 @@ import (
 	"github.com/theQRL/go-qrl/qrl/qrlconfig"
 )
 
-func startSimulatedBeaconQRLService(t *testing.T, genesis *core.Genesis) (*node.Node, *qrl.QRL, *SimulatedBeacon) {
+func startSimulatedBeaconQRLService(t *testing.T, genesis *core.Genesis, period uint64) (*node.Node, *qrl.QRL, *SimulatedBeacon) {
 	t.Helper()
 
 	n, err := node.New(&node.Config{
@@ -48,13 +50,21 @@ func startSimulatedBeaconQRLService(t *testing.T, genesis *core.Genesis) (*node.
 		t.Fatal("can't create node:", err)
 	}
 
-	qrlcfg := &qrlconfig.Config{Genesis: genesis, SyncMode: downloader.FullSync, TrieTimeout: time.Minute, TrieDirtyCache: 256, TrieCleanCache: 256, Miner: miner.DefaultConfig}
+	// Transactions submitted through the API backend are only treated as local
+	// if their sender is a local account of the pool. Register the genesis
+	// accounts as such, so that the transactions of the tests are exempt from
+	// the minimum tip of the miner and from the limits for remote accounts.
+	var locals []common.Address
+	for addr := range genesis.Alloc {
+		locals = append(locals, addr)
+	}
+	qrlcfg := &qrlconfig.Config{Genesis: genesis, SyncMode: downloader.FullSync, TrieTimeout: time.Minute, TrieDirtyCache: 256, TrieCleanCache: 256, Miner: miner.DefaultConfig, TxPool: legacypool.Config{Locals: locals}}
 	qrlservice, err := qrl.New(n, qrlcfg)
 	if err != nil {
 		t.Fatal("can't create qrl service:", err)
 	}
 
-	simBeacon, err := NewSimulatedBeacon(1, qrlservice)
+	simBeacon, err := NewSimulatedBeacon(period, qrlservice)
 	if err != nil {
 		t.Fatal("can't create simulated beacon:", err)
 	}
@@ -86,7 +96,7 @@ func TestSimulatedBeaconSendWithdrawals(t *testing.T) {
 	// short period (1 second) for testing purposes
 	var gasLimit uint64 = 10_000_000
 	genesis := core.DeveloperGenesisBlock(gasLimit, testAddr)
-	node, qrlService, mock := startSimulatedBeaconQRLService(t, genesis)
+	node, qrlService, mock := startSimulatedBeaconQRLService(t, genesis, 1)
 	_ = mock
 	defer node.Close()
 
@@ -138,6 +148,68 @@ func TestSimulatedBeaconSendWithdrawals(t *testing.T) {
 			}
 		case <-timer.C:
 			t.Fatal("timed out without including all withdrawals/txs")
+		}
+	}
+}
+
+// Tests that zero-period dev mode can handle a lot of simultaneous
+// transactions/withdrawals
+func TestOnDemandSpam(t *testing.T) {
+	var (
+		withdrawals     []types.Withdrawal
+		txs                    = make(map[common.Hash512]*types.Transaction)
+		testWallet             = testutil.MustLoadAccount("alice").MustWallet()
+		testAddr               = testWallet.GetAddress()
+		gasLimit        uint64 = 10_000_000
+		genesis                = core.DeveloperGenesisBlock(gasLimit, testAddr)
+		node, qrl, mock        = startSimulatedBeaconQRLService(t, genesis, 0)
+		_                      = newSimulatedBeaconAPI(mock)
+		signer                 = types.NewZondSigner(qrl.BlockChain().Config().ChainID)
+		chainHeadCh            = make(chan core.ChainHeadEvent, 100)
+		sub                    = qrl.BlockChain().SubscribeChainHeadEvent(chainHeadCh)
+	)
+	defer node.Close()
+	defer sub.Unsubscribe()
+
+	// generate some withdrawals
+	for i := 0; i < 20; i++ {
+		withdrawals = append(withdrawals, types.Withdrawal{Index: uint64(i)})
+		if err := mock.withdrawals.add(&withdrawals[i]); err != nil {
+			t.Fatal("addWithdrawal failed", err)
+		}
+	}
+
+	// generate a bunch of transactions
+	for i := 0; i < 20000; i++ {
+		tx, err := types.SignTx(types.NewTx(&types.DynamicFeeTx{Nonce: uint64(i), To: &common.Address{byte(i), byte(1)}, Value: big.NewInt(1000), Gas: params.TxGas, GasFeeCap: big.NewInt(params.InitialBaseFee * 2)}), signer, testWallet)
+		if err != nil {
+			t.Fatal("error signing transaction", err)
+		}
+		txs[tx.Hash()] = tx
+		if err := qrl.APIBackend.SendTx(context.Background(), tx); err != nil {
+			t.Fatal("error adding txs to pool", err)
+		}
+	}
+
+	var (
+		includedTxs = make(map[common.Hash512]struct{})
+		includedWxs []uint64
+	)
+	for {
+		select {
+		case evt := <-chainHeadCh:
+			for _, itx := range evt.Block.Transactions() {
+				includedTxs[itx.Hash()] = struct{}{}
+			}
+			for _, iwx := range evt.Block.Withdrawals() {
+				includedWxs = append(includedWxs, iwx.Index)
+			}
+			// ensure all withdrawals/txs included. this will take two blocks b/c number of withdrawals > 10
+			if len(includedTxs) == len(txs) && len(includedWxs) == len(withdrawals) {
+				return
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("timed out without including all withdrawals/txs: have txs %d, want %d, have wxs %d, want %d", len(includedTxs), len(txs), len(includedWxs), len(withdrawals))
 		}
 	}
 }
