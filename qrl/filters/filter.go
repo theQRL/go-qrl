@@ -160,7 +160,7 @@ func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) err
 			return nil, err
 		}
 		if header == nil {
-			return nil, errors.New("unknown block")
+			return nil, errUnknownBlock
 		}
 		logs, err := f.blockLogs(ctx, header)
 		if err != nil {
