@@ -35,8 +35,10 @@ import (
 var _ bind.ContractBackend = (Client)(nil)
 
 var (
-	testWallet = testutil.MustLoadAccount("alice").MustWallet()
-	testAddr   = common.Address(testWallet.GetAddress())
+	testWallet  = testutil.MustLoadAccount("alice").MustWallet()
+	testAddr    = common.Address(testWallet.GetAddress())
+	testWallet2 = testutil.MustLoadAccount("bob").MustWallet()
+	testAddr2   = common.Address(testWallet2.GetAddress())
 )
 
 func simTestBackend(testAddr common.Address) *Backend {
@@ -67,6 +69,7 @@ func newTx(sim *Backend, w wallet.Wallet) (*types.Transaction, error) {
 		Gas:       21000,
 		To:        &addr,
 	})
+
 	return types.SignTx(tx, types.NewZondSigner(chainid), w)
 }
 
