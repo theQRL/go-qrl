@@ -82,6 +82,37 @@ func TestStoreCapture(t *testing.T) {
 	}
 }
 
+// Tests that a halted SSTORE records no storage on its step and that the
+// attempted value does not enter the storage snapshot of the logger.
+func TestHaltedStoreCapture(t *testing.T) {
+	var (
+		logger     = NewStructLogger(nil)
+		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
+		// The gas is below the reentrancy sentry, so the SSTORE halts before it runs.
+		contract = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(big.Int), 100)
+	)
+	statedb.AddAddressToAccessList(contract.Address())
+	contract.Code = []byte{byte(vm.PUSH1), 0x1, byte(vm.PUSH1), 0x0, byte(vm.SSTORE)}
+	logger.CaptureStart(env, common.Address{}, contract.Address(), false, nil, 0, nil)
+	if _, err := env.Interpreter().Run(contract, []byte{}, false); err == nil {
+		t.Fatal("expected SSTORE to halt")
+	}
+	if len(logger.logs) == 0 {
+		t.Fatal("no steps were logged")
+	}
+	last := logger.logs[len(logger.logs)-1]
+	if last.Op != vm.SSTORE || last.Err == nil {
+		t.Fatalf("expected last step to be a halted SSTORE, got %v (err %v)", last.Op, last.Err)
+	}
+	if last.Storage != nil {
+		t.Errorf("halted SSTORE must not record storage, got %v", last.Storage)
+	}
+	if n := len(logger.storage[contract.Address()]); n != 0 {
+		t.Errorf("halted SSTORE must not enter the storage snapshot, got %d entries", n)
+	}
+}
+
 // Tests that storage slots and values in formatted struct logs are both written
 // as 128 hex digits without a 0x prefix.
 func TestFormatLogsStorage(t *testing.T) {
