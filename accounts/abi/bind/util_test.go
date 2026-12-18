@@ -24,12 +24,13 @@ import (
 	"time"
 
 	"github.com/theQRL/go-qrl/accounts/abi/bind"
-	"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/internal/testutil"
+	"github.com/theQRL/go-qrl/params"
+	"github.com/theQRL/go-qrl/qrlclient/simulated"
 )
 
 var testWallet = testutil.MustLoadAccount("dave").MustWallet()
@@ -64,23 +65,23 @@ var waitDeployedTests = map[string]struct {
 
 func TestWaitDeployed(t *testing.T) {
 	for name, test := range waitDeployedTests {
-		backend := backends.NewSimulatedBackend(
+		backend := simulated.NewBackend(
 			core.GenesisAlloc{
 				testWallet.GetAddress(): {Balance: big.NewInt(9000000000000000000)},
 			},
-			10000000,
 		)
 		defer backend.Close()
 
 		// Create the transaction
-		head, _ := backend.HeaderByNumber(t.Context(), nil) // Should be child's, good enough
-		gasFeeCap := new(big.Int).Add(head.BaseFee, big.NewInt(1))
+		head, _ := backend.Client().HeaderByNumber(t.Context(), nil) // Should be child's, good enough
+		gasFeeCap := new(big.Int).Add(head.BaseFee, big.NewInt(params.Shor))
 
 		tx := types.NewTx(&types.DynamicFeeTx{
 			Nonce:     0,
 			Value:     big.NewInt(0),
 			Gas:       test.gas,
 			Data:      common.FromHex(test.code),
+			GasTipCap: big.NewInt(params.Shor),
 			GasFeeCap: gasFeeCap,
 		})
 		tx, _ = types.SignTx(tx, types.ZondSigner{ChainId: big.NewInt(1337)}, testWallet)
@@ -92,12 +93,12 @@ func TestWaitDeployed(t *testing.T) {
 			mined   = make(chan struct{})
 		)
 		go func() {
-			address, err = bind.WaitDeployed(t.Context(), backend, tx)
+			address, err = bind.WaitDeployed(t.Context(), backend.Client(), tx)
 			close(mined)
 		}()
 
 		// Send and mine the transaction.
-		backend.SendTransaction(t.Context(), tx)
+		backend.Client().SendTransaction(t.Context(), tx)
 		backend.Commit()
 
 		select {
@@ -115,15 +116,14 @@ func TestWaitDeployed(t *testing.T) {
 }
 
 func TestWaitDeployedCornerCases(t *testing.T) {
-	backend := backends.NewSimulatedBackend(
+	backend := simulated.NewBackend(
 		core.GenesisAlloc{
 			testWallet.GetAddress(): {Balance: big.NewInt(9000000000000000000)},
 		},
-		10000000,
 	)
 	defer backend.Close()
 
-	head, _ := backend.HeaderByNumber(t.Context(), nil) // Should be child's, good enough
+	head, _ := backend.Client().HeaderByNumber(t.Context(), nil) // Should be child's, good enough
 	gasFeeCap := new(big.Int).Add(head.BaseFee, big.NewInt(1))
 
 	// Create a transaction to an account.
@@ -137,13 +137,13 @@ func TestWaitDeployedCornerCases(t *testing.T) {
 		GasFeeCap: gasFeeCap,
 		Data:      common.FromHex(code),
 	})
-	tx, _ = types.SignTx(tx, types.ZondSigner{ChainId: big.NewInt(0)}, testWallet)
+	tx, _ = types.SignTx(tx, types.NewZondSigner(params.AllDevChainProtocolChanges.ChainID), testWallet)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	backend.SendTransaction(ctx, tx)
+	backend.Client().SendTransaction(ctx, tx)
 	backend.Commit()
 	notContentCreation := errors.New("tx is not contract creation")
-	if _, err := bind.WaitDeployed(ctx, backend, tx); err.Error() != notContentCreation.Error() {
+	if _, err := bind.WaitDeployed(ctx, backend.Client(), tx); err.Error() != notContentCreation.Error() {
 		t.Errorf("error missmatch: want %q, got %q, ", notContentCreation, err)
 	}
 
@@ -155,15 +155,15 @@ func TestWaitDeployedCornerCases(t *testing.T) {
 		GasFeeCap: gasFeeCap,
 		Data:      common.FromHex(code),
 	})
-	tx, _ = types.SignTx(tx, types.ZondSigner{ChainId: big.NewInt(0)}, testWallet)
+	tx, _ = types.SignTx(tx, types.NewZondSigner(params.AllDevChainProtocolChanges.ChainID), testWallet)
 
 	go func() {
 		contextCanceled := errors.New("context canceled")
-		if _, err := bind.WaitDeployed(ctx, backend, tx); err.Error() != contextCanceled.Error() {
+		if _, err := bind.WaitDeployed(ctx, backend.Client(), tx); err.Error() != contextCanceled.Error() {
 			t.Errorf("error missmatch: want %q, got %q, ", contextCanceled, err)
 		}
 	}()
 
-	backend.SendTransaction(ctx, tx)
+	backend.Client().SendTransaction(ctx, tx)
 	cancel()
 }

@@ -19,7 +19,6 @@ package catalyst
 import (
 	"crypto/rand"
 	"errors"
-	"math/big"
 	"sync"
 	"time"
 
@@ -29,7 +28,6 @@ import (
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/node"
-	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl"
 	"github.com/theQRL/go-qrl/rpc"
 )
@@ -156,12 +154,12 @@ func (c *SimulatedBeacon) sealBlock(withdrawals []*types.Withdrawal, timestamp u
 
 	var random [64]byte
 	rand.Read(random[:])
-	fcResponse, err := c.engineAPI.ForkchoiceUpdatedV2(c.curForkchoiceState, &engine.PayloadAttributes{
+	fcResponse, err := c.engineAPI.forkchoiceUpdated(c.curForkchoiceState, &engine.PayloadAttributes{
 		Timestamp:             timestamp,
 		SuggestedFeeRecipient: feeRecipient,
 		Withdrawals:           withdrawals,
 		Random:                random,
-	})
+	}, nil, true)
 	if err != nil {
 		return err
 	}
@@ -252,12 +250,7 @@ func (c *SimulatedBeacon) Commit() common.Hash512 {
 
 // Rollback un-sends previously added transactions.
 func (c *SimulatedBeacon) Rollback() {
-	// Flush all transactions from the transaction pools
-	maxUint256 := new(big.Int).Sub(new(big.Int).Lsh(common.Big1, 256), common.Big1)
-	c.qrl.TxPool().SetGasTip(maxUint256)
-	// Set the gas tip back to accept new transactions
-	// TODO (Marius van der Wijden): set gas tip to parameter passed by config
-	c.qrl.TxPool().SetGasTip(big.NewInt(params.Shor))
+	c.qrl.TxPool().Clear()
 }
 
 // Fork sets the head to the provided hash.
