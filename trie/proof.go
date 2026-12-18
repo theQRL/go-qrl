@@ -22,6 +22,7 @@ import (
 	"fmt"
 
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
 )
@@ -115,6 +116,11 @@ func (t *StateTrie) Prove(key []byte, proofDb qrldb.KeyValueWriter) error {
 // key in a trie with the given root hash. VerifyProof returns an error if the
 // proof contains invalid trie nodes or the wrong value.
 func VerifyProof(rootHash common.Hash512, key []byte, proofDb qrldb.KeyValueReader) (value []byte, err error) {
+	// The empty trie has no nodes, so Prove returns an empty proof for it,
+	// and no key exists in it.
+	if rootHash == types.EmptyRootHash {
+		return nil, nil
+	}
 	key = keybytesToHex(key)
 	wantHash := rootHash
 	for i := 0; ; i++ {
