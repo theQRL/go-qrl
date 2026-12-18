@@ -74,7 +74,7 @@ func (args *TransactionArgs) data() []byte {
 
 // setDefaults fills in default values for unspecified tx fields.
 func (args *TransactionArgs) setDefaults(ctx context.Context, b Backend, skipGasEstimation bool) error {
-	if err := args.setFeeDefaults(ctx, b); err != nil {
+	if err := args.setFeeDefaults(ctx, b, b.CurrentHeader()); err != nil {
 		return err
 	}
 	if args.Value == nil {
@@ -136,7 +136,7 @@ func (args *TransactionArgs) setDefaults(ctx context.Context, b Backend, skipGas
 }
 
 // setFeeDefaults fills in default fee values for unspecified tx fields.
-func (args *TransactionArgs) setFeeDefaults(ctx context.Context, b Backend) error {
+func (args *TransactionArgs) setFeeDefaults(ctx context.Context, b Backend, head *types.Header) error {
 	// If the tx has completely specified a fee mechanism, no default is needed.
 	feeParamsSet := args.MaxFeePerGas != nil && args.MaxPriorityFeePerGas != nil
 	if feeParamsSet {
@@ -147,7 +147,6 @@ func (args *TransactionArgs) setFeeDefaults(ctx context.Context, b Backend) erro
 		return nil
 	}
 	// Now attempt to fill in default values.
-	head := b.CurrentHeader()
 	// Set maxPriorityFeePerGas and maxFeePerGas.
 	if err := args.setDynamicFeeDefaults(ctx, head, b); err != nil {
 		return err

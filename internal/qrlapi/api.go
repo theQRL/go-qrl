@@ -1211,8 +1211,17 @@ func AccessList(ctx context.Context, b Backend, blockNrOrHash rpc.BlockNumberOrH
 		return nil, 0, nil, err
 	}
 
-	// Ensure any missing fields are filled, extract the recipient and input data
-	if err := args.setDefaults(ctx, b, true); err != nil {
+	// Ensure any missing fields are filled, extract the recipient and input data.
+	// The fee and nonce defaults are taken from the requested block rather than
+	// from the chain tip.
+	if err = args.setFeeDefaults(ctx, b, header); err != nil {
+		return nil, 0, nil, err
+	}
+	if args.Nonce == nil {
+		nonce := hexutil.Uint64(db.GetNonce(args.from()))
+		args.Nonce = &nonce
+	}
+	if err = args.setDefaults(ctx, b, true); err != nil {
 		return nil, 0, nil, err
 	}
 	var to common.Address

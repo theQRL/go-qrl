@@ -135,7 +135,7 @@ func TestSetFeeDefaults(t *testing.T) {
 				BaseFee:  big.NewInt(10),
 			}
 		}
-		err := got.setFeeDefaults(t.Context(), b)
+		err := got.setFeeDefaults(t.Context(), b, b.CurrentHeader())
 		if test.err != nil {
 			if err == nil {
 				t.Fatalf("test %d (%s): expected error %q, got nil", i, test.name, test.err)
