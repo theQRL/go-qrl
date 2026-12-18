@@ -282,7 +282,8 @@ func (c *SimulatedBeacon) Fork(parentHash common.Hash512) error {
 	if parent == nil {
 		return errors.New("parent not found")
 	}
-	return c.qrl.BlockChain().SetHead(parent.NumberU64())
+	_, err := c.qrl.BlockChain().SetCanonical(parent)
+	return err
 }
 
 // AdjustTime creates a new block with an adjusted timestamp.
