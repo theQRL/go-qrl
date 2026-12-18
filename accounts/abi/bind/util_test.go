@@ -98,7 +98,9 @@ func TestWaitDeployed(t *testing.T) {
 		}()
 
 		// Send and mine the transaction.
-		backend.Client().SendTransaction(t.Context(), tx)
+		if err := backend.Client().SendTransaction(t.Context(), tx); err != nil {
+			t.Errorf("test %q: failed to send transaction: %v", name, err)
+		}
 		backend.Commit()
 
 		select {
@@ -134,13 +136,16 @@ func TestWaitDeployedCornerCases(t *testing.T) {
 		To:        &to,
 		Value:     big.NewInt(0),
 		Gas:       3000000,
+		GasTipCap: gasFeeCap,
 		GasFeeCap: gasFeeCap,
 		Data:      common.FromHex(code),
 	})
 	tx, _ = types.SignTx(tx, types.NewZondSigner(params.AllDevChainProtocolChanges.ChainID), testWallet)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	backend.Client().SendTransaction(ctx, tx)
+	if err := backend.Client().SendTransaction(ctx, tx); err != nil {
+		t.Errorf("failed to send transaction: %q", err)
+	}
 	backend.Commit()
 	notContentCreation := errors.New("tx is not contract creation")
 	if _, err := bind.WaitDeployed(ctx, backend.Client(), tx); err.Error() != notContentCreation.Error() {
@@ -152,6 +157,7 @@ func TestWaitDeployedCornerCases(t *testing.T) {
 		Nonce:     1,
 		Value:     big.NewInt(0),
 		Gas:       3000000,
+		GasTipCap: gasFeeCap,
 		GasFeeCap: gasFeeCap,
 		Data:      common.FromHex(code),
 	})
@@ -164,6 +170,8 @@ func TestWaitDeployedCornerCases(t *testing.T) {
 		}
 	}()
 
-	backend.Client().SendTransaction(ctx, tx)
+	if err := backend.Client().SendTransaction(ctx, tx); err != nil {
+		t.Errorf("failed to send transaction: %q", err)
+	}
 	cancel()
 }

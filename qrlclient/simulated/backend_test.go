@@ -217,7 +217,9 @@ func TestForkResendTx(t *testing.T) {
 	if err != nil {
 		t.Fatalf("could not create transaction: %v", err)
 	}
-	client.SendTransaction(ctx, tx)
+	if err := client.SendTransaction(ctx, tx); err != nil {
+		t.Fatalf("sending transaction: %v", err)
+	}
 	sim.Commit()
 
 	// 3.
@@ -260,18 +262,10 @@ func TestCommitReturnValue(t *testing.T) {
 	}
 
 	// Create a block in the original chain (containing a transaction to force different block hashes)
-	head, _ := client.HeaderByNumber(ctx, nil) // Should be child's, good enough
-	gasPrice := new(big.Int).Add(head.BaseFee, big.NewInt(1))
-	_tx := types.NewTx(&types.DynamicFeeTx{
-		Nonce:     0,
-		To:        &testAddr,
-		Value:     big.NewInt(1000),
-		Gas:       params.TxGas,
-		GasTipCap: gasPrice,
-		GasFeeCap: gasPrice,
-	})
-	tx, _ := types.SignTx(_tx, types.NewZondSigner(params.AllDevChainProtocolChanges.ChainID), testWallet)
-	client.SendTransaction(ctx, tx)
+	tx, _ := newTx(sim, testWallet)
+	if err := client.SendTransaction(ctx, tx); err != nil {
+		t.Errorf("sending transaction: %v", err)
+	}
 
 	h2 := sim.Commit()
 
