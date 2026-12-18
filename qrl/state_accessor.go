@@ -45,6 +45,10 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 		tdb      *triedb.Database
 		report   = true
 		origin   = block.NumberU64()
+
+		// The hashes of the blocks to re-execute, starting from the target and
+		// walking back along its ancestry, which need not be canonical.
+		hashes = []common.Hash512{block.Hash()}
 	)
 	// The state is only for reading purposes, check the state presence in
 	// live database.
@@ -110,6 +114,7 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 				return nil, nil, fmt.Errorf("missing block %v %d", current.ParentHash(), current.NumberU64()-1)
 			}
 			current = parent
+			hashes = append(hashes, current.Hash())
 
 			statedb, err = state.New(current.Root(), database, nil)
 			if err == nil {
@@ -143,7 +148,7 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 		}
 		// Retrieve the next block to regenerate and process it
 		next := current.NumberU64() + 1
-		if current = qrl.blockchain.GetBlockByNumber(next); current == nil {
+		if current = qrl.blockchain.GetBlock(hashes[origin-next], next); current == nil {
 			return nil, nil, fmt.Errorf("block #%d not found", next)
 		}
 		_, _, _, err := qrl.blockchain.Processor().Process(current, statedb, vm.Config{})
