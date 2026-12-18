@@ -64,7 +64,7 @@ func startSimulatedBeaconQRLService(t *testing.T, genesis *core.Genesis, period 
 		t.Fatal("can't create qrl service:", err)
 	}
 
-	simBeacon, err := NewSimulatedBeacon(period, qrlservice)
+	simBeacon, err := NewSimulatedBeacon(period, common.Address{}, qrlservice)
 	if err != nil {
 		t.Fatal("can't create simulated beacon:", err)
 	}
