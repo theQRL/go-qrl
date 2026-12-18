@@ -220,7 +220,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
@@ -229,11 +229,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy an interaction tester contract and call a transaction on it
-			_, _, interactor, err := DeployInteractor(auth, sim, "Deploy string")
+			_, _, interactor, err := DeployInteractor(auth, sim.Client(), "Deploy string")
 			if err != nil {
 				t.Fatalf("Failed to deploy interactor contract: %v", err)
 			}
@@ -276,7 +276,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
@@ -285,11 +285,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a tuple tester contract and execute a structured call on it
-			_, _, getter, err := DeployGetter(auth, sim)
+			_, _, getter, err := DeployGetter(auth, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy getter contract: %v", err)
 			}
@@ -322,7 +322,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
@@ -331,11 +331,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a tuple tester contract and execute a structured call on it
-			_, _, tupler, err := DeployTupler(auth, sim)
+			_, _, tupler, err := DeployTupler(auth, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy tupler contract: %v", err)
 			}
@@ -380,7 +380,7 @@ var bindTests = []struct {
 			"reflect"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
@@ -390,11 +390,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a slice tester contract and execute a n array call on it
-			_, _, slicer, err := DeploySlicer(auth, sim)
+			_, _, slicer, err := DeploySlicer(auth, sim.Client())
 			if err != nil {
 					t.Fatalf("Failed to deploy slicer contract: %v", err)
 			}
@@ -443,7 +443,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
@@ -452,11 +452,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a structs method invoker contract and execute its default method
-			_, _, structs, err := DeployStructs(auth, sim)
+			_, _, structs, err := DeployStructs(auth, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy defaulter contract: %v", err)
 			}
@@ -488,17 +488,17 @@ var bindTests = []struct {
 		[]string{`[{"inputs":[],"name":"String","outputs":[{"internalType":"string","name":"","type":"string"}],"stateMutability":"pure","type":"function"}]`},
 		`
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
 			"github.com/theQRL/go-qrl/core"
 		`,
 		`
 			// Create a simulator and wrap a non-deployed contract
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{}, uint64(10000000000))
+			sim := simulated.NewBackend(core.GenesisAlloc{}, simulated.WithBlockGasLimit(uint64(10000000000)))
 			defer sim.Close()
 
-			nonexistent, err := NewNonExistent(common.Address{}, sim)
+			nonexistent, err := NewNonExistent(common.Address{}, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to access non-existent contract: %v", err)
 			}
@@ -527,17 +527,17 @@ var bindTests = []struct {
 		[]string{`[{"inputs":[],"name":"Struct","outputs":[{"internalType":"uint256","name":"a","type":"uint256"},{"internalType":"uint256","name":"b","type":"uint256"}],"stateMutability":"pure","type":"function"}]`},
 		`
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
 			"github.com/theQRL/go-qrl/core"
 		`,
 		`
 			// Create a simulator and wrap a non-deployed contract
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{}, uint64(10000000000))
+			sim := simulated.NewBackend(core.GenesisAlloc{}, simulated.WithBlockGasLimit(uint64(10000000000)))
 			defer sim.Close()
 
-			nonexistent, err := NewNonExistentStruct(common.Address{}, sim)
+			nonexistent, err := NewNonExistentStruct(common.Address{}, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to access non-existent contract: %v", err)
 			}
@@ -575,7 +575,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
@@ -584,11 +584,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a funky gas pattern contract
-			_, _, limiter, err := DeployFunkyGasPattern(auth, sim)
+			_, _, limiter, err := DeployFunkyGasPattern(auth, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy funky contract: %v", err)
 			}
@@ -625,7 +625,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
@@ -635,11 +635,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a sender tester contract and execute a structured call on it
-			_, _, callfrom, err := DeployCallFrom(auth, sim)
+			_, _, callfrom, err := DeployCallFrom(auth, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy sender contract: %v", err)
 			}
@@ -696,7 +696,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
@@ -705,11 +705,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a underscorer tester contract and execute a structured call on it
-			_, _, underscorer, err := DeployUnderscorer(auth, sim)
+			_, _, underscorer, err := DeployUnderscorer(auth, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy underscorer contract: %v", err)
 			}
@@ -787,7 +787,7 @@ var bindTests = []struct {
 			"time"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/common"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
@@ -797,11 +797,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy an eventer contract
-			_, _, eventer, err := DeployEventer(auth, sim)
+			_, _, eventer, err := DeployEventer(auth, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy eventer contract: %v", err)
 			}
@@ -978,7 +978,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
@@ -987,11 +987,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			//deploy the test contract
-			_, _, testContract, err := DeployDeeplyNestedArray(auth, sim)
+			_, _, testContract, err := DeployDeeplyNestedArray(auth, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy test contract: %v", err)
 			}
@@ -1097,7 +1097,7 @@ var bindTests = []struct {
 			"reflect"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
@@ -1105,10 +1105,10 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
-			_, _, contract, err := DeployTuple(auth, sim)
+			_, _, contract, err := DeployTuple(auth, sim.Client())
 			if err != nil {
 				t.Fatalf("deploy contract failed %v", err)
 			}
@@ -1238,7 +1238,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
@@ -1247,11 +1247,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			//deploy the test contract
-			_, _, testContract, err := DeployUseLibrary(auth, sim)
+			_, _, testContract, err := DeployUseLibrary(auth, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy test contract: %v", err)
 			}
@@ -1303,7 +1303,7 @@ var bindTests = []struct {
 			"time"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
@@ -1311,11 +1311,11 @@ var bindTests = []struct {
 			// Initialize test accounts
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// deploy the test contract
-			_, _, contract, err := DeployOverload(auth, sim)
+			_, _, contract, err := DeployOverload(auth, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy contract: %v", err)
 			}
@@ -1389,7 +1389,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/core"
 		`,
@@ -1399,11 +1399,11 @@ var bindTests = []struct {
 			addr := wallet.GetAddress()
 
 			// Deploy registrar contract
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{addr: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{addr: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			transactOpts, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-			_, _, _, err := DeployIdentifierCollision(transactOpts, sim)
+			_, _, _, err := DeployIdentifierCollision(transactOpts, sim.Client())
 			if err != nil {
 				t.Fatalf("failed to deploy contract: %v", err)
 			}
@@ -1451,7 +1451,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/core"
 		`,
@@ -1460,11 +1460,11 @@ var bindTests = []struct {
 			addr := wallet.GetAddress()
 
 			// Deploy registrar contract
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{addr: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{addr: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			transactOpts, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-			_, _, c1, err := DeployContractOne(transactOpts, sim)
+			_, _, c1, err := DeployContractOne(transactOpts, sim.Client())
 			if err != nil {
 				t.Fatal("Failed to deploy contract")
 			}
@@ -1476,7 +1476,7 @@ var bindTests = []struct {
 			if err != nil {
 				t.Fatal("Failed to invoke function")
 			}
-			_, _, c2, err := DeployContractTwo(transactOpts, sim)
+			_, _, c2, err := DeployContractTwo(transactOpts, sim.Client())
 			if err != nil {
 				t.Fatal("Failed to deploy contract")
 			}
@@ -1513,7 +1513,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
@@ -1522,11 +1522,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			auth, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, 10000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{auth.From: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(10000000))
 			defer sim.Close()
 
 			// Deploy a tester contract and execute a structured call on it
-			_, _, pav, err := DeployPureAndView(auth, sim)
+			_, _, pav, err := DeployPureAndView(auth, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy PureAndView contract: %v", err)
 			}
@@ -1572,7 +1572,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 		`,
@@ -1580,11 +1580,11 @@ var bindTests = []struct {
 			wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 			addr := wallet.GetAddress()
 
-			sim := backends.NewSimulatedBackend(core.GenesisAlloc{addr: {Balance: big.NewInt(9000000000000000000)}}, 1000000)
+			sim := simulated.NewBackend(core.GenesisAlloc{addr: {Balance: big.NewInt(9000000000000000000)}}, simulated.WithBlockGasLimit(1000000))
 			defer sim.Close()
 
 			opts, _ := bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-			_, _, c, err := DeployNewFallbacks(opts, sim)
+			_, _, c, err := DeployNewFallbacks(opts, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy contract: %v", err)
 			}
@@ -1658,7 +1658,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/qrl/qrlconfig"
@@ -1667,11 +1667,11 @@ var bindTests = []struct {
 			var (
 				wallet, _  = wallet.Generate(wallet.ML_DSA_87)
 				user, _ = bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-				sim     = backends.NewSimulatedBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, qrlconfig.Defaults.Miner.GasCeil)
+				sim     = simulated.NewBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
 			)
 			defer sim.Close()
 
-			_, _, d, err := DeployNewSingleStructArgument(user, sim)
+			_, _, d, err := DeployNewSingleStructArgument(user, sim.Client())
 			if err != nil {
 				t.Fatalf("Failed to deploy contract %v", err)
 			}
@@ -1727,7 +1727,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/qrl/qrlconfig"
@@ -1736,16 +1736,16 @@ var bindTests = []struct {
 			var (
 				wallet, _  = wallet.Generate(wallet.ML_DSA_87)
 				user, _ = bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-				sim     = backends.NewSimulatedBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, qrlconfig.Defaults.Miner.GasCeil)
+				sim     = simulated.NewBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
 			)
 			defer sim.Close()
 
-			_, tx, contract, err := DeployNewErrors(user, sim)
+			_, tx, contract, err := DeployNewErrors(user, sim.Client())
 			if err != nil {
 				t.Fatal(err)
 			}
 			sim.Commit()
-			_, err = bind.WaitDeployed(context.Background(), sim, tx)
+			_, err = bind.WaitDeployed(context.Background(), sim.Client(), tx)
 			if err != nil {
 				t.Error(err)
 			}
@@ -1778,7 +1778,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/qrl/qrlconfig"
@@ -1787,17 +1787,17 @@ var bindTests = []struct {
 			var (
 				wallet, _  = wallet.Generate(wallet.ML_DSA_87)
 				user, _ = bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-				sim     = backends.NewSimulatedBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, qrlconfig.Defaults.Miner.GasCeil)
+				sim     = simulated.NewBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
 			)
 			defer sim.Close()
 
-			_, tx, _, err := DeployConstructorWithStructParam(user, sim, ConstructorWithStructParamStructType{Field: big.NewInt(42)})
+			_, tx, _, err := DeployConstructorWithStructParam(user, sim.Client(), ConstructorWithStructParamStructType{Field: big.NewInt(42)})
 			if err != nil {
 				t.Fatalf("DeployConstructorWithStructParam() got err %v; want nil err", err)
 			}
 			sim.Commit()
 
-			if _, err = bind.WaitDeployed(context.Background(), sim, tx); err != nil {
+			if _, err = bind.WaitDeployed(context.Background(), sim.Client(), tx); err != nil {
 				t.Logf("Deployment tx: %+v", tx)
 				t.Errorf("bind.WaitDeployed(nil, %T, <deployment tx>) got err %v; want nil err", sim, err)
 			}
@@ -1825,7 +1825,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/qrl/qrlconfig"
@@ -1834,17 +1834,17 @@ var bindTests = []struct {
 			var (
 				wallet, _  = wallet.Generate(wallet.ML_DSA_87)
 				user, _ = bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-				sim     = backends.NewSimulatedBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, qrlconfig.Defaults.Miner.GasCeil)
+				sim     = simulated.NewBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
 			)
 			defer sim.Close()
 
-			_, tx, _, err := DeployNameConflict(user, sim)
+			_, tx, _, err := DeployNameConflict(user, sim.Client())
 			if err != nil {
 				t.Fatalf("DeployNameConflict() got err %v; want nil err", err)
 			}
 			sim.Commit()
 
-			if _, err = bind.WaitDeployed(context.Background(), sim, tx); err != nil {
+			if _, err = bind.WaitDeployed(context.Background(), sim.Client(), tx); err != nil {
 				t.Logf("Deployment tx: %+v", tx)
 				t.Errorf("bind.WaitDeployed(nil, %T, <deployment tx>) got err %v; want nil err", sim, err)
 			}
@@ -1864,7 +1864,7 @@ var bindTests = []struct {
 			"math/big"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
-			"github.com/theQRL/go-qrl/accounts/abi/bind/backends"
+			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/qrl/qrlconfig"
@@ -1873,15 +1873,15 @@ var bindTests = []struct {
 			var (
 				wallet, _  = wallet.Generate(wallet.ML_DSA_87)
 				user, _ = bind.NewKeyedTransactorWithChainID(wallet, big.NewInt(1337))
-				sim     = backends.NewSimulatedBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, qrlconfig.Defaults.Miner.GasCeil)
+				sim     = simulated.NewBackend(core.GenesisAlloc{user.From: {Balance: big.NewInt(1000000000000000000)}}, simulated.WithBlockGasLimit(qrlconfig.Defaults.Miner.GasCeil))
 			)
-			_, tx, _, err := DeployRangeKeyword(user, sim)
+			_, tx, _, err := DeployRangeKeyword(user, sim.Client())
 			if err != nil {
 				t.Fatalf("error deploying contract: %v", err)
 			}
 			sim.Commit()
 
-			if _, err = bind.WaitDeployed(context.Background(), sim, tx); err != nil {
+			if _, err = bind.WaitDeployed(context.Background(), sim.Client(), tx); err != nil {
 				t.Errorf("error deploying the contract: %v", err)
 			}
 		`,
