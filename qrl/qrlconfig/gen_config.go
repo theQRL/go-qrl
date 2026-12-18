@@ -49,7 +49,7 @@ func (c Config) MarshalTOML() (interface{}, error) {
 		RPCGasCap               uint64
 		RPCQRVMTimeout          time.Duration
 		RPCTxFeeCap             float64
-		EngineMaxReorgDepth     uint64 `toml:",omitempty"`
+		EngineMaxReorgDepth     uint64
 		RangeLimit              uint64 `toml:",omitempty"`
 	}
 	var enc Config
@@ -127,7 +127,7 @@ func (c *Config) UnmarshalTOML(unmarshal func(interface{}) error) error {
 		RPCGasCap               *uint64
 		RPCQRVMTimeout          *time.Duration
 		RPCTxFeeCap             *float64
-		EngineMaxReorgDepth     *uint64 `toml:",omitempty"`
+		EngineMaxReorgDepth     *uint64
 		RangeLimit              *uint64 `toml:",omitempty"`
 	}
 	var dec Config

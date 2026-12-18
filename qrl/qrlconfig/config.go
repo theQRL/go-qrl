@@ -160,7 +160,7 @@ type Config struct {
 	// EngineMaxReorgDepth is the maximum depth the chain head can be rewound
 	// to an already-canonical ancestor by engine API forkchoiceUpdated calls
 	// (0 = no limit).
-	EngineMaxReorgDepth uint64 `toml:",omitempty"`
+	EngineMaxReorgDepth uint64
 
 	// RangeLimit restricts the maximum range (end - start) for range queries.
 	RangeLimit uint64 `toml:",omitempty"`
