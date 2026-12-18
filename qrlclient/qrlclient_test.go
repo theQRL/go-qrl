@@ -239,6 +239,12 @@ func newTestBackend(t *testing.T) (*node.Node, []*types.Block) {
 	if err != nil {
 		t.Fatalf("can't create new qrl service: %v", err)
 	}
+	// Ensure tx pool starts the background operation
+	txPool := qrlservice.TxPool()
+	if err = txPool.Sync(); err != nil {
+		t.Fatalf("can't sync transaction pool: %v", err)
+	}
+
 	// Import the test chain.
 	if err := n.Start(); err != nil {
 		t.Fatalf("can't start test node: %v", err)
