@@ -44,9 +44,9 @@ func fuzz(data []byte, debugging bool) {
 		trieA   = NewEmpty(dbA)
 		spongeB = &spongeDb{sponge: sha3.NewLegacyKeccak512()}
 		dbB     = newTestDatabase(rawdb.NewDatabase(spongeB), rawdb.HashScheme)
-		trieB   = NewStackTrie(NewStackTrieOptions().WithWriter(func(path []byte, hash common.Hash512, blob []byte) {
+		trieB   = NewStackTrie(func(path []byte, hash common.Hash512, blob []byte) {
 			rawdb.WriteTrieNode(spongeB, common.Hash512{}, path, hash, blob, dbB.Scheme())
-		}))
+		})
 		vals        []*kv
 		maxElements = 10000
 		// operate on unique keys only
@@ -110,12 +110,12 @@ func fuzz(data []byte, debugging bool) {
 	// Ensure all the nodes are persisted correctly
 	var (
 		nodeset = make(map[string][]byte) // path -> blob
-		trieC   = NewStackTrie(NewStackTrieOptions().WithWriter(func(path []byte, hash common.Hash512, blob []byte) {
+		trieC   = NewStackTrie(func(path []byte, hash common.Hash512, blob []byte) {
 			if crypto.Keccak512Hash(blob) != hash {
 				panic("invalid node blob")
 			}
 			nodeset[string(path)] = common.CopyBytes(blob)
-		}))
+		})
 		checked int
 	)
 	for _, kv := range vals {

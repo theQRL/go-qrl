@@ -906,12 +906,10 @@ func (s *StateDB) fastDeleteStorage(addrHash common.Hash512, root common.Hash512
 		nodes = trienode.NewNodeSet(addrHash)
 		slots = make(map[common.Hash512][]byte)
 	)
-	options := trie.NewStackTrieOptions()
-	options = options.WithWriter(func(path []byte, hash common.Hash512, blob []byte) {
+	stack := trie.NewStackTrie(func(path []byte, hash common.Hash512, blob []byte) {
 		nodes.AddNode(path, trienode.NewDeleted())
 		size += common.StorageSize(len(path))
 	})
-	stack := trie.NewStackTrie(options)
 	for iter.Next() {
 		slot := common.CopyBytes(iter.Slot())
 		if err := iter.Error(); err != nil { // error might occur after Slot function

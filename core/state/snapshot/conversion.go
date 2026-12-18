@@ -358,15 +358,15 @@ func generateTrieRoot(db qrldb.KeyValueWriter, scheme string, it Iterator, accou
 }
 
 func stackTrieGenerate(db qrldb.KeyValueWriter, scheme string, owner common.Hash512, in chan trieKV, out chan common.Hash512) {
-	options := trie.NewStackTrieOptions()
+	var onTrieNode trie.OnTrieNode
 	if db != nil {
-		options = options.WithWriter(func(path []byte, hash common.Hash512, blob []byte) {
+		onTrieNode = func(path []byte, hash common.Hash512, blob []byte) {
 			rawdb.WriteTrieNode(db, owner, path, hash, blob, scheme)
-		})
+		}
 	}
-	t := trie.NewStackTrie(options)
+	t := trie.NewStackTrie(onTrieNode)
 	for leaf := range in {
 		t.Update(leaf.key[:], leaf.value)
 	}
-	out <- t.Commit()
+	out <- t.Hash()
 }
