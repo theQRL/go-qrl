@@ -18,6 +18,7 @@ package simulated
 
 import (
 	"errors"
+	"math"
 	"time"
 
 	qrl "github.com/theQRL/go-qrl"
@@ -86,6 +87,9 @@ func NewBackend(alloc core.GenesisAlloc, options ...func(nodeConf *node.Config, 
 	}
 	qrlConf.SyncMode = downloader.FullSync
 	qrlConf.TxPool.NoLocals = true
+	// Commit should seal every pending transaction, so don't let the miner stop
+	// filling the block on a slow machine
+	qrlConf.Miner.Recommit = time.Duration(math.MaxInt64)
 
 	for _, option := range options {
 		option(&nodeConf, &qrlConf)
