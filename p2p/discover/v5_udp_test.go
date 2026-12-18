@@ -113,6 +113,51 @@ func TestUDPv5_pingHandling(t *testing.T) {
 	})
 }
 
+// This test checks that records received in a handshake are only added to the table
+// if their endpoint passes the same checks as records in NODES responses.
+func TestUDPv5_handshakeRecordChecks(t *testing.T) {
+	t.Parallel()
+	test := newUDPV5Test(t)
+	defer test.close()
+
+	codec := &handshakeCodec{testCodec: test.udp.codec.(*testCodec)}
+	test.udp.codec = codec
+	for _, tt := range []struct {
+		addr    *net.UDPAddr
+		wantAdd bool
+	}{
+		{&net.UDPAddr{IP: net.IP{203, 0, 113, 1}, Port: 30303}, false}, // special network
+		{&net.UDPAddr{IP: net.IP{10, 0, 1, 99}, Port: 1000}, false},    // low port
+		{test.remoteaddr, true},
+	} {
+		key := newkey()
+		var r qnr.Record
+		r.Set(qnr.IP(tt.addr.IP))
+		r.Set(qnr.UDP(tt.addr.Port))
+		if err := qnode.SignV4(&r, key); err != nil {
+			t.Fatal(err)
+		}
+		codec.node, _ = qnode.New(qnode.ValidSchemes, &r)
+
+		test.packetInFrom(key, test.remoteaddr, &v5wire.Ping{ReqID: []byte("foo")})
+		test.waitPacketOut(func(p *v5wire.Pong, addr *net.UDPAddr, _ v5wire.Nonce) {})
+		if added := test.table.getNode(codec.node.ID()) != nil; added != tt.wantAdd {
+			t.Errorf("record with endpoint %v: added = %v, want %v", tt.addr, added, tt.wantAdd)
+		}
+	}
+}
+
+// handshakeCodec reports node as the record of a completed handshake for every packet.
+type handshakeCodec struct {
+	*testCodec
+	node *qnode.Node
+}
+
+func (c *handshakeCodec) Decode(input []byte, addr string) (qnode.ID, *qnode.Node, v5wire.Packet, error) {
+	id, _, p, err := c.testCodec.Decode(input, addr)
+	return id, c.node, p, err
+}
+
 // This test checks that incoming 'unknown' packets trigger the handshake.
 func TestUDPv5_unknownPacket(t *testing.T) {
 	t.Parallel()
