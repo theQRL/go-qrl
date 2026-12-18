@@ -1912,6 +1912,16 @@ func (t *lookup) Remove(hash common.Hash512) {
 	delete(t.remotes, hash)
 }
 
+// Clear resets the lookup structure, removing all stored entries.
+func (t *lookup) Clear() {
+	t.lock.Lock()
+	defer t.lock.Unlock()
+
+	t.slots = 0
+	t.locals = make(map[common.Hash512]*types.Transaction)
+	t.remotes = make(map[common.Hash512]*types.Transaction)
+}
+
 // RemoteToLocals migrates the transactions belongs to the given locals to locals
 // set. The assumption is held the locals set is thread-safe to be used.
 func (t *lookup) RemoteToLocals(locals *accountSet) int {
@@ -1974,7 +1984,7 @@ func (pool *LegacyPool) Clear() {
 		pool.reserve(localSender, false)
 	}
 
-	pool.all = newLookup()
+	pool.all.Clear()
 	pool.priced = newPricedList(pool.all)
 	pool.pending = make(map[common.Address]*list)
 	pool.queue = make(map[common.Address]*list)
