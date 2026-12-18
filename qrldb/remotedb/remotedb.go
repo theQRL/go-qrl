@@ -87,6 +87,10 @@ func (db *Database) Delete(key []byte) error {
 	panic("not supported")
 }
 
+func (db *Database) DeleteRange(start, end []byte) error {
+	panic("not supported")
+}
+
 func (db *Database) ModifyAncients(f func(qrldb.AncientWriteOp) error) (int64, error) {
 	panic("not supported")
 }
