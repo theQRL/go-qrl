@@ -23,9 +23,9 @@ func TestTransactionRollbackBehavior(t *testing.T) {
 	defer sim.Close()
 	client := sim.Client()
 
-	btx0 := testSendSignedTx(t, testWallet, sim)
-	tx0 := testSendSignedTx(t, testWallet2, sim)
-	tx1 := testSendSignedTx(t, testWallet2, sim)
+	btx0 := testSendSignedTx(t, testWallet, sim, 0)
+	tx0 := testSendSignedTx(t, testWallet2, sim, 0)
+	tx1 := testSendSignedTx(t, testWallet2, sim, 1)
 
 	sim.Rollback()
 
@@ -33,9 +33,9 @@ func TestTransactionRollbackBehavior(t *testing.T) {
 		t.Fatalf("all transactions were not rolled back")
 	}
 
-	btx2 := testSendSignedTx(t, testWallet, sim)
-	tx2 := testSendSignedTx(t, testWallet2, sim)
-	tx3 := testSendSignedTx(t, testWallet2, sim)
+	btx2 := testSendSignedTx(t, testWallet, sim, 0)
+	tx2 := testSendSignedTx(t, testWallet2, sim, 0)
+	tx3 := testSendSignedTx(t, testWallet2, sim, 1)
 
 	sim.Commit()
 
@@ -46,12 +46,12 @@ func TestTransactionRollbackBehavior(t *testing.T) {
 
 // testSendSignedTx sends a signed transaction to the simulated backend.
 // It does not commit the block.
-func testSendSignedTx(t *testing.T, w wallet.Wallet, sim *Backend) *types.Transaction {
+func testSendSignedTx(t *testing.T, w wallet.Wallet, sim *Backend, nonce uint64) *types.Transaction {
 	t.Helper()
 	client := sim.Client()
 	ctx := context.Background()
 
-	signedTx, err := newTx(sim, w)
+	signedTx, err := newTx(sim, w, nonce)
 	if err != nil {
 		t.Fatalf("failed to create transaction: %v", err)
 	}
@@ -73,13 +73,13 @@ func pendingStateHasTx(client Client, tx *types.Transaction) bool {
 	)
 
 	// Poll for receipt with timeout
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(200 * time.Millisecond)
 	for time.Now().Before(deadline) {
 		receipt, err = client.TransactionReceipt(ctx, tx.Hash())
 		if err == nil && receipt != nil {
 			break
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
 	}
 
 	if err != nil {

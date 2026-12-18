@@ -49,7 +49,7 @@ func simTestBackend(testAddr common.Address) *Backend {
 	)
 }
 
-func newTx(sim *Backend, w wallet.Wallet) (*types.Transaction, error) {
+func newTx(sim *Backend, w wallet.Wallet, nonce uint64) (*types.Transaction, error) {
 	client := sim.Client()
 
 	// create a signed transaction to send
@@ -57,10 +57,7 @@ func newTx(sim *Backend, w wallet.Wallet) (*types.Transaction, error) {
 	gasPrice := new(big.Int).Add(head.BaseFee, big.NewInt(params.Shor))
 	addr := common.Address(w.GetAddress())
 	chainid, _ := client.ChainID(context.Background())
-	nonce, err := client.PendingNonceAt(context.Background(), addr)
-	if err != nil {
-		return nil, err
-	}
+
 	tx := types.NewTx(&types.DynamicFeeTx{
 		ChainID:   chainid,
 		Nonce:     nonce,
@@ -122,7 +119,7 @@ func TestSendTransaction(t *testing.T) {
 	client := sim.Client()
 	ctx := context.Background()
 
-	signedTx, err := newTx(sim, testWallet)
+	signedTx, err := newTx(sim, testWallet, 0)
 	if err != nil {
 		t.Errorf("could not create transaction: %v", err)
 	}
@@ -213,7 +210,7 @@ func TestForkResendTx(t *testing.T) {
 	parent, _ := client.HeaderByNumber(ctx, nil)
 
 	// 2.
-	tx, err := newTx(sim, testWallet)
+	tx, err := newTx(sim, testWallet, 0)
 	if err != nil {
 		t.Fatalf("could not create transaction: %v", err)
 	}
@@ -258,7 +255,7 @@ func TestCommitReturnValue(t *testing.T) {
 	}
 
 	// Create a block in the original chain (containing a transaction to force different block hashes)
-	tx, _ := newTx(sim, testWallet)
+	tx, _ := newTx(sim, testWallet, 0)
 	if err := client.SendTransaction(ctx, tx); err != nil {
 		t.Errorf("sending transaction: %v", err)
 	}
