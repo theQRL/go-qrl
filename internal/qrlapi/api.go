@@ -366,9 +366,9 @@ func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, 
 	// Deserialize all keys. This prevents state access on invalid input.
 	for i, hexKey := range storageKeys {
 		var err error
-		keys[i], keyLengths[i], err = decodeHash(hexKey)
+		keys[i], keyLengths[i], err = decodeStorageKey(hexKey)
 		if err != nil {
-			return nil, err
+			return nil, &invalidParamsError{fmt.Sprintf("%v: %q", err, hexKey)}
 		}
 	}
 	statedb, header, err := api.b.StateAndHeaderByNumberOrHash(ctx, blockNrOrHashOrLatest(blockNrOrHash))
@@ -436,9 +436,10 @@ func (api *BlockChainAPI) GetProof(ctx context.Context, address common.Address, 
 	}, statedb.Error()
 }
 
-// decodeHash parses a hex-encoded 64-byte hash. The input may optionally
-// be prefixed by 0x and can have a byte length up to 64.
-func decodeHash(s string) (h common.Hash512, inputLength int, err error) {
+// decodeStorageKey parses a hex-encoded 64-byte hash.
+// For legacy compatibility reasons, we parse these keys leniently,
+// with the 0x prefix being optional.
+func decodeStorageKey(s string) (h common.Hash512, inputLength int, err error) {
 	if strings.HasPrefix(s, "0x") || strings.HasPrefix(s, "0X") {
 		s = s[2:]
 	}
@@ -447,10 +448,10 @@ func decodeHash(s string) (h common.Hash512, inputLength int, err error) {
 	}
 	b, err := hex.DecodeString(s)
 	if err != nil {
-		return common.Hash512{}, 0, errors.New("hex string invalid")
+		return common.Hash512{}, 0, errors.New("invalid hex in storage key")
 	}
 	if len(b) > common.Hash512Length {
-		return common.Hash512{}, len(b), errors.New("hex string too long, want at most 64 bytes")
+		return common.Hash512{}, len(b), errors.New("storage key too long (want at most 64 bytes)")
 	}
 	return common.BytesToHash512(b), len(b), nil
 }
@@ -536,9 +537,9 @@ func (api *BlockChainAPI) GetStorageAt(ctx context.Context, address common.Addre
 	if state == nil || err != nil {
 		return nil, err
 	}
-	key, _, err := decodeHash(hexKey)
+	key, _, err := decodeStorageKey(hexKey)
 	if err != nil {
-		return nil, fmt.Errorf("unable to decode storage key: %s", err)
+		return nil, &invalidParamsError{fmt.Sprintf("%v: %q", err, hexKey)}
 	}
 	res := state.GetState(address, key)
 	return res[:], state.Error()
