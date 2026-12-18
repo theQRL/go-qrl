@@ -248,8 +248,8 @@ func (b *backendMock) SubscribeChainHeadEvent(ch chan<- core.ChainHeadEvent) eve
 	return nil
 }
 func (b *backendMock) SendTx(ctx context.Context, signedTx *types.Transaction) error { return nil }
-func (b *backendMock) GetTransaction(ctx context.Context, txHash common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error) {
-	return nil, common.Hash512{}, 0, 0, nil
+func (b *backendMock) GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error) {
+	return false, nil, common.Hash512{}, 0, 0, nil
 }
 func (b *backendMock) GetPoolTransactions() (types.Transactions, error)            { return nil, nil }
 func (b *backendMock) GetPoolTransaction(txHash common.Hash512) *types.Transaction { return nil }

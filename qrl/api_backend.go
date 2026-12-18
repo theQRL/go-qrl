@@ -302,9 +302,25 @@ func (b *QRLAPIBackend) GetPoolTransaction(hash common.Hash512) *types.Transacti
 	return b.qrl.txPool.Get(hash)
 }
 
-func (b *QRLAPIBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error) {
-	tx, blockHash, blockNumber, index := rawdb.ReadTransaction(b.qrl.ChainDb(), txHash)
-	return tx, blockHash, blockNumber, index, nil
+// GetTransaction retrieves the lookup along with the transaction itself associate
+// with the given transaction hash.
+//
+// An error will be returned if the transaction is not found, and background
+// indexing for transactions is still in progress. The error is used to indicate the
+// scenario explicitly that the transaction might be reachable shortly.
+//
+// A null will be returned in the transaction is not found and background transaction
+// indexing is already finished. The transaction is not existent from the perspective
+// of node.
+func (b *QRLAPIBackend) GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error) {
+	lookup, tx, err := b.qrl.blockchain.GetTransactionLookup(txHash)
+	if err != nil {
+		return false, nil, common.Hash512{}, 0, 0, err
+	}
+	if lookup == nil || tx == nil {
+		return false, nil, common.Hash512{}, 0, 0, nil
+	}
+	return true, tx, lookup.BlockHash, lookup.BlockIndex, lookup.Index, nil
 }
 
 func (b *QRLAPIBackend) GetPoolNonce(ctx context.Context, addr common.Address) (uint64, error) {
@@ -332,7 +348,12 @@ func (b *QRLAPIBackend) SubscribeNewTxsEvent(ch chan<- core.NewTxsEvent) event.S
 }
 
 func (b *QRLAPIBackend) SyncProgress() qrl.SyncProgress {
-	return b.qrl.Downloader().Progress()
+	prog := b.qrl.Downloader().Progress()
+	if txProg, err := b.qrl.blockchain.TxIndexProgress(); err == nil {
+		prog.TxIndexFinishedBlocks = txProg.Indexed
+		prog.TxIndexRemainingBlocks = txProg.Remaining
+	}
+	return prog
 }
 
 func (b *QRLAPIBackend) SuggestGasTipCap(ctx context.Context) (*big.Int, error) {

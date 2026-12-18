@@ -170,9 +170,9 @@ func (b *retentionBackend) GetReceipts(context.Context, common.Hash512) (types.R
 	return b.receipts, nil
 }
 
-func (b *retentionBackend) GetTransaction(context.Context, common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error) {
+func (b *retentionBackend) GetTransaction(context.Context, common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error) {
 	b.transactionCalls.Add(1)
-	return b.tx, common.Hash512{}, 1, 0, nil
+	return b.tx != nil, b.tx, common.Hash512{}, 1, 0, nil
 }
 
 func (b *retentionBackend) GetPoolTransaction(common.Hash512) *types.Transaction { return b.poolTx }
