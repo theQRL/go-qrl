@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -673,6 +674,37 @@ func TestEstimateGas(t *testing.T) {
 		if uint64(result) != tc.want {
 			t.Errorf("test %d, result mismatch, have\n%v\n, want\n%v\n", i, uint64(result), tc.want)
 		}
+	}
+}
+
+// TestEstimateGasHighLimit checks that the estimation still converges when
+// the requested gas limit is close to the maximum and no gas cap is set.
+func TestEstimateGasHighLimit(t *testing.T) {
+	t.Parallel()
+	var (
+		accounts = newAccounts(2)
+		genesis  = &core.Genesis{
+			Config: params.TestChainConfig,
+			Alloc: core.GenesisAlloc{
+				accounts[0].addr: {Balance: big.NewInt(params.Quanta)},
+			},
+		}
+		backend = newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {})
+		gas     = hexutil.Uint64(math.MaxUint64)
+		latest  = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+	)
+	args := TransactionArgs{
+		From:  &accounts[0].addr,
+		To:    &accounts[1].addr,
+		Value: (*hexutil.Big)(big.NewInt(1000)),
+		Gas:   &gas,
+	}
+	have, err := DoEstimateGas(t.Context(), backend, args, latest, nil, 0)
+	if err != nil {
+		t.Fatalf("failed to estimate gas: %v", err)
+	}
+	if uint64(have) != params.TxGas {
+		t.Fatalf("gas estimate mismatch, have %d, want %d", uint64(have), params.TxGas)
 	}
 }
 
