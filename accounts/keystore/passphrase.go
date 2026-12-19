@@ -161,6 +161,7 @@ func EncryptDataV1(data, auth []byte, argon2idT, argon2idM uint32, argon2idP uin
 
 	derivedKey := argon2.IDKey(auth, salt, argon2idT, argon2idM, argon2idP, argon2idDKLen)
 	cipherText, err := cipher.EncryptGCM(nil, derivedKey, iv, data, nil)
+	clear(derivedKey)
 	if err != nil {
 		return CryptoJSON{}, err
 	}
@@ -192,7 +193,9 @@ func EncryptKey(key *Key, auth string, argon2idT, argo2idM uint32, argo2idP uint
 	if err != nil {
 		return nil, err
 	}
-	cryptoStruct, err := EncryptDataV1(seed.ToBytes(), []byte(auth), argon2idT, argo2idM, argo2idP)
+	seedBytes := seed.ToBytes()
+	cryptoStruct, err := EncryptDataV1(seedBytes, []byte(auth), argon2idT, argo2idM, argo2idP)
+	clear(seedBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -230,6 +233,7 @@ func DecryptKey(keyjson []byte, auth string) (*Key, error) {
 	}
 
 	w, err := wallet.RestoreFromSeedBytes(seedBytes)
+	clear(seedBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -266,6 +270,7 @@ func DecryptDataV1(cryptoJson CryptoJSON, auth string) ([]byte, error) {
 	}
 
 	plainText, err := cipher.DecryptGCM(derivedKey, iv, cipherText, nil)
+	clear(derivedKey)
 	if err != nil {
 		return nil, ErrDecrypt
 	}
