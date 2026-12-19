@@ -417,7 +417,7 @@ func (h *handler) unregisterPeer(id string) {
 	// Abort if the peer does not exist
 	peer := h.peers.peer(id)
 	if peer == nil {
-		logger.Error("QRL peer removal failed", "err", errPeerNotRegistered)
+		logger.Warn("QRL peer removal failed", "err", errPeerNotRegistered)
 		return
 	}
 	// Remove the `qrl` peer if it exists
