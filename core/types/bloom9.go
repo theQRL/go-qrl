@@ -106,9 +106,9 @@ func CreateBloom(receipts Receipts) Bloom {
 	var bin Bloom
 	for _, receipt := range receipts {
 		for _, log := range receipt.Logs {
-			bin.add(log.Address.Bytes(), buf)
-			for _, b := range log.Topics {
-				bin.add(b[:], buf)
+			bin.add(log.Address[:], buf)
+			for k := range log.Topics {
+				bin.add(log.Topics[k][:], buf)
 			}
 		}
 	}
