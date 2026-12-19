@@ -268,7 +268,9 @@ func (db *Database) Disable() error {
 	db.waitSync = true
 
 	// Mark the disk layer as stale to prevent access to persistent state.
-	db.tree.bottom().markStale()
+	disk := db.tree.bottom()
+	disk.resetCache() // a stale layer can no longer release its caches
+	disk.markStale()
 
 	// Write the initial sync flag to persist it across restarts.
 	rawdb.WriteSnapSyncStatusFlag(db.diskdb, rawdb.StateSyncRunning)
