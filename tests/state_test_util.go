@@ -140,7 +140,7 @@ func GetChainConfig(forkString string) (baseConfig *params.ChainConfig, qips []i
 	}
 	for _, qip := range qipsStrings {
 		if qipNum, err := strconv.Atoi(qip); err != nil {
-			return nil, nil, fmt.Errorf("syntax error, invalid qip number %v", qipNum)
+			return nil, nil, fmt.Errorf("syntax error, invalid qip number %v", qip)
 		} else {
 			if !vm.ValidQip(qipNum) {
 				return nil, nil, fmt.Errorf("syntax error, invalid qip number %v", qipNum)
