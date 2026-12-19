@@ -103,11 +103,6 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		log.Warn("Sanitizing invalid miner gas price", "provided", config.Miner.GasPrice, "updated", qrlconfig.Defaults.Miner.GasPrice)
 		config.Miner.GasPrice = new(big.Int).Set(qrlconfig.Defaults.Miner.GasPrice)
 	}
-	// Archive mode is only available in the hash-based scheme, the path-based
-	// one keeps nothing but the recent states whatever the pruning setting is.
-	if config.NoPruning && config.StateScheme == rawdb.PathScheme {
-		return nil, errors.New("archive mode is not supported by the path state scheme, it requires a new database in the hash scheme")
-	}
 	if config.NoPruning && config.TrieDirtyCache > 0 {
 		if config.SnapshotCache > 0 {
 			config.TrieCleanCache += config.TrieDirtyCache * 3 / 5
@@ -128,8 +123,17 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		chainDb.Close()
 		return nil, err
 	}
+	scheme, err := rawdb.ParseStateScheme(config.StateScheme, chainDb, config.NoPruning)
+	if err != nil {
+		return nil, err
+	}
+	// Archive mode is only available in the hash-based scheme, the path-based
+	// one keeps nothing but the recent states whatever the pruning setting is.
+	if config.NoPruning && scheme == rawdb.PathScheme {
+		return nil, errors.New("archive mode is not supported by the path state scheme, it requires a new database in the hash scheme")
+	}
 	// Try to recover offline state pruning only in hash-based.
-	if config.StateScheme == rawdb.HashScheme {
+	if scheme == rawdb.HashScheme {
 		if err := pruner.RecoverPruning(stack.ResolvePath(""), chainDb); err != nil {
 			log.Error("Failed to recover state", "error", err)
 		}
@@ -186,7 +190,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 			SnapshotLimit:       config.SnapshotCache,
 			Preimages:           config.Preimages,
 			StateHistory:        config.StateHistory,
-			StateScheme:         config.StateScheme,
+			StateScheme:         scheme,
 		}
 	)
 	qrl.blockchain, err = core.NewBlockChain(chainDb, cacheConfig, config.Genesis, qrl.engine, vmConfig, &config.TransactionHistory)

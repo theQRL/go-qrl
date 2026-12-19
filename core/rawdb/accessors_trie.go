@@ -310,3 +310,47 @@ func ReadStateScheme(db qrldb.Reader) string {
 	}
 	return HashScheme
 }
+
+// ParseStateScheme checks if the specified state scheme is compatible with
+// the stored state.
+//
+//   - If the provided scheme is none, use the scheme consistent with persistent
+//     state, or fallback to path-based scheme if state is empty.
+//
+//   - If the provided scheme is hash, use hash-based scheme or error out if not
+//     compatible with persistent state scheme.
+//
+//   - If the provided scheme is path: use path-based scheme or error out if not
+//     compatible with persistent state scheme.
+//
+// Archive mode is only available in the hash-based scheme, the path-based one
+// keeps nothing but the recent states. If archive is set, the hash-based scheme
+// is used for a database which is not initialized yet, whatever scheme is
+// specified. The scheme of an initialized database is never changed, the caller
+// has to reject archive mode if the path-based scheme is returned.
+func ParseStateScheme(provided string, disk qrldb.Database, archive bool) (string, error) {
+	stored := ReadStateScheme(disk)
+	uninitialized := stored == "" && ReadCanonicalHash(disk, 0) == (common.Hash512{})
+	if archive && uninitialized && provided != HashScheme {
+		log.Warn("Forcing hash state-scheme for archive mode")
+		return HashScheme, nil
+	}
+	// If state scheme is not specified, use the scheme consistent
+	// with persistent state, or fallback to path mode if database
+	// is empty.
+	if provided == "" {
+		if stored == "" {
+			log.Info("State schema set to default", "scheme", "path")
+			return PathScheme, nil
+		}
+		log.Info("State scheme set to already existing", "scheme", stored)
+		return stored, nil // reuse scheme of persistent scheme
+	}
+	// If state scheme is specified, ensure it's compatible with
+	// persistent state.
+	if stored == "" || provided == stored {
+		log.Info("State scheme set by user", "scheme", provided)
+		return provided, nil
+	}
+	return "", fmt.Errorf("incompatible state scheme, stored: %s, provided: %s", stored, provided)
+}

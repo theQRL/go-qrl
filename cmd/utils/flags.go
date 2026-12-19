@@ -1521,15 +1521,9 @@ func SetQRLConfig(ctx *cli.Context, stack *node.Node, cfg *qrlconfig.Config) {
 	if ctx.IsSet(StateHistoryFlag.Name) {
 		cfg.StateHistory = ctx.Uint64(StateHistoryFlag.Name)
 	}
-	// Parse state scheme, abort the process if it's not compatible.
-	chaindb := tryMakeReadOnlyDatabase(ctx, stack)
-	scheme, err := ParseStateScheme(ctx, chaindb, cfg.NoPruning)
-	chaindb.Close()
-	if err != nil {
-		Fatalf("%v", err)
+	if ctx.IsSet(StateSchemeFlag.Name) {
+		cfg.StateScheme = ctx.String(StateSchemeFlag.Name)
 	}
-	cfg.StateScheme = scheme
-
 	if ctx.IsSet(TransactionHistoryFlag.Name) {
 		cfg.TransactionHistory = ctx.Uint64(TransactionHistoryFlag.Name)
 	}
@@ -1931,7 +1925,7 @@ func MakeChain(ctx *cli.Context, stack *node.Node, readonly bool) (*core.BlockCh
 		Fatalf("--%s must be either 'full' or 'archive'", GCModeFlag.Name)
 	}
 	archive := ctx.String(GCModeFlag.Name) == "archive"
-	scheme, err := ParseStateScheme(ctx, chainDb, archive)
+	scheme, err := rawdb.ParseStateScheme(ctx.String(StateSchemeFlag.Name), chainDb, archive)
 	if err != nil {
 		Fatalf("%v", err)
 	}
@@ -1997,56 +1991,12 @@ func MakeConsolePreloads(ctx *cli.Context) []string {
 	return preloads
 }
 
-// ParseStateScheme resolves scheme identifier from CLI flag. If the provided
-// state scheme is not compatible with the one of persistent scheme, an error
-// will be returned.
-//
-//   - none: use the scheme consistent with persistent state, or fallback
-//     to path-based scheme if state is empty.
-//   - hash: use hash-based scheme or error out if not compatible with
-//     persistent state scheme.
-//   - path: use path-based scheme or error out if not compatible with
-//     persistent state scheme.
-//
-// Archive mode is only available in the hash-based scheme, the path-based one
-// keeps nothing but the recent states. If archive is set, the hash-based scheme
-// is used for a database which is not initialized yet, whatever scheme is
-// specified. The scheme of an initialized database is never changed, the caller
-// has to reject archive mode if the path-based scheme is returned.
-func ParseStateScheme(ctx *cli.Context, disk qrldb.Database, archive bool) (string, error) {
-	stored := rawdb.ReadStateScheme(disk)
-	uninitialized := stored == "" && rawdb.ReadCanonicalHash(disk, 0) == (common.Hash512{})
-	if archive && uninitialized && ctx.String(StateSchemeFlag.Name) != rawdb.HashScheme {
-		log.Warn("Forcing hash state-scheme for archive mode")
-		return rawdb.HashScheme, nil
-	}
-	// If state scheme is not specified, use the scheme consistent
-	// with persistent state, or fallback to hash mode if database
-	// is empty.
-	if !ctx.IsSet(StateSchemeFlag.Name) {
-		if stored == "" {
-			log.Info("State schema set to default", "scheme", "path")
-			return rawdb.PathScheme, nil
-		}
-		log.Info("State scheme set to already existing", "scheme", stored)
-		return stored, nil // reuse scheme of persistent scheme
-	}
-	// If state scheme is specified, ensure it's compatible with
-	// persistent state.
-	scheme := ctx.String(StateSchemeFlag.Name)
-	if stored == "" || scheme == stored {
-		log.Info("State scheme set by user", "scheme", scheme)
-		return scheme, nil
-	}
-	return "", fmt.Errorf("incompatible state scheme, stored: %s, provided: %s", stored, scheme)
-}
-
 // MakeTrieDatabase constructs a trie database based on the configured scheme.
 func MakeTrieDatabase(ctx *cli.Context, disk qrldb.Database, preimage bool, readOnly bool) *triedb.Database {
 	config := &triedb.Config{
 		Preimages: preimage,
 	}
-	scheme, err := ParseStateScheme(ctx, disk, false)
+	scheme, err := rawdb.ParseStateScheme(ctx.String(StateSchemeFlag.Name), disk, false)
 	if err != nil {
 		Fatalf("%v", err)
 	}

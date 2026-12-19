@@ -188,6 +188,43 @@ func TestArchiveStateScheme(t *testing.T) {
 	}
 }
 
+// Tests that a node starts on a database whose freezer has to be repaired, as
+// an unclean shutdown leaves it behind. Only a database which is opened for
+// writing can be repaired.
+func TestStartupFreezerRepair(t *testing.T) {
+	t.Parallel()
+	source := filepath.Join(t.TempDir(), "genesis.json")
+	if err := os.WriteFile(source, []byte(`{"config":{"chainId":9876},"gasLimit":30000000,"alloc":{}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	datadir := t.TempDir()
+	init := runGqrl(t, "--datadir", datadir, "init", source)
+	init.ExpectExit()
+	if init.ExitStatus() != 0 {
+		t.Fatal(init.StderrText())
+	}
+	// Leave an index entry behind which was never flushed.
+	index := filepath.Join(datadir, "gqrl", "chaindata", "ancient", "chain", "headers.cidx")
+	f, err := os.OpenFile(index, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(make([]byte, 6)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	gqrl := runGqrl(t, "--networkid", "9876", "--syncmode=full", "--cache", "16",
+		"--datadir", datadir, "--maxpeers", "0", "--port", "0", "--authrpc.port", "0",
+		"--nodiscover", "--nat", "none", "--ipcdisable", "--exec", "qrl.blockNumber", "console")
+	output := string(gqrl.Output())
+	gqrl.WaitExit()
+	if gqrl.ExitStatus() != 0 {
+		t.Fatalf("exit status %d, output %q", gqrl.ExitStatus(), output)
+	}
+}
+
 // TestCustomBackend that the backend selection and detection (leveldb vs pebble) works properly.
 func TestCustomBackend(t *testing.T) {
 	t.Parallel()
@@ -266,12 +303,12 @@ func TestCustomBackend(t *testing.T) {
 		{ // Can't start pebble on top of leveldb
 			initArgs:   []string{"--db.engine", "leveldb"},
 			execArgs:   []string{"--db.engine", "pebble"},
-			execExpect: `Fatal: Could not open database: db.engine choice was pebble but found pre-existing leveldb database in specified data directory`,
+			execExpect: `Fatal: Failed to register the QRL service: db.engine choice was pebble but found pre-existing leveldb database in specified data directory`,
 		},
 		{ // Can't start leveldb on top of pebble
 			initArgs:   []string{"--db.engine", "pebble"},
 			execArgs:   []string{"--db.engine", "leveldb"},
-			execExpect: `Fatal: Could not open database: db.engine choice was leveldb but found pre-existing pebble database in specified data directory`,
+			execExpect: `Fatal: Failed to register the QRL service: db.engine choice was leveldb but found pre-existing pebble database in specified data directory`,
 		},
 		{ // Reject invalid backend choice
 			initArgs:   []string{"--db.engine", "mssql"},

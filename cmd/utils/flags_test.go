@@ -175,15 +175,8 @@ func TestParseStateScheme(t *testing.T) {
 		{db: noState, provided: "", archive: true, want: rawdb.PathScheme},
 		{db: noState, provided: rawdb.HashScheme, archive: true, want: rawdb.HashScheme},
 	} {
-		set := flag.NewFlagSet("test", flag.ContinueOnError)
-		set.String(StateSchemeFlag.Name, "", "")
-		if tt.provided != "" {
-			if err := set.Set(StateSchemeFlag.Name, tt.provided); err != nil {
-				t.Fatal(err)
-			}
-		}
 		db := makeDB(tt.db)
-		have, err := ParseStateScheme(cli.NewContext(nil, set, nil), db, tt.archive)
+		have, err := rawdb.ParseStateScheme(tt.provided, db, tt.archive)
 		db.Close()
 
 		if tt.want == "" {

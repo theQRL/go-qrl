@@ -24,7 +24,6 @@ import (
 	"github.com/theQRL/go-qrl/consensus"
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
-	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/miner"
 	"github.com/theQRL/go-qrl/params"
@@ -48,7 +47,6 @@ var Defaults = Config{
 	NetworkId:           1,
 	TransactionHistory:  2350000,
 	StateHistory:        params.FullImmutabilityThreshold,
-	StateScheme:         rawdb.HashScheme,
 	DatabaseCache:       512,
 	TrieCleanCache:      154,
 	TrieDirtyCache:      256,
