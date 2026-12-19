@@ -61,6 +61,8 @@ func (b *beaconBackfiller) suspend() *types.Header {
 	if !filling {
 		// Sync cycle was inactive, retrieve and return the latest snap block
 		// as the filled header.
+		log.Debug("Backfiller was inactive")
+
 		return b.downloader.blockchain.CurrentSnapBlock()
 	}
 	// A previous filling should be running, though it may happen that it hasn't
@@ -73,6 +75,7 @@ func (b *beaconBackfiller) suspend() *types.Header {
 	// Now that we're sure the downloader successfully started up, we can cancel
 	// it safely without running the risk of data races.
 	b.downloader.Cancel()
+	log.Debug("Backfiller has been suspended")
 
 	// Sync cycle was just terminated, retrieve and return the last filled header.
 	return b.downloader.blockchain.CurrentSnapBlock()
@@ -85,6 +88,7 @@ func (b *beaconBackfiller) resume() {
 		// If a previous filling cycle is still running, just ignore this start
 		// request. // TODO(karalabe): We should make this channel driven
 		b.lock.Unlock()
+		log.Debug("Backfiller is running")
 		return
 	}
 	b.filling = true
@@ -112,7 +116,9 @@ func (b *beaconBackfiller) resume() {
 		if b.success != nil {
 			b.success()
 		}
+		log.Debug("Backfilling completed")
 	}()
+	log.Debug("Backfilling started")
 }
 
 // setMode updates the sync mode from the current one to the requested one. If
