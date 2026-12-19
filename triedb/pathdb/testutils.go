@@ -132,7 +132,12 @@ func hash(states map[common.Hash512][]byte) (common.Hash512, []byte) {
 	if len(input) == 0 {
 		return types.EmptyRootHash, nil
 	}
-	return crypto.Keccak512Hash(input), input
+	// Use the digest of the states as the root node, instead of the states
+	// themselves. The latter grows with the number of states and can exceed
+	// the maximum entry size of the clean cache (64KB), which silently skips
+	// such an entry and keeps serving the previous root node.
+	blob := crypto.Keccak512(input)
+	return crypto.Keccak512Hash(blob), blob
 }
 
 type hashLoader struct {
