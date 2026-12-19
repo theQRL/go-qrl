@@ -123,7 +123,7 @@ func (qc *Client) PeerCount(ctx context.Context) (uint64, error) {
 // BlockReceipts returns the receipts of a given block number or hash.
 func (qc *Client) BlockReceipts(ctx context.Context, blockNrOrHash rpc.BlockNumberOrHash) ([]*types.Receipt, error) {
 	var r []*types.Receipt
-	err := qc.c.CallContext(ctx, &r, "qrl_getBlockReceipts", blockNrOrHash.String())
+	err := qc.c.CallContext(ctx, &r, "qrl_getBlockReceipts", blockNrOrHash)
 	if err == nil && r == nil {
 		return nil, qrl.NotFound
 	}
