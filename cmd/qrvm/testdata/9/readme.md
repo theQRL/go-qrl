@@ -21,8 +21,8 @@ The transaction invokes the contract above.
 Running it yields:
 ```console
 $ go run . t8n --state.fork=Zond --input.alloc=testdata/9/alloc.json --input.txs=testdata/9/txs.json --input.env=testdata/9/env.json --trace 2>/dev/null && grep SLOAD trace-*
-{"pc":2,"op":84,"gas":"0x48c28","gasCost":"0x834","memSize":0,"stack":[[0,0,0,0,0,0,0,0],[1,0,0,0,0,0,0,0]],"depth":1,"refund":0,"opName":"SLOAD"}
-{"pc":3,"op":84,"gas":"0x483f4","gasCost":"0x64","memSize":0,"stack":[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]],"depth":1,"refund":0,"opName":"SLOAD"}
+{"pc":2,"op":84,"gas":"0x48c28","gasCost":"0x834","memSize":0,"stack":["0x0","0x1"],"depth":1,"refund":0,"opName":"SLOAD"}
+{"pc":3,"op":84,"gas":"0x483f4","gasCost":"0x64","memSize":0,"stack":["0x0","0x0"],"depth":1,"refund":0,"opName":"SLOAD"}
 ```
 
 We can also get the post-alloc:

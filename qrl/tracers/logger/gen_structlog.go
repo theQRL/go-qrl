@@ -23,7 +23,7 @@ func (s StructLog) MarshalJSON() ([]byte, error) {
 		GasCost       math.HexOrDecimal64                      `json:"gasCost"`
 		Memory        hexutil.Bytes                            `json:"memory,omitempty"`
 		MemorySize    int                                      `json:"memSize"`
-		Stack         []uint512.Int                            `json:"stack"`
+		Stack         []stackWord                              `json:"stack"`
 		ReturnData    hexutil.Bytes                            `json:"returnData,omitempty"`
 		Storage       map[common.Hash512]common.StorageValue64 `json:"-"`
 		Depth         int                                      `json:"depth"`
@@ -39,7 +39,12 @@ func (s StructLog) MarshalJSON() ([]byte, error) {
 	enc.GasCost = math.HexOrDecimal64(s.GasCost)
 	enc.Memory = s.Memory
 	enc.MemorySize = s.MemorySize
-	enc.Stack = s.Stack
+	if s.Stack != nil {
+		enc.Stack = make([]stackWord, len(s.Stack))
+		for k, v := range s.Stack {
+			enc.Stack[k] = stackWord(v)
+		}
+	}
 	enc.ReturnData = s.ReturnData
 	enc.Storage = s.Storage
 	enc.Depth = s.Depth
@@ -59,7 +64,7 @@ func (s *StructLog) UnmarshalJSON(input []byte) error {
 		GasCost       *math.HexOrDecimal64                     `json:"gasCost"`
 		Memory        *hexutil.Bytes                           `json:"memory,omitempty"`
 		MemorySize    *int                                     `json:"memSize"`
-		Stack         []uint512.Int                            `json:"stack"`
+		Stack         []stackWord                              `json:"stack"`
 		ReturnData    *hexutil.Bytes                           `json:"returnData,omitempty"`
 		Storage       map[common.Hash512]common.StorageValue64 `json:"-"`
 		Depth         *int                                     `json:"depth"`
@@ -89,7 +94,10 @@ func (s *StructLog) UnmarshalJSON(input []byte) error {
 		s.MemorySize = *dec.MemorySize
 	}
 	if dec.Stack != nil {
-		s.Stack = dec.Stack
+		s.Stack = make([]uint512.Int, len(dec.Stack))
+		for k, v := range dec.Stack {
+			s.Stack[k] = uint512.Int(v)
+		}
 	}
 	if dec.ReturnData != nil {
 		s.ReturnData = *dec.ReturnData

@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/common/uint512"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
@@ -179,5 +180,36 @@ func TestStructLogMarshalingOmitEmpty(t *testing.T) {
 				t.Fatalf("mismatched results\n\thave: %v\n\twant: %v", have, want)
 			}
 		})
+	}
+}
+
+// Tests that the stack is written as hex strings in the JSON form of a log, and
+// is read back from that form.
+func TestStructLogMarshalingStack(t *testing.T) {
+	max := new(uint512.Int).Not(new(uint512.Int))
+	log := &StructLog{Stack: []uint512.Int{{}, *uint512.NewInt(3), *max}}
+	want := `{"pc":0,"op":0,"gas":"0x0","gasCost":"0x0","memSize":0,"stack":["0x0","0x3","0x` + strings.Repeat("f", 128) + `"],"depth":0,"refund":0,"opName":"STOP"}`
+
+	blob, err := json.Marshal(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if have := string(blob); have != want {
+		t.Fatalf("mismatched results\n\thave: %v\n\twant: %v", have, want)
+	}
+	var dec StructLog
+	if err := json.Unmarshal(blob, &dec); err != nil {
+		t.Fatal(err)
+	}
+	if len(dec.Stack) != len(log.Stack) {
+		t.Fatalf("stack size mismatch: have %d, want %d", len(dec.Stack), len(log.Stack))
+	}
+	for i := range log.Stack {
+		if !dec.Stack[i].Eq(&log.Stack[i]) {
+			t.Errorf("stack item %d mismatch: have %s, want %s", i, dec.Stack[i].Hex(), log.Stack[i].Hex())
+		}
+	}
+	if err := json.Unmarshal([]byte(`{"stack":[[3,0,0,0,0,0,0,0]]}`), &dec); err == nil {
+		t.Error("expected an error for a stack item which is not a hex string")
 	}
 }

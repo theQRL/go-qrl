@@ -83,8 +83,28 @@ type structLogMarshaling struct {
 	GasCost     math.HexOrDecimal64
 	Memory      hexutil.Bytes
 	ReturnData  hexutil.Bytes
+	Stack       []stackWord
 	OpName      string `json:"opName"`          // adds call to OpName() in MarshalJSON
 	ErrorString string `json:"error,omitempty"` // adds call to ErrorString() in MarshalJSON
+}
+
+// stackWord marshals/unmarshals a stack item as a JSON string with 0x prefix.
+// The zero value marshals as "0x0".
+type stackWord uint512.Int
+
+// MarshalText implements encoding.TextMarshaler.
+func (w stackWord) MarshalText() ([]byte, error) {
+	return []byte((*uint512.Int)(&w).Hex()), nil
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (w *stackWord) UnmarshalJSON(input []byte) error {
+	var dec hexutil.U512
+	if err := dec.UnmarshalJSON(input); err != nil {
+		return err
+	}
+	(*uint512.Int)(w).SetFromBig((*big.Int)(&dec))
+	return nil
 }
 
 // OpName formats the operand name in a human-readable format.

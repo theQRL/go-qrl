@@ -23,10 +23,10 @@ There are three transactions, each invokes the contract above.
 Running it yields:
 ```console
 $ go run . t8n --state.fork=Zond --input.alloc=testdata/8/alloc.json --input.txs=testdata/8/txs.json --input.env=testdata/8/env.json --trace 2>/dev/null && grep SLOAD trace-*
-{"pc":1,"op":84,"gas":"0x484be","gasCost":"0x834","memSize":0,"stack":[[0,0,0,0,0,0,0,0]],"depth":1,"refund":0,"opName":"SLOAD"}
-{"pc":4,"op":84,"gas":"0x47c86","gasCost":"0x834","memSize":0,"stack":[[3,0,0,0,0,0,0,0]],"depth":1,"refund":0,"opName":"SLOAD"}
-{"pc":1,"op":84,"gas":"0x49cf6","gasCost":"0x834","memSize":0,"stack":[[0,0,0,0,0,0,0,0]],"depth":1,"refund":0,"opName":"SLOAD"}
-{"pc":4,"op":84,"gas":"0x494be","gasCost":"0x834","memSize":0,"stack":[[3,0,0,0,0,0,0,0]],"depth":1,"refund":0,"opName":"SLOAD"}
-{"pc":1,"op":84,"gas":"0x484be","gasCost":"0x64","memSize":0,"stack":[[0,0,0,0,0,0,0,0]],"depth":1,"refund":0,"opName":"SLOAD"}
-{"pc":4,"op":84,"gas":"0x48456","gasCost":"0x64","memSize":0,"stack":[[3,0,0,0,0,0,0,0]],"depth":1,"refund":0,"opName":"SLOAD"}
+{"pc":1,"op":84,"gas":"0x484be","gasCost":"0x834","memSize":0,"stack":["0x0"],"depth":1,"refund":0,"opName":"SLOAD"}
+{"pc":4,"op":84,"gas":"0x47c86","gasCost":"0x834","memSize":0,"stack":["0x3"],"depth":1,"refund":0,"opName":"SLOAD"}
+{"pc":1,"op":84,"gas":"0x49cf6","gasCost":"0x834","memSize":0,"stack":["0x0"],"depth":1,"refund":0,"opName":"SLOAD"}
+{"pc":4,"op":84,"gas":"0x494be","gasCost":"0x834","memSize":0,"stack":["0x3"],"depth":1,"refund":0,"opName":"SLOAD"}
+{"pc":1,"op":84,"gas":"0x484be","gasCost":"0x64","memSize":0,"stack":["0x0"],"depth":1,"refund":0,"opName":"SLOAD"}
+{"pc":4,"op":84,"gas":"0x48456","gasCost":"0x64","memSize":0,"stack":["0x3"],"depth":1,"refund":0,"opName":"SLOAD"}
 ```
