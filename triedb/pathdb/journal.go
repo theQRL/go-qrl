@@ -355,7 +355,7 @@ func (db *Database) Journal(root common.Hash512) error {
 
 	// Short circuit if the database is in read only mode.
 	if db.readOnly {
-		return errSnapshotReadOnly
+		return errDatabaseReadOnly
 	}
 	// Forcibly sync the ancient store before persisting the in-memory layers.
 	// This prevents an edge case where the in-memory layers are persisted

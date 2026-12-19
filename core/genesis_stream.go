@@ -271,7 +271,7 @@ func (s *streamedGenesis) flush(db qrldb.Database, triedb *triedb.Database, bloc
 		}
 	}
 	if s.scheme == rawdb.PathScheme {
-		return triedb.Reset(s.root)
+		return triedb.Enable(s.root)
 	}
 	return nil
 }
