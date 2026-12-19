@@ -153,7 +153,7 @@ type Config struct {
 	// RPCQRVMTimeout is the global timeout for qrl-call.
 	RPCQRVMTimeout time.Duration
 
-	// RPCTxFeeCap is the global transaction fee(price * gaslimit) cap for
+	// RPCTxFeeCap is the global transaction fee (price * gas limit) cap for
 	// send-transaction variants. The unit is quanta.
 	RPCTxFeeCap float64
 
