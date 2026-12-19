@@ -597,6 +597,16 @@ func TestEstimateGas(t *testing.T) {
 		tx, _ := types.SignTx(types.NewTx(&types.DynamicFeeTx{Nonce: uint64(i), To: &accounts[1].addr, Value: big.NewInt(1000), Gas: params.TxGas, GasFeeCap: b.BaseFee(), Data: nil}), signer, accounts[0].wallet)
 		b.AddTx(tx)
 	}))
+	basefeeCheckerCode := &hexutil.Bytes{
+		byte(vm.BASEFEE), byte(vm.GASPRICE), byte(vm.LT), // tx.gasprice < block.basefee
+		byte(vm.PUSH1), 0x12, byte(vm.JUMPI), // revert
+		byte(vm.GASPRICE), byte(vm.ISZERO), // tx.gasprice == 0
+		byte(vm.PUSH1), 0x10, byte(vm.JUMPI), // done
+		byte(vm.BASEFEE), byte(vm.ISZERO), // block.basefee == 0
+		byte(vm.PUSH1), 0x12, byte(vm.JUMPI), // revert
+		byte(vm.JUMPDEST), byte(vm.STOP), // 0x10: done
+		byte(vm.JUMPDEST), byte(vm.PUSH0), byte(vm.PUSH0), byte(vm.REVERT), // 0x12: revert
+	}
 	var testSuite = []struct {
 		blockNumber rpc.BlockNumber
 		call        TransactionArgs
@@ -653,6 +663,38 @@ func TestEstimateGas(t *testing.T) {
 				randomAccounts[0].addr: OverrideAccount{Balance: newRPCBalance(big.NewInt(0))},
 			},
 			expectErr: core.ErrInsufficientFunds,
+		},
+		// Test for a bug where the gas price was set to zero but the basefee non-zero
+		//
+		// The init code does what the constructor of this contract would do:
+		//
+		// contract BasefeeChecker {
+		//    constructor() {
+		//        require(tx.gasprice >= block.basefee);
+		//        if (tx.gasprice > 0) {
+		//            require(block.basefee > 0);
+		//        }
+		//    }
+		//}
+		{
+			blockNumber: rpc.LatestBlockNumber,
+			call: TransactionArgs{
+				From:         &accounts[0].addr,
+				Input:        basefeeCheckerCode,
+				MaxFeePerGas: (*hexutil.Big)(big.NewInt(params.InitialBaseFee)), // 1559 gas pricing
+			},
+			expectErr: nil,
+			want:      53399,
+		},
+		{
+			blockNumber: rpc.LatestBlockNumber,
+			call: TransactionArgs{
+				From:         &accounts[0].addr,
+				Input:        basefeeCheckerCode,
+				MaxFeePerGas: nil, // No 1559 gas pricing
+			},
+			expectErr: nil,
+			want:      53381,
 		},
 	}
 	for i, tc := range testSuite {
