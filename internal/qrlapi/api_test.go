@@ -719,6 +719,45 @@ func TestEstimateGas(t *testing.T) {
 	}
 }
 
+// TestRevertWithoutReason checks that a call and a gas estimation which revert
+// without return data report the revert error code, like a revert with a reason.
+func TestRevertWithoutReason(t *testing.T) {
+	t.Parallel()
+	var (
+		accounts = newAccounts(1)
+		genesis  = &core.Genesis{
+			Config: params.TestChainConfig,
+			Alloc:  core.GenesisAlloc{accounts[0].addr: {Balance: big.NewInt(params.Quanta)}},
+		}
+		api    = NewBlockChainAPI(newTestBackend(t, 1, genesis, beacon.NewFaker(), func(i int, b *core.BlockGen) {}))
+		latest = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
+		args   = TransactionArgs{
+			From:  &accounts[0].addr,
+			Input: &hexutil.Bytes{byte(vm.PUSH0), byte(vm.PUSH0), byte(vm.REVERT)},
+		}
+	)
+	check := func(name string, err error) {
+		t.Helper()
+		var (
+			rpcErr  rpc.Error
+			dataErr rpc.DataError
+		)
+		if !errors.As(err, &rpcErr) || !errors.As(err, &dataErr) {
+			t.Fatalf("%s: want revert error, have %v", name, err)
+		}
+		if have, want := rpcErr.ErrorCode(), 3; have != want {
+			t.Errorf("%s: error code mismatch, have %d, want %d", name, have, want)
+		}
+		if have, want := dataErr.ErrorData(), "0x"; have != want {
+			t.Errorf("%s: error data mismatch, have %v, want %v", name, have, want)
+		}
+	}
+	_, err := api.Call(t.Context(), args, &latest, nil, nil)
+	check("call", err)
+	_, err = api.EstimateGas(t.Context(), args, &latest, nil)
+	check("estimateGas", err)
+}
+
 // TestEstimateGasHighLimit checks that the estimation still converges when
 // the requested gas limit is close to the maximum and no gas cap is set.
 func TestEstimateGasHighLimit(t *testing.T) {
