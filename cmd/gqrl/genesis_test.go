@@ -133,6 +133,61 @@ func TestCustomGenesis(t *testing.T) {
 	}
 }
 
+// Tests that an archive node uses the hash scheme for a new database and refuses
+// to run on top of state in the path scheme, which keeps nothing but the recent
+// states.
+func TestArchiveStateScheme(t *testing.T) {
+	t.Parallel()
+	source := filepath.Join(t.TempDir(), "genesis.json")
+	input := fmt.Sprintf(`{"config":{"chainId":9876},"gasLimit":30000000,"alloc":{%q:{"balance":"0x1234"}}}`, common.Address{1}.Hex())
+	if err := os.WriteFile(source, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// run starts a node on the given data directory, queries the head block
+	// number and returns the exit status along with everything printed.
+	run := func(datadir string, args ...string) (int, string) {
+		args = append([]string{"--networkid", "9876", "--syncmode=full", "--cache", "16",
+			"--datadir", datadir, "--maxpeers", "0", "--port", "0", "--authrpc.port", "0",
+			"--nodiscover", "--nat", "none", "--ipcdisable"}, args...)
+		gqrl := runGqrl(t, append(args, "--exec", "qrl.blockNumber", "console")...)
+		output := string(gqrl.Output())
+		gqrl.WaitExit()
+		return gqrl.ExitStatus(), output
+	}
+	initGenesis := func(datadir string, args ...string) {
+		init := runGqrl(t, append(append([]string{"--datadir", datadir, "init"}, args...), source)...)
+		init.ExpectExit()
+		if init.ExitStatus() != 0 {
+			t.Fatal(init.StderrText())
+		}
+	}
+	// State in the path scheme can't be turned into an archive.
+	datadir := t.TempDir()
+	initGenesis(datadir)
+	status, output := run(datadir, "--gcmode", "archive")
+	if want := "archive mode is not supported by the path state scheme"; status == 0 || !strings.Contains(output, want) {
+		t.Fatalf("archive node on path state: exit status %d, output %q, want failure with %q", status, output, want)
+	}
+	if status, output := run(datadir); status != 0 {
+		t.Fatalf("full node on path state: exit status %d, output %q", status, output)
+	}
+	// State in the hash scheme is fine.
+	datadir = t.TempDir()
+	initGenesis(datadir, "--state.scheme", "hash")
+	if status, output := run(datadir, "--gcmode", "archive"); status != 0 {
+		t.Fatalf("archive node on hash state: exit status %d, output %q", status, output)
+	}
+	// A new database is created in the hash scheme.
+	datadir = t.TempDir()
+	if status, output := run(datadir, "--gcmode", "archive"); status != 0 {
+		t.Fatalf("archive node on new database: exit status %d, output %q", status, output)
+	}
+	status, output = run(datadir, "--state.scheme", "path")
+	if want := "incompatible state scheme, stored: hash, provided: path"; status == 0 || !strings.Contains(output, want) {
+		t.Fatalf("path scheme on new archive database: exit status %d, output %q, want failure with %q", status, output, want)
+	}
+}
+
 // TestCustomBackend that the backend selection and detection (leveldb vs pebble) works properly.
 func TestCustomBackend(t *testing.T) {
 	t.Parallel()

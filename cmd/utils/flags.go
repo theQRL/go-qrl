@@ -1523,7 +1523,7 @@ func SetQRLConfig(ctx *cli.Context, stack *node.Node, cfg *qrlconfig.Config) {
 	}
 	// Parse state scheme, abort the process if it's not compatible.
 	chaindb := tryMakeReadOnlyDatabase(ctx, stack)
-	scheme, err := ParseStateScheme(ctx, chaindb)
+	scheme, err := ParseStateScheme(ctx, chaindb, cfg.NoPruning)
 	chaindb.Close()
 	if err != nil {
 		Fatalf("%v", err)
@@ -1931,15 +1931,21 @@ func MakeChain(ctx *cli.Context, stack *node.Node, readonly bool) (*core.BlockCh
 	if gcmode := ctx.String(GCModeFlag.Name); gcmode != "full" && gcmode != "archive" {
 		Fatalf("--%s must be either 'full' or 'archive'", GCModeFlag.Name)
 	}
-	scheme, err := ParseStateScheme(ctx, chainDb)
+	archive := ctx.String(GCModeFlag.Name) == "archive"
+	scheme, err := ParseStateScheme(ctx, chainDb, archive)
 	if err != nil {
 		Fatalf("%v", err)
+	}
+	// Refuse to extend path-based state in archive mode, nothing but the recent
+	// states would be kept. A read-only chain doesn't write any state.
+	if archive && !readonly && scheme == rawdb.PathScheme {
+		Fatalf("Archive mode is not supported by the path state scheme, it requires a new database in the hash scheme")
 	}
 	cache := &core.CacheConfig{
 		TrieCleanLimit:      qrlconfig.Defaults.TrieCleanCache,
 		TrieCleanNoPrefetch: ctx.Bool(CacheNoPrefetchFlag.Name),
 		TrieDirtyLimit:      qrlconfig.Defaults.TrieDirtyCache,
-		TrieDirtyDisabled:   ctx.String(GCModeFlag.Name) == "archive",
+		TrieDirtyDisabled:   archive,
 		TrieTimeLimit:       qrlconfig.Defaults.TrieTimeout,
 		SnapshotLimit:       qrlconfig.Defaults.SnapshotCache,
 		Preimages:           ctx.Bool(CachePreimagesFlag.Name),
@@ -2002,11 +2008,22 @@ func MakeConsolePreloads(ctx *cli.Context) []string {
 //     persistent state scheme.
 //   - path: use path-based scheme or error out if not compatible with
 //     persistent state scheme.
-func ParseStateScheme(ctx *cli.Context, disk qrldb.Database) (string, error) {
+//
+// Archive mode is only available in the hash-based scheme, the path-based one
+// keeps nothing but the recent states. If archive is set, the hash-based scheme
+// is used for a database which is not initialized yet, whatever scheme is
+// specified. The scheme of an initialized database is never changed, the caller
+// has to reject archive mode if the path-based scheme is returned.
+func ParseStateScheme(ctx *cli.Context, disk qrldb.Database, archive bool) (string, error) {
+	stored := rawdb.ReadStateScheme(disk)
+	uninitialized := stored == "" && rawdb.ReadCanonicalHash(disk, 0) == (common.Hash512{})
+	if archive && uninitialized && ctx.String(StateSchemeFlag.Name) != rawdb.HashScheme {
+		log.Warn("Forcing hash state-scheme for archive mode")
+		return rawdb.HashScheme, nil
+	}
 	// If state scheme is not specified, use the scheme consistent
 	// with persistent state, or fallback to hash mode if database
 	// is empty.
-	stored := rawdb.ReadStateScheme(disk)
 	if !ctx.IsSet(StateSchemeFlag.Name) {
 		if stored == "" {
 			log.Info("State schema set to default", "scheme", "path")
@@ -2030,7 +2047,7 @@ func MakeTrieDatabase(ctx *cli.Context, disk qrldb.Database, preimage bool, read
 	config := &triedb.Config{
 		Preimages: preimage,
 	}
-	scheme, err := ParseStateScheme(ctx, disk)
+	scheme, err := ParseStateScheme(ctx, disk, false)
 	if err != nil {
 		Fatalf("%v", err)
 	}

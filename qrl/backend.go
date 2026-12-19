@@ -18,6 +18,7 @@
 package qrl
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 	"runtime"
@@ -101,6 +102,11 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 	if config.Miner.GasPrice == nil || config.Miner.GasPrice.Sign() <= 0 {
 		log.Warn("Sanitizing invalid miner gas price", "provided", config.Miner.GasPrice, "updated", qrlconfig.Defaults.Miner.GasPrice)
 		config.Miner.GasPrice = new(big.Int).Set(qrlconfig.Defaults.Miner.GasPrice)
+	}
+	// Archive mode is only available in the hash-based scheme, the path-based
+	// one keeps nothing but the recent states whatever the pruning setting is.
+	if config.NoPruning && config.StateScheme == rawdb.PathScheme {
+		return nil, errors.New("archive mode is not supported by the path state scheme, it requires a new database in the hash scheme")
 	}
 	if config.NoPruning && config.TrieDirtyCache > 0 {
 		if config.SnapshotCache > 0 {
