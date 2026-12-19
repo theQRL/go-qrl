@@ -358,7 +358,7 @@ func TestTraceTransaction(t *testing.T) {
 		b.AddTx(signedTx)
 		target = signedTx.Hash()
 	})
-	defer backend.chain.Stop()
+	defer backend.teardown()
 	api := NewAPI(backend)
 	result, err := api.TraceTransaction(t.Context(), target, nil)
 	if err != nil {
@@ -416,7 +416,7 @@ func TestTraceBlock(t *testing.T) {
 		b.AddTx(signedTx)
 		txHash = signedTx.Hash()
 	})
-	defer backend.chain.Stop()
+	defer backend.teardown()
 	api := NewAPI(backend)
 
 	var testSuite = []struct {
@@ -513,7 +513,7 @@ func TestTracingWithOverrides(t *testing.T) {
 		signedTx, _ := types.SignTx(tx, signer, accounts[0].wallet)
 		b.AddTx(signedTx)
 	})
-	defer backend.chain.Stop()
+	defer backend.teardown()
 	api := NewAPI(backend)
 	randomAccounts := newAccounts(3)
 	type res struct {
@@ -864,6 +864,7 @@ func TestTraceChain(t *testing.T) {
 			nonce += 1
 		}
 	})
+	defer backend.teardown()
 	backend.refHook = func() { ref.Add(1) }
 	backend.relHook = func() { rel.Add(1) }
 	api := NewAPI(backend)
