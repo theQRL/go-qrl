@@ -73,14 +73,14 @@ var stateFreezerTableConfigs = map[string]freezerTableConfig{
 
 // The list of identifiers of ancient stores.
 var (
-	chainFreezerName = "chain" // the folder name of chain segment ancient store.
-	stateFreezerName = "state" // the folder name of reverse diff ancient store.
+	ChainFreezerName = "chain" // the folder name of chain segment ancient store.
+	StateFreezerName = "state" // the folder name of reverse diff ancient store.
 )
 
 // freezers the collections of all builtin freezers.
-var freezers = []string{chainFreezerName, stateFreezerName}
+var freezers = []string{ChainFreezerName, StateFreezerName}
 
 // NewStateFreezer initializes the freezer for state history.
 func NewStateFreezer(ancientDir string, readOnly bool) (*ResettableFreezer, error) {
-	return NewResettableFreezer(filepath.Join(ancientDir, stateFreezerName), "qrl/db/state", readOnly, stateHistoryTableSize, stateFreezerTableConfigs)
+	return NewResettableFreezer(filepath.Join(ancientDir, StateFreezerName), "qrl/db/state", readOnly, stateHistoryTableSize, stateFreezerTableConfigs)
 }
