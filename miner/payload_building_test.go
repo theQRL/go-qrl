@@ -257,3 +257,45 @@ func TestPayloadId(t *testing.T) {
 		ids[id] = i
 	}
 }
+
+func TestReceiptBlockHash(t *testing.T) {
+	w, b := newTestWorker(t, params.TestChainConfig, beacon.NewFaker(), rawdb.NewMemoryDatabase(), 0)
+	defer b.chain.Stop()
+	defer b.txPool.Close()
+
+	// A contract creation whose init code emits a log: PUSH1 0, PUSH1 0, LOG0, STOP.
+	tx := types.MustSignNewTx(testBankWallet, types.NewZondSigner(params.TestChainConfig.ChainID), &types.DynamicFeeTx{
+		ChainID:   params.TestChainConfig.ChainID,
+		Nonce:     1,
+		Gas:       100_000,
+		GasFeeCap: big.NewInt(params.InitialBaseFee),
+		Data:      []byte{byte(vm.PUSH1), 0, byte(vm.PUSH1), 0, byte(vm.LOG0), byte(vm.STOP)},
+	})
+	for i, err := range b.txPool.Add([]*types.Transaction{tx}, true, true) {
+		if err != nil {
+			t.Fatalf("Failed to add transaction %d: %v", i, err)
+		}
+	}
+	res := w.generateWork(&generateParams{
+		timestamp: b.chain.CurrentBlock().Time + 1,
+		forceTime: true,
+		coinbase:  testUserAddress,
+	})
+	if res.err != nil {
+		t.Fatalf("Failed to build block: %v", res.err)
+	}
+	if len(res.receipts) != 2 || len(res.receipts[1].Logs) != 1 {
+		t.Fatalf("Unexpected receipts: %d, want 2 with a log in the second", len(res.receipts))
+	}
+	hash := res.block.Hash()
+	for i, receipt := range res.receipts {
+		if receipt.BlockHash != hash {
+			t.Errorf("Receipt %d: block hash %x, want %x", i, receipt.BlockHash, hash)
+		}
+		for j, l := range receipt.Logs {
+			if l.BlockHash != hash {
+				t.Errorf("Receipt %d, log %d: block hash %x, want %x", i, j, l.BlockHash, hash)
+			}
+		}
+	}
+}
