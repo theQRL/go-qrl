@@ -1678,6 +1678,24 @@ func (b *nilHeaderBackend) GetTransaction(context.Context, common.Hash512) (bool
 	return true, b.tx, b.blockHash, b.blockNumber, 0, nil
 }
 
+func TestStateOverrideConflictingStorage(t *testing.T) {
+	statedb, err := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	overrides := StateOverride{
+		common.Address{}: {
+			State:     &map[common.StorageKey]common.StorageValue64{},
+			StateDiff: &map[common.StorageKey]common.StorageValue64{},
+		},
+	}
+	err = overrides.Apply(statedb)
+	var rpcErr rpc.Error
+	if !errors.As(err, &rpcErr) || rpcErr.ErrorCode() != -32602 {
+		t.Fatalf("want RPC error -32602, have %v", err)
+	}
+}
+
 func TestNilHeaderGuards(t *testing.T) {
 	t.Parallel()
 

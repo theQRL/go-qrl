@@ -657,7 +657,7 @@ func (diff *StateOverride) Apply(state *state.StateDB) error {
 			state.SetBalance(addr, (*big.Int)(*account.Balance))
 		}
 		if account.State != nil && account.StateDiff != nil {
-			return fmt.Errorf("account %s has both 'state' and 'stateDiff'", addr.Hex())
+			return &invalidParamsError{fmt.Sprintf("account %s has both 'state' and 'stateDiff'", addr.Hex())}
 		}
 		// Replace entire state if caller requires.
 		if account.State != nil {
