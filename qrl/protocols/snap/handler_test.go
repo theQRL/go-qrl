@@ -30,6 +30,7 @@ import (
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/p2p"
+	"github.com/theQRL/go-qrl/p2p/tracker"
 	"github.com/theQRL/go-qrl/params"
 )
 
@@ -51,6 +52,83 @@ func TestOversizedMessageDiscarded(t *testing.T) {
 	}
 	if unread := payload.Len(); unread != 0 {
 		t.Errorf("message payload not discarded: %d bytes unread", unread)
+	}
+}
+
+// Tests that responses are checked against the requests made to the peer before
+// their items are decoded: a response nobody asked for and a response larger than
+// the request allows are both rejected.
+func TestResponseRequestCheck(t *testing.T) {
+	t.Parallel()
+
+	// The items are valid RLP, but they are neither accounts nor storage slots,
+	// so decoding them first gives a different error.
+	var (
+		blob = bytes.Repeat([]byte{0x01}, 100)
+		two  = []any{blob, blob}
+	)
+	tests := []struct {
+		name     string
+		code     uint64
+		request  func(p *Peer, id uint64) error
+		response func(id uint64) any // holds more than the request allows
+	}{
+		{"AccountRange", AccountRangeMsg,
+			func(p *Peer, id uint64) error {
+				return p.RequestAccountRange(id, common.Hash512{}, common.Hash512{}, common.Hash512{}, 64)
+			},
+			func(id uint64) any { return []any{id, two, []any{}} },
+		},
+		{"StorageRanges", StorageRangesMsg,
+			func(p *Peer, id uint64) error {
+				return p.RequestStorageRanges(id, common.Hash512{}, []common.Hash512{{1}}, nil, nil, 64)
+			},
+			func(id uint64) any { return []any{id, two, []any{}} },
+		},
+		{"ByteCodes", ByteCodesMsg,
+			func(p *Peer, id uint64) error {
+				return p.RequestByteCodes(id, []common.Hash512{{1}}, 64)
+			},
+			func(id uint64) any { return []any{id, two} },
+		},
+		{"TrieNodes", TrieNodesMsg,
+			func(p *Peer, id uint64) error {
+				return p.RequestTrieNodes(id, common.Hash512{}, 1, []TrieNodePathSet{{[]byte{0}}}, 64)
+			},
+			func(id uint64) any { return []any{id, two} },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app, net := p2p.MsgPipe()
+			defer app.Close()
+
+			peer := NewFakePeer(SNAP1, "response", net)
+			defer peer.Close()
+
+			// A response to a request that was never made.
+			go p2p.Send(app, tt.code, tt.response(99))
+			if err := HandleMessage(&dummyBackend{}, peer); !errors.Is(err, tracker.ErrNoMatchingRequest) {
+				t.Fatalf("unsolicited response: have %v, want %v", err, tracker.ErrNoMatchingRequest)
+			}
+
+			// A response larger than the request allows.
+			sent := make(chan error, 1)
+			go func() { sent <- tt.request(peer, 7) }()
+
+			msg, err := app.ReadMsg()
+			if err != nil {
+				t.Fatalf("failed to read request: %v", err)
+			}
+			msg.Discard()
+			if err := <-sent; err != nil {
+				t.Fatalf("failed to send request: %v", err)
+			}
+			go p2p.Send(app, tt.code, tt.response(7))
+			if err := HandleMessage(&dummyBackend{}, peer); !errors.Is(err, tracker.ErrTooManyItems) {
+				t.Fatalf("oversized response: have %v, want %v", err, tracker.ErrTooManyItems)
+			}
+		})
 	}
 }
 

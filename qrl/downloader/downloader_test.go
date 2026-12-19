@@ -224,10 +224,12 @@ func (dlp *downloadTesterPeer) RequestHeadersByNumber(origin uint64, amount int,
 func (dlp *downloadTesterPeer) RequestBodies(hashes []common.Hash512, sink chan *qrlproto.Response) (*qrlproto.Request, error) {
 	blobs := qrlproto.ServiceGetBlockBodiesQuery(dlp.chain, hashes)
 
-	bodies := make([]*qrlproto.BlockBody, len(blobs))
+	bodies := make([]*types.Body, len(blobs))
+	qrlbodies := make([]qrlproto.BlockBody, len(blobs))
 	for i, blob := range blobs {
-		bodies[i] = new(qrlproto.BlockBody)
+		bodies[i] = new(types.Body)
 		rlp.DecodeBytes(blob, bodies[i])
+		rlp.DecodeBytes(blob, &qrlbodies[i])
 	}
 	var (
 		txsHashes        = make([]common.Hash512, len(bodies))
@@ -254,9 +256,12 @@ func (dlp *downloadTesterPeer) RequestBodies(hashes []common.Hash512, sink chan 
 		Peer: dlp.id,
 	}
 	res := &qrlproto.Response{
-		Req:  req,
-		Res:  (*qrlproto.BlockBodiesResponse)(&bodies),
-		Meta: [][]common.Hash512{txsHashes, withdrawalHashes},
+		Req: req,
+		Res: (*qrlproto.BlockBodiesResponse)(&qrlbodies),
+		Meta: qrlproto.BlockBodyHashes{
+			TransactionRoots: txsHashes,
+			WithdrawalRoots:  withdrawalHashes,
+		},
 		Time: 1,
 		Done: make(chan error),
 	}
@@ -310,14 +315,14 @@ func (dlp *downloadTesterPeer) ID() string {
 
 // RequestAccountRange fetches a batch of accounts rooted in a specific account
 // trie, starting with the origin.
-func (dlp *downloadTesterPeer) RequestAccountRange(id uint64, root, origin, limit common.Hash512, bytes uint64) error {
+func (dlp *downloadTesterPeer) RequestAccountRange(id uint64, root, origin, limit common.Hash512, bytes int) error {
 	// Create the request and service it
 	req := &snap.GetAccountRangePacket{
 		ID:     id,
 		Root:   root,
 		Origin: origin,
 		Limit:  limit,
-		Bytes:  bytes,
+		Bytes:  uint64(bytes),
 	}
 	slimaccs, proofs := snap.ServiceGetAccountRangeQuery(dlp.chain, req)
 
@@ -336,7 +341,7 @@ func (dlp *downloadTesterPeer) RequestAccountRange(id uint64, root, origin, limi
 // RequestStorageRanges fetches a batch of storage slots belonging to one or
 // more accounts. If slots from only one account is requested, an origin marker
 // may also be used to retrieve from there.
-func (dlp *downloadTesterPeer) RequestStorageRanges(id uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, bytes uint64) error {
+func (dlp *downloadTesterPeer) RequestStorageRanges(id uint64, root common.Hash512, accounts []common.Hash512, origin, limit []byte, bytes int) error {
 	// Create the request and service it
 	req := &snap.GetStorageRangesPacket{
 		ID:       id,
@@ -344,7 +349,7 @@ func (dlp *downloadTesterPeer) RequestStorageRanges(id uint64, root common.Hash5
 		Root:     root,
 		Origin:   origin,
 		Limit:    limit,
-		Bytes:    bytes,
+		Bytes:    uint64(bytes),
 	}
 	storage, proofs := snap.ServiceGetStorageRangesQuery(dlp.chain, req)
 
@@ -361,11 +366,11 @@ func (dlp *downloadTesterPeer) RequestStorageRanges(id uint64, root common.Hash5
 }
 
 // RequestByteCodes fetches a batch of bytecodes by hash.
-func (dlp *downloadTesterPeer) RequestByteCodes(id uint64, hashes []common.Hash512, bytes uint64) error {
+func (dlp *downloadTesterPeer) RequestByteCodes(id uint64, hashes []common.Hash512, bytes int) error {
 	req := &snap.GetByteCodesPacket{
 		ID:     id,
 		Hashes: hashes,
-		Bytes:  bytes,
+		Bytes:  uint64(bytes),
 	}
 	codes := snap.ServiceGetByteCodesQuery(dlp.chain, req)
 	go dlp.dl.downloader.SnapSyncer.OnByteCodes(dlp, id, codes)
@@ -374,12 +379,16 @@ func (dlp *downloadTesterPeer) RequestByteCodes(id uint64, hashes []common.Hash5
 
 // RequestTrieNodes fetches a batch of account or storage trie nodes rooted in
 // a specific state trie.
-func (dlp *downloadTesterPeer) RequestTrieNodes(id uint64, root common.Hash512, paths []snap.TrieNodePathSet, bytes uint64) error {
+func (dlp *downloadTesterPeer) RequestTrieNodes(id uint64, root common.Hash512, count int, paths []snap.TrieNodePathSet, bytes int) error {
+	encPaths, err := rlp.EncodeToRawList(paths)
+	if err != nil {
+		panic(err)
+	}
 	req := &snap.GetTrieNodesPacket{
 		ID:    id,
 		Root:  root,
-		Paths: paths,
-		Bytes: bytes,
+		Paths: encPaths,
+		Bytes: uint64(bytes),
 	}
 	nodes, _ := snap.ServiceGetTrieNodesQuery(dlp.chain, req, time.Now())
 	go dlp.dl.downloader.SnapSyncer.OnTrieNodes(dlp, id, nodes)

@@ -21,6 +21,7 @@ package downloader
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,6 +31,7 @@ import (
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/metrics"
+	"github.com/theQRL/go-qrl/qrl/protocols/qrl"
 )
 
 const (
@@ -546,22 +548,32 @@ func (q *queue) expire(peer string, pendPool map[string]*fetchRequest, taskQueue
 // DeliverBodies injects a block body retrieval response into the results queue.
 // The method returns the number of blocks bodies accepted from the delivery and
 // also wakes any threads waiting for data delivery.
-func (q *queue) DeliverBodies(id string, txLists [][]*types.Transaction, txListHashes []common.Hash512,
-	withdrawalLists [][]*types.Withdrawal, withdrawalListHashes []common.Hash512) (int, error) {
+func (q *queue) DeliverBodies(id string, hashes qrl.BlockBodyHashes, bodies []qrl.BlockBody) (int, error) {
 	q.lock.Lock()
 	defer q.lock.Unlock()
 
+	var txLists [][]*types.Transaction
+	var withdrawalLists [][]*types.Withdrawal
+
 	validate := func(index int, header *types.Header) error {
-		if txListHashes[index] != header.TxHash {
+		if hashes.TransactionRoots[index] != header.TxHash {
 			return errInvalidBody
 		}
-		if withdrawalLists[index] == nil {
-			return errInvalidBody
-		}
-		if withdrawalListHashes[index] != header.WithdrawalsHash {
+		if hashes.WithdrawalRoots[index] != header.WithdrawalsHash {
 			return errInvalidBody
 		}
 
+		// decode
+		txs, err := bodies[index].Transactions.Items()
+		if err != nil {
+			return fmt.Errorf("%w: bad transactions: %v", errInvalidBody, err)
+		}
+		txLists = append(txLists, txs)
+		withdrawals, err := bodies[index].Withdrawals.Items()
+		if err != nil {
+			return fmt.Errorf("%w: bad withdrawals: %v", errInvalidBody, err)
+		}
+		withdrawalLists = append(withdrawalLists, withdrawals)
 		return nil
 	}
 
@@ -570,8 +582,9 @@ func (q *queue) DeliverBodies(id string, txLists [][]*types.Transaction, txListH
 		result.Withdrawals = withdrawalLists[index]
 		result.SetBodyDone()
 	}
+	nresults := len(hashes.TransactionRoots)
 	return q.deliver(id, q.blockTaskPool, q.blockTaskQueue, q.blockPendPool,
-		bodyReqTimer, bodyInMeter, bodyDropMeter, len(txLists), validate, reconstruct)
+		bodyReqTimer, bodyInMeter, bodyDropMeter, nresults, validate, reconstruct)
 }
 
 // DeliverReceipts injects a receipt retrieval response into the results queue.

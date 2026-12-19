@@ -33,6 +33,8 @@ import (
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/params"
+	"github.com/theQRL/go-qrl/qrl/protocols/qrl"
+	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/trie"
 )
 
@@ -297,20 +299,24 @@ func TestDeliverStaleSlot(t *testing.T) {
 	}
 	// Deliver the bodies of all the requested blocks, each one being different
 	var (
-		hasher           = trie.NewStackTrie(nil)
-		txLists          = make([][]*types.Transaction, len(fetchReq.Headers))
-		txHashes         = make([]common.Hash512, len(fetchReq.Headers))
-		withdrawalLists  = make([][]*types.Withdrawal, len(fetchReq.Headers))
-		withdrawalHashes = make([]common.Hash512, len(fetchReq.Headers))
+		hasher = trie.NewStackTrie(nil)
+		bodies = make([]qrl.BlockBody, len(fetchReq.Headers))
+		roots  = qrl.BlockBodyHashes{
+			TransactionRoots: make([]common.Hash512, len(fetchReq.Headers)),
+			WithdrawalRoots:  make([]common.Hash512, len(fetchReq.Headers)),
+		}
 	)
 	for i, header := range fetchReq.Headers {
 		block := chain.blocks[header.Number.Uint64()-1]
-		txLists[i] = block.Transactions()
-		txHashes[i] = types.DeriveSha(block.Transactions(), hasher)
-		withdrawalLists[i] = make([]*types.Withdrawal, 0)
-		withdrawalHashes[i] = types.DeriveSha(types.Withdrawals(withdrawalLists[i]), hasher)
+		txsList, err := rlp.EncodeToRawList([]*types.Transaction(block.Transactions()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		bodies[i] = qrl.BlockBody{Transactions: txsList}
+		roots.TransactionRoots[i] = types.DeriveSha(block.Transactions(), hasher)
+		roots.WithdrawalRoots[i] = types.DeriveSha(types.Withdrawals{}, hasher)
 	}
-	accepted, err := q.DeliverBodies(peer.id, txLists, txHashes, withdrawalLists, withdrawalHashes)
+	accepted, err := q.DeliverBodies(peer.id, roots, bodies)
 	if !errors.Is(err, errStaleDelivery) {
 		t.Fatalf("wrong delivery error, got %v, exp %v", err, errStaleDelivery)
 	}
@@ -382,22 +388,27 @@ func XTestDelivery(t *testing.T) {
 			f, _, _ := q.ReserveBodies(peer, rand.Intn(30))
 			if f != nil {
 				var (
-					txset [][]*types.Transaction
+					txset  [][]*types.Transaction
+					bodies []qrl.BlockBody
 				)
 				numToSkip := rand.Intn(len(f.Headers))
 				for _, hdr := range f.Headers[0 : len(f.Headers)-numToSkip] {
-					txset = append(txset, world.getTransactions(hdr.Number.Uint64()))
+					txs := world.getTransactions(hdr.Number.Uint64())
+					txset = append(txset, txs)
+					txsList, _ := rlp.EncodeToRawList(txs)
+					bodies = append(bodies, qrl.BlockBody{Transactions: txsList})
 				}
-				var (
-					txsHashes = make([]common.Hash512, len(txset))
-				)
+				hashes := qrl.BlockBodyHashes{
+					TransactionRoots: make([]common.Hash512, len(txset)),
+					WithdrawalRoots:  make([]common.Hash512, len(txset)),
+				}
 				hasher := trie.NewStackTrie(nil)
 				for i, txs := range txset {
-					txsHashes[i] = types.DeriveSha(types.Transactions(txs), hasher)
+					hashes.TransactionRoots[i] = types.DeriveSha(types.Transactions(txs), hasher)
 				}
+
 				time.Sleep(100 * time.Millisecond)
-				_, err := q.DeliverBodies(peer.id, txset, txsHashes, nil, nil)
-				if err != nil {
+				if _, err := q.DeliverBodies(peer.id, hashes, bodies); err != nil {
 					fmt.Printf("delivered %d bodies %v\n", len(txset), err)
 				}
 			} else {
