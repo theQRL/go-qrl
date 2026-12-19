@@ -152,9 +152,9 @@ func iterateTransactions(db qrldb.Database, from uint64, to uint64, reverse bool
 					err:    err,
 				}
 			} else {
-				var hashes []common.Hash512
-				for _, tx := range body.Transactions {
-					hashes = append(hashes, tx.Hash())
+				hashes := make([]common.Hash512, len(body.Transactions))
+				for i, tx := range body.Transactions {
+					hashes[i] = tx.Hash()
 				}
 				result = &blockTxHashes{
 					hashes: hashes,
