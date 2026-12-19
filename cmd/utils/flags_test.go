@@ -174,6 +174,12 @@ func TestParseStateScheme(t *testing.T) {
 		{db: pathState, provided: rawdb.HashScheme, archive: true},
 		{db: noState, provided: "", archive: true, want: rawdb.PathScheme},
 		{db: noState, provided: rawdb.HashScheme, archive: true, want: rawdb.HashScheme},
+
+		// A scheme which is neither of the two known ones is rejected.
+		{db: fresh, provided: "invalid"},
+		{db: fresh, provided: "invalid", archive: true},
+		{db: hashState, provided: "invalid"},
+		{db: pathState, provided: "invalid", archive: true},
 	} {
 		db := makeDB(tt.db)
 		have, err := rawdb.ParseStateScheme(tt.provided, db, tt.archive)

@@ -329,6 +329,10 @@ func ReadStateScheme(db qrldb.Reader) string {
 // specified. The scheme of an initialized database is never changed, the caller
 // has to reject archive mode if the path-based scheme is returned.
 func ParseStateScheme(provided string, disk qrldb.Database, archive bool) (string, error) {
+	// If state scheme is specified, ensure it's valid.
+	if provided != "" && provided != HashScheme && provided != PathScheme {
+		return "", fmt.Errorf("invalid state scheme %s", provided)
+	}
 	stored := ReadStateScheme(disk)
 	uninitialized := stored == "" && ReadCanonicalHash(disk, 0) == (common.Hash512{})
 	if archive && uninitialized && provided != HashScheme {
