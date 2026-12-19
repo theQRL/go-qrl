@@ -19,7 +19,6 @@ package trie
 import (
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/trie/triestate"
 	"github.com/theQRL/go-qrl/triedb/database"
 )
@@ -35,9 +34,6 @@ type trieReader struct {
 // newTrieReader initializes the trie reader with the given node reader.
 func newTrieReader(stateRoot, owner common.Hash512, db database.Database) (*trieReader, error) {
 	if stateRoot == (common.Hash512{}) || stateRoot == types.EmptyRootHash {
-		if stateRoot == (common.Hash512{}) {
-			log.Error("Zero state root hash!")
-		}
 		return &trieReader{owner: owner}, nil
 	}
 	reader, err := db.Reader(stateRoot)
