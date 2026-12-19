@@ -365,6 +365,45 @@ func TestStateProcessorRejectsNonEmptyExtraParams(t *testing.T) {
 	}
 }
 
+// TestReceiptEffectiveGasPrice tests that a receipt made while a transaction is
+// applied carries the effective gas price, without its fields being derived.
+func TestReceiptEffectiveGasPrice(t *testing.T) {
+	var (
+		config  = params.TestChainConfig
+		signer  = types.NewZondSigner(config.ChainID)
+		wallet1 = testutil.LoadAccount(t, "dave").Wallet(t)
+		from    = common.Address(wallet1.GetAddress())
+		gspec   = &Genesis{
+			Config: config,
+			Alloc: GenesisAlloc{
+				from: GenesisAccount{Balance: new(big.Int).Mul(big.NewInt(10), big.NewInt(params.Quanta))},
+			},
+		}
+		tip = big.NewInt(7)
+	)
+	_, blocks, receipts := GenerateChainWithGenesis(gspec, beacon.NewFaker(), 1, func(i int, gen *BlockGen) {
+		tx, err := types.SignTx(types.NewTx(&types.DynamicFeeTx{
+			Nonce:     0,
+			GasTipCap: tip,
+			GasFeeCap: new(big.Int).Mul(gen.BaseFee(), big.NewInt(2)),
+			Gas:       params.TxGas,
+			To:        &common.Address{},
+			Value:     big.NewInt(1),
+		}), signer, wallet1)
+		if err != nil {
+			t.Fatalf("sign tx: %v", err)
+		}
+		gen.AddTx(tx)
+	})
+	if len(receipts) != 1 || len(receipts[0]) != 1 {
+		t.Fatalf("unexpected receipts: %v", receipts)
+	}
+	want := new(big.Int).Add(blocks[0].BaseFee(), tip)
+	if have := receipts[0][0].EffectiveGasPrice; have == nil || have.Cmp(want) != 0 {
+		t.Fatalf("effective gas price mismatch: have %v, want %v", have, want)
+	}
+}
+
 // GenerateBadBlock constructs a "block" which contains the transactions. The transactions are not expected to be
 // valid, and no proper post-state can be made. But from the perspective of the blockchain, the block is sufficiently
 // valid to be considered for import:
