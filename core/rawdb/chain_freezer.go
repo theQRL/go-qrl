@@ -78,7 +78,7 @@ func (f *chainFreezer) Close() error {
 func (f *chainFreezer) readHeadNumber(db qrldb.KeyValueReader) uint64 {
 	hash := ReadHeadBlockHash(db)
 	if hash == (common.Hash512{}) {
-		log.Error("Head block is not reachable")
+		log.Warn("Head block is not reachable")
 		return 0
 	}
 	number := ReadHeaderNumber(db, hash)
