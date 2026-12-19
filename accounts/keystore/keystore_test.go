@@ -102,6 +102,115 @@ func TestDeleteFileDisappearsAfterKeyLookup(t *testing.T) {
 	}
 }
 
+// walletRecorder is a key store which remembers the wallet of every key that
+// passes through it.
+type walletRecorder struct {
+	keyStore
+	wallets []wallet.Wallet
+}
+
+func (s *walletRecorder) GetKey(addr common.Address, filename, auth string) (*Key, error) {
+	key, err := s.keyStore.GetKey(addr, filename, auth)
+	if key != nil {
+		s.wallets = append(s.wallets, key.Wallet)
+	}
+	return key, err
+}
+
+func (s *walletRecorder) StoreKey(filename string, key *Key, auth string) error {
+	s.wallets = append(s.wallets, key.Wallet)
+	return s.keyStore.StoreKey(filename, key, auth)
+}
+
+// checkZeroized verifies that the recorded wallets lost their key material and
+// forgets them.
+func (s *walletRecorder) checkZeroized(t *testing.T, op string) {
+	t.Helper()
+	if len(s.wallets) == 0 {
+		t.Fatalf("%s: no key passed through the key store", op)
+	}
+	for _, w := range s.wallets {
+		seed, err := w.GetSeed()
+		if err != nil {
+			t.Fatalf("%s: failed to read the seed: %v", op, err)
+		}
+		if slices.ContainsFunc(seed.GetSeedBytes(), func(b byte) bool { return b != 0 }) {
+			t.Errorf("%s: seed left in memory", op)
+		}
+		if _, err := w.Sign(testSigData); err == nil {
+			t.Errorf("%s: wallet still signs", op)
+		}
+	}
+	s.wallets = nil
+}
+
+// Tests that the key material is zeroed in memory once a key is not needed any
+// longer, rather than merely dropping the reference to it.
+func TestKeyZeroization(t *testing.T) {
+	t.Parallel()
+	_, ks := tmpKeyStore(t)
+
+	pass := "foo"
+	acc, err := ks.NewAccount(pass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &walletRecorder{keyStore: ks.storage}
+	ks.storage = store
+
+	// Keys decrypted for a single operation.
+	if _, err := ks.SignHashWithPassphrase(acc, pass, testSigData); err != nil {
+		t.Fatal(err)
+	}
+	store.checkZeroized(t, "SignHashWithPassphrase")
+
+	if err := ks.Update(acc, pass, pass); err != nil {
+		t.Fatal(err)
+	}
+	store.checkZeroized(t, "Update")
+
+	// The key of an unlocked account has to stay intact until the account is
+	// locked. A second key decrypted for a redundant unlock is dropped.
+	if err := ks.Unlock(acc, pass); err != nil {
+		t.Fatal(err)
+	}
+	unlocked := store.wallets
+	store.wallets = nil
+
+	if err := ks.TimedUnlock(acc, pass, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	store.checkZeroized(t, "TimedUnlock of an unlocked account")
+
+	if _, err := ks.SignHash(acc, testSigData); err != nil {
+		t.Fatalf("failed to sign with the unlocked account: %v", err)
+	}
+	if err := ks.Lock(acc.Address); err != nil {
+		t.Fatal(err)
+	}
+	store.wallets = unlocked
+	store.checkZeroized(t, "Lock")
+
+	// A key imported from its encrypted form.
+	keyJSON, err := ks.Export(acc, pass, pass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ks2 := tmpKeyStore(t)
+	store2 := &walletRecorder{keyStore: ks2.storage}
+	ks2.storage = store2
+	if _, err := ks2.Import(keyJSON, pass, pass); err != nil {
+		t.Fatal(err)
+	}
+	store2.checkZeroized(t, "Import")
+
+	store.wallets = nil
+	if err := ks.Delete(acc, pass); err != nil {
+		t.Fatal(err)
+	}
+	store.checkZeroized(t, "Delete")
+}
+
 func TestSign(t *testing.T) {
 	t.Parallel()
 	_, ks := tmpKeyStore(t)

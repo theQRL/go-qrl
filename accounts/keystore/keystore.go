@@ -531,6 +531,11 @@ func (ks *KeyStore) isUpdating() bool {
 	return ks.updating
 }
 
+// zeroWallet zeroes the key material of a wallet in memory and drops the
+// reference to it.
 func zeroWallet(k *wallet.Wallet) {
+	if *k != nil {
+		(*k).Zeroize()
+	}
 	*k = nil
 }
