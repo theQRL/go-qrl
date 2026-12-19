@@ -342,11 +342,19 @@ func parseArgumentArray(dec *json.Decoder, types []reflect.Type) ([]reflect.Valu
 			return args, fmt.Errorf("too many arguments, want at most %d", len(types))
 		}
 		argval := reflect.New(types[i])
-		if err := dec.Decode(argval.Interface()); err != nil {
+		if types[i].Kind() != reflect.Pointer {
+			// Decode through a pointer, which a JSON null leaves nil. Null is
+			// not a value for a required argument.
+			ptr := reflect.New(argval.Type())
+			if err := dec.Decode(ptr.Interface()); err != nil {
+				return args, fmt.Errorf("invalid argument %d: %v", i, err)
+			}
+			if ptr.Elem().IsNil() {
+				return args, fmt.Errorf("missing value for required argument %d", i)
+			}
+			argval = ptr.Elem()
+		} else if err := dec.Decode(argval.Interface()); err != nil {
 			return args, fmt.Errorf("invalid argument %d: %v", i, err)
-		}
-		if argval.IsNil() && types[i].Kind() != reflect.Pointer {
-			return args, fmt.Errorf("missing value for required argument %d", i)
 		}
 		args = append(args, argval.Elem())
 	}
