@@ -117,7 +117,7 @@ func defaultNodeConfig() node.Config {
 	cfg.Version = version.WithCommit(git.Commit, git.Date)
 	cfg.HTTPModules = append(cfg.HTTPModules, "qrl")
 	cfg.WSModules = append(cfg.WSModules, "qrl")
-	cfg.IPCPath = "gqrl.ipc"
+	cfg.IPCPath = clientIdentifier + ".ipc"
 	return cfg
 }
 
