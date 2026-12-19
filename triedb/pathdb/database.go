@@ -310,6 +310,10 @@ func (db *Database) Enable(root common.Hash512) error {
 	// mappings can be huge and might take a while to clear
 	// them, just leave them in disk and wait for overwriting.
 	if db.freezer != nil {
+		// Explicitly sync the key-value store before resetting the freezer.
+		if err := db.diskdb.SyncKeyValue(); err != nil {
+			return err
+		}
 		if err := db.freezer.Reset(); err != nil {
 			return err
 		}

@@ -28,6 +28,8 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/qrldb"
+	"github.com/theQRL/go-qrl/qrldb/memorydb"
 	"github.com/theQRL/go-qrl/rlp"
 	"github.com/theQRL/go-qrl/trie/testutil"
 	"github.com/theQRL/go-qrl/trie/trienode"
@@ -97,8 +99,14 @@ type tester struct {
 }
 
 func newTester(t *testing.T) *tester {
+	return newTesterWithStore(t, rawdb.NewMemoryDatabase(), t.TempDir())
+}
+
+// newTesterWithStore creates the tester on top of the given key-value store
+// and ancient store directory.
+func newTesterWithStore(t *testing.T, kvdb qrldb.KeyValueStore, ancient string) *tester {
 	var (
-		disk, _ = rawdb.NewDatabaseWithFreezer(rawdb.NewMemoryDatabase(), t.TempDir(), "", false)
+		disk, _ = rawdb.NewDatabaseWithFreezer(kvdb, ancient, "", false)
 		db      = New(disk, &Config{CleanCacheSize: 256 * 1024, DirtyCacheSize: 256 * 1024})
 		obj     = &tester{
 			db:           db,
@@ -513,6 +521,107 @@ func TestDisable(t *testing.T) {
 	}
 	if tester.db.tree.bottom().rootHash() != stored {
 		t.Fatalf("Root hash is not matched exp %x got %x", stored, tester.db.tree.bottom().rootHash())
+	}
+}
+
+// syncTracker is an in-memory key-value store that remembers its content as of
+// the last SyncKeyValue: what a crash leaves behind when writes are not synced,
+// as with Pebble in gqrl. The freezers write their files directly.
+type syncTracker struct {
+	qrldb.KeyValueStore
+	synced map[string][]byte
+}
+
+func newSyncTracker() *syncTracker {
+	return &syncTracker{
+		KeyValueStore: memorydb.New(),
+		synced:        make(map[string][]byte),
+	}
+}
+
+func (s *syncTracker) SyncKeyValue() error {
+	s.synced = make(map[string][]byte)
+
+	it := s.NewIterator(nil, nil)
+	defer it.Release()
+
+	for it.Next() {
+		s.synced[string(it.Key())] = common.CopyBytes(it.Value())
+	}
+	return it.Error()
+}
+
+// crash returns a key-value store holding the content as of the last sync.
+func (s *syncTracker) crash() qrldb.KeyValueStore {
+	db := memorydb.New()
+	for k, v := range s.synced {
+		db.Put([]byte(k), v)
+	}
+	return db
+}
+
+// TestReactivationCrash checks that the database can be opened after a crash
+// right after its reactivation at the end of a state sync reset the state
+// histories: the persistent state id reset must reach the disk before the
+// freezer is reset.
+func TestReactivationCrash(t *testing.T) {
+	var (
+		kvdb    = newSyncTracker()
+		ancient = t.TempDir()
+		tester  = newTesterWithStore(t, kvdb, ancient)
+
+		released bool
+	)
+	defer func() {
+		if !released {
+			tester.release()
+		}
+	}()
+	// Persist everything: a state id above zero and the state histories,
+	// all on disk.
+	if err := tester.db.Commit(tester.lastHash(), false); err != nil {
+		t.Fatalf("Failed to commit, err: %v", err)
+	}
+	if err := kvdb.SyncKeyValue(); err != nil {
+		t.Fatalf("Failed to sync, err: %v", err)
+	}
+	if rawdb.ReadPersistentStateID(kvdb) == 0 {
+		t.Fatal("Persistent state id should be above zero")
+	}
+	_, stored := rawdb.ReadAccountTrieNode(tester.db.diskdb, nil)
+
+	// A state sync ends with the reactivation, and the machine crashes right
+	// after the freezer reset: only the key-value writes synced before it
+	// survive, the freezer keeps its files.
+	if err := tester.db.Disable(); err != nil {
+		t.Fatalf("Failed to disable database: %v", err)
+	}
+	if err := tester.db.Enable(stored); err != nil {
+		t.Fatalf("Failed to enable database: %v", err)
+	}
+	if n, err := tester.db.freezer.Ancients(); err != nil || n != 0 {
+		t.Fatalf("The state histories weren't reset, items: %d, err: %v", n, err)
+	}
+	crashed := kvdb.crash()
+	tester.release()
+	released = true
+
+	// The state id that survived the crash must match the emptied state
+	// history, otherwise the database can't be opened.
+	if id := rawdb.ReadPersistentStateID(crashed); id != 0 {
+		t.Fatalf("Persistent state id %d survived the crash, the state histories did not", id)
+	}
+	disk, err := rawdb.NewDatabaseWithFreezer(crashed, ancient, "", false)
+	if err != nil {
+		t.Fatalf("Failed to reopen database: %v", err)
+	}
+	defer disk.Close()
+
+	db := New(disk, &Config{CleanCacheSize: 256 * 1024, DirtyCacheSize: 256 * 1024})
+	defer db.Close()
+
+	if db.tree.bottom().stateID() != 0 {
+		t.Fatalf("Unexpected state id %d of the reopened database", db.tree.bottom().stateID())
 	}
 }
 
