@@ -350,10 +350,14 @@ func (miner *Miner) fillTransactions(interrupt *atomic.Int32, env *environment) 
 
 // totalFees computes total consumed miner fees in Planck. Block transactions and receipts have to have the same order.
 func totalFees(block *types.Block, receipts []*types.Receipt) *big.Int {
+	baseFee := block.BaseFee()
 	feesPlanck := new(big.Int)
+	var gasUsed, product big.Int
 	for i, tx := range block.Transactions() {
-		minerFee, _ := tx.EffectiveGasTip(block.BaseFee())
-		feesPlanck.Add(feesPlanck, new(big.Int).Mul(new(big.Int).SetUint64(receipts[i].GasUsed), minerFee))
+		minerFee, _ := tx.EffectiveGasTip(baseFee)
+		gasUsed.SetUint64(receipts[i].GasUsed)
+		product.Mul(&gasUsed, minerFee)
+		feesPlanck.Add(feesPlanck, &product)
 	}
 	return feesPlanck
 }
