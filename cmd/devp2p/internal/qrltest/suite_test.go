@@ -18,6 +18,7 @@ package qrltest
 
 import (
 	crand "crypto/rand"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -26,6 +27,7 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
+	"github.com/theQRL/go-qrl/core/state/snapshot"
 	"github.com/theQRL/go-qrl/internal/utesting"
 	"github.com/theQRL/go-qrl/node"
 	"github.com/theQRL/go-qrl/p2p"
@@ -144,6 +146,20 @@ func setupGqrl(stack *node.Node, dir string) error {
 	}
 	if err := catalyst.Register(stack, backend); err != nil {
 		return fmt.Errorf("failed to register catalyst service: %v", err)
+	}
+	// The snapshot of the genesis state is generated in the background, and
+	// until it is complete the snapshot tree keeps only a few layers. Wait for
+	// it before importing the chain, since the snap tests request state that
+	// is 127 blocks old.
+	for snaps := backend.BlockChain().Snapshots(); ; time.Sleep(10 * time.Millisecond) {
+		it, err := snaps.AccountIterator(chain.blocks[0].Root(), common.Hash512{})
+		if err == nil {
+			it.Release()
+			break
+		}
+		if !errors.Is(err, snapshot.ErrNotConstructed) {
+			return err
+		}
 	}
 	_, err = backend.BlockChain().InsertChain(chain.blocks[1:])
 	return err
