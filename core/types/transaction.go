@@ -403,7 +403,7 @@ func TxDifference(a, b Transactions) Transactions {
 func HashDifference(a, b []common.Hash512) []common.Hash512 {
 	keep := make([]common.Hash512, 0, len(a))
 
-	remove := make(map[common.Hash512]struct{})
+	remove := make(map[common.Hash512]struct{}, len(b))
 	for _, hash := range b {
 		remove[hash] = struct{}{}
 	}
