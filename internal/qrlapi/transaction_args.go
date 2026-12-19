@@ -74,8 +74,12 @@ func (args *TransactionArgs) data() []byte {
 
 // setDefaults fills in default values for unspecified tx fields.
 func (args *TransactionArgs) setDefaults(ctx context.Context, b Backend, skipGasEstimation bool) error {
-	if err := args.setFeeDefaults(ctx, b, b.CurrentHeader()); err != nil {
-		return err
+	// Non-transaction calls resolve the fee fields themselves and may leave them
+	// at zero, which is not allowed in a transaction.
+	if !skipGasEstimation {
+		if err := args.setFeeDefaults(ctx, b, b.CurrentHeader()); err != nil {
+			return err
+		}
 	}
 	if args.Value == nil {
 		args.Value = new(hexutil.Big)
@@ -141,6 +145,9 @@ func (args *TransactionArgs) setFeeDefaults(ctx context.Context, b Backend, head
 	feeParamsSet := args.MaxFeePerGas != nil && args.MaxPriorityFeePerGas != nil
 	if feeParamsSet {
 		// Sanity check the fee parameters if present.
+		if args.MaxFeePerGas.ToInt().Sign() == 0 {
+			return errors.New("maxFeePerGas must be non-zero")
+		}
 		if args.MaxFeePerGas.ToInt().Cmp(args.MaxPriorityFeePerGas.ToInt()) < 0 {
 			return fmt.Errorf("maxFeePerGas (%v) < maxPriorityFeePerGas (%v)", args.MaxFeePerGas, args.MaxPriorityFeePerGas)
 		}

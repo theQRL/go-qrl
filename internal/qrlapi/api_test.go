@@ -1619,13 +1619,10 @@ func TestAccessListIterationLimit(t *testing.T) {
 		gasCap:      10_000_000,
 	}
 	gasLimit := hexutil.Uint64(5_000_000)
-	zeroFee := hexutil.Big(*big.NewInt(0))
 	args := TransactionArgs{
-		From:                 &callerAddr,
-		To:                   &contractAddr,
-		Gas:                  &gasLimit,
-		MaxFeePerGas:         &zeroFee,
-		MaxPriorityFeePerGas: &zeroFee,
+		From: &callerAddr,
+		To:   &contractAddr,
+		Gas:  &gasLimit,
 	}
 	_, _, _, err := AccessList(t.Context(), backend, rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber), args)
 	if err == nil {
@@ -1653,8 +1650,9 @@ func TestCreateAccessListFeeDefaults(t *testing.T) {
 		latest = rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
 	)
 	tests := []struct {
-		name string
-		args TransactionArgs
+		name    string
+		args    TransactionArgs
+		wantErr bool
 	}{
 		{
 			name: "unfunded sender, all fee fields omitted",
@@ -1664,10 +1662,21 @@ func TestCreateAccessListFeeDefaults(t *testing.T) {
 			name: "priority fee only",
 			args: TransactionArgs{From: &funded.addr, To: &to, MaxPriorityFeePerGas: (*hexutil.Big)(big.NewInt(1))},
 		},
+		{
+			name:    "explicit zero max fee rejected",
+			args:    TransactionArgs{From: &funded.addr, To: &to, MaxFeePerGas: new(hexutil.Big), MaxPriorityFeePerGas: new(hexutil.Big)},
+			wantErr: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result, err := api.CreateAccessList(t.Context(), tt.args, &latest)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got result %+v", result)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("CreateAccessList failed: %v", err)
 			}
@@ -1702,13 +1711,10 @@ func TestAccessListAndEstimateGasTimeout(t *testing.T) {
 		gasCap:      1_000_000_000,
 	}
 	gasLimit := hexutil.Uint64(1_000_000_000)
-	zeroFee := hexutil.Big(*big.NewInt(0))
 	args := TransactionArgs{
-		From:                 &callerAddr,
-		To:                   &loopAddr,
-		Gas:                  &gasLimit,
-		MaxFeePerGas:         &zeroFee,
-		MaxPriorityFeePerGas: &zeroFee,
+		From: &callerAddr,
+		To:   &loopAddr,
+		Gas:  &gasLimit,
 	}
 	latest := rpc.BlockNumberOrHashWithNumber(rpc.LatestBlockNumber)
 
