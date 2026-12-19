@@ -387,6 +387,7 @@ func (ks *KeyStore) TimedUnlock(a accounts.Account, passphrase string, timeout t
 		}
 		// Terminate the expire goroutine and replace it below.
 		close(u.abort)
+		zeroWallet(&u.Wallet)
 	}
 	if timeout > 0 {
 		u = &unlocked{Key: key, abort: make(chan struct{})}
@@ -439,10 +440,12 @@ func (ks *KeyStore) expire(addr common.Address, u *unlocked, timeout time.Durati
 // NewAccount generates a new key and stores it into the key directory,
 // encrypting it with the passphrase.
 func (ks *KeyStore) NewAccount(passphrase string) (accounts.Account, error) {
-	_, account, err := storeNewKey(ks.storage, passphrase)
+	key, account, err := storeNewKey(ks.storage, passphrase)
 	if err != nil {
 		return accounts.Account{}, err
 	}
+	// The key is not kept, the account has to be unlocked to sign with it.
+	zeroWallet(&key.Wallet)
 	// Add the account to the cache immediately rather
 	// than waiting for file system notifications to pick it up.
 	ks.cache.add(account)
@@ -456,6 +459,7 @@ func (ks *KeyStore) Export(a accounts.Account, passphrase, newPassphrase string)
 	if err != nil {
 		return nil, err
 	}
+	defer zeroWallet(&key.Wallet)
 	var (
 		T, M uint32
 		P    uint8

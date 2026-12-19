@@ -149,14 +149,16 @@ func (s *walletRecorder) checkZeroized(t *testing.T, op string) {
 func TestKeyZeroization(t *testing.T) {
 	t.Parallel()
 	_, ks := tmpKeyStore(t)
+	store := &walletRecorder{keyStore: ks.storage}
+	ks.storage = store
 
+	// A generated key is only stored.
 	pass := "foo"
 	acc, err := ks.NewAccount(pass)
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := &walletRecorder{keyStore: ks.storage}
-	ks.storage = store
+	store.checkZeroized(t, "NewAccount")
 
 	// Keys decrypted for a single operation.
 	if _, err := ks.SignHashWithPassphrase(acc, pass, testSigData); err != nil {
@@ -168,6 +170,30 @@ func TestKeyZeroization(t *testing.T) {
 		t.Fatal(err)
 	}
 	store.checkZeroized(t, "Update")
+
+	// The key of a timed unlock is dropped when another unlock replaces it,
+	// the new one stays intact.
+	if err := ks.TimedUnlock(acc, pass, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	replaced := store.wallets
+	store.wallets = nil
+
+	if err := ks.TimedUnlock(acc, pass, 2*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	current := store.wallets
+	store.wallets = replaced
+	store.checkZeroized(t, "replaced TimedUnlock")
+
+	if _, err := ks.SignHash(acc, testSigData); err != nil {
+		t.Fatalf("failed to sign with the unlocked account: %v", err)
+	}
+	if err := ks.Lock(acc.Address); err != nil {
+		t.Fatal(err)
+	}
+	store.wallets = current
+	store.checkZeroized(t, "Lock of a timed unlock")
 
 	// The key of an unlocked account has to stay intact until the account is
 	// locked. A second key decrypted for a redundant unlock is dropped.
@@ -191,11 +217,13 @@ func TestKeyZeroization(t *testing.T) {
 	store.wallets = unlocked
 	store.checkZeroized(t, "Lock")
 
-	// A key imported from its encrypted form.
+	// A key exported to and imported from its encrypted form.
 	keyJSON, err := ks.Export(acc, pass, pass)
 	if err != nil {
 		t.Fatal(err)
 	}
+	store.checkZeroized(t, "Export")
+
 	_, ks2 := tmpKeyStore(t)
 	store2 := &walletRecorder{keyStore: ks2.storage}
 	ks2.storage = store2
@@ -204,7 +232,6 @@ func TestKeyZeroization(t *testing.T) {
 	}
 	store2.checkZeroized(t, "Import")
 
-	store.wallets = nil
 	if err := ks.Delete(acc, pass); err != nil {
 		t.Fatal(err)
 	}

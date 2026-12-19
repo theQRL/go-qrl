@@ -97,6 +97,7 @@ func (ks keyStorePassphrase) GetKey(addr common.Address, filename, auth string) 
 	}
 	// Make sure we're really operating on the requested key (no swap attacks)
 	if key.Address != addr {
+		zeroWallet(&key.Wallet)
 		return nil, fmt.Errorf("key content mismatch: have account %x, want %x", key.Address, addr)
 	}
 	return key, nil
@@ -104,7 +105,10 @@ func (ks keyStorePassphrase) GetKey(addr common.Address, filename, auth string) 
 
 // StoreKey generates a key, encrypts with 'auth' and stores in the given directory
 func StoreKey(dir, auth string, argon2idT, argon2idM uint32, argon2idP uint8) (accounts.Account, error) {
-	_, a, err := storeNewKey(&keyStorePassphrase{dir, argon2idT, argon2idM, argon2idP, false}, auth)
+	key, a, err := storeNewKey(&keyStorePassphrase{dir, argon2idT, argon2idM, argon2idP, false}, auth)
+	if key != nil {
+		zeroWallet(&key.Wallet)
+	}
 	return a, err
 }
 
@@ -120,7 +124,7 @@ func (ks keyStorePassphrase) StoreKey(filename string, key *Key, auth string) er
 	}
 	if !ks.skipKeyFileVerification {
 		// Verify that we can decrypt the file with the given password.
-		_, err = ks.GetKey(key.Address, tmpName, auth)
+		verified, err := ks.GetKey(key.Address, tmpName, auth)
 		if err != nil {
 			msg := "An error was encountered when saving and verifying the keystore file. \n" +
 				"This indicates that the keystore is corrupted. \n" +
@@ -131,6 +135,7 @@ func (ks keyStorePassphrase) StoreKey(filename string, key *Key, auth string) er
 			//lint:ignore ST1005 This is a message for the user
 			return fmt.Errorf(msg, tmpName, err)
 		}
+		zeroWallet(&verified.Wallet)
 	}
 	return os.Rename(tmpName, filename)
 }
