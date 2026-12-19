@@ -186,7 +186,7 @@ var (
 	StartKeyFlag = &cli.StringFlag{
 		Name:  "start",
 		Usage: "Start position. Either a hash or address",
-		Value: "0x0000000000000000000000000000000000000000000000000000000000000000",
+		Value: common.Hash512{}.Hex(),
 	}
 	DumpLimitFlag = &cli.Uint64Flag{
 		Name:  "limit",

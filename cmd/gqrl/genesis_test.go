@@ -225,6 +225,32 @@ func TestStartupFreezerRepair(t *testing.T) {
 	}
 }
 
+// TestDumpDefaultStart checks that the state can be dumped without an explicit
+// start position.
+func TestDumpDefaultStart(t *testing.T) {
+	t.Parallel()
+	source := filepath.Join(t.TempDir(), "genesis.json")
+	genesis := `{"config":{"chainId":9876},"gasLimit":30000000,"alloc":{"Q01` + strings.Repeat("0", 126) + `":{"balance":"0x1"}}}`
+	if err := os.WriteFile(source, []byte(genesis), 0600); err != nil {
+		t.Fatal(err)
+	}
+	datadir := t.TempDir()
+	init := runGqrl(t, "--datadir", datadir, "init", source)
+	init.ExpectExit()
+	if init.ExitStatus() != 0 {
+		t.Fatal(init.StderrText())
+	}
+	dump := runGqrl(t, "--datadir", datadir, "dump", "--incompletes", "--iterative")
+	output := string(dump.Output())
+	dump.WaitExit()
+	if dump.ExitStatus() != 0 {
+		t.Fatalf("exit status %d, output %q, stderr %q", dump.ExitStatus(), output, dump.StderrText())
+	}
+	if !strings.Contains(output, `"balance":"1"`) {
+		t.Fatalf("account missing in dump: %q", output)
+	}
+}
+
 // TestCustomBackend that the backend selection and detection (leveldb vs pebble) works properly.
 func TestCustomBackend(t *testing.T) {
 	t.Parallel()
