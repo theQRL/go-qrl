@@ -143,6 +143,15 @@ type jsonError struct {
 	Data    any    `json:"data,omitempty"`
 }
 
+// size returns the number of bytes the error takes up in a response.
+func (err *jsonError) size() int {
+	if err == nil {
+		return 0
+	}
+	enc, _ := json.Marshal(err)
+	return len(enc)
+}
+
 func (err *jsonError) Error() string {
 	if err.Message == "" {
 		return fmt.Sprintf("json-rpc error %d", err.Code)
