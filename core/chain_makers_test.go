@@ -113,8 +113,7 @@ func TestGenerateWithdrawalChain(t *testing.T) {
 	defer blockchain.Stop()
 
 	if i, err := blockchain.InsertChain(chain); err != nil {
-		fmt.Printf("insert error (block %d): %v\n", chain[i].NumberU64(), err)
-		return
+		t.Fatalf("insert error (block %d): %v\n", chain[i].NumberU64(), err)
 	}
 
 	// enforce that withdrawal indexes are monotonically increasing from 0
