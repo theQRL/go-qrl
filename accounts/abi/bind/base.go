@@ -35,8 +35,11 @@ import (
 const basefeeWiggleMultiplier = 2
 
 var (
-	errNoEventSignature       = errors.New("no event signature")
-	errEventSignatureMismatch = errors.New("event signature mismatch")
+	errNoEventSignature = errors.New("no event signature")
+
+	// ErrEventSignatureMismatch is returned when a log's topic[0] does not match
+	// the expected event signature.
+	ErrEventSignatureMismatch = errors.New("event signature mismatch")
 )
 
 // SignerFn is a signer function callback when a contract requires a method to
@@ -441,7 +444,7 @@ func (c *BoundContract) UnpackLog(out any, event string, log types.Log) error {
 		return errNoEventSignature
 	}
 	if log.Topics[0] != common.Hash512ToLogTopic(c.abi.Events[event].ID) {
-		return errEventSignatureMismatch
+		return ErrEventSignatureMismatch
 	}
 	if len(log.Data) > 0 {
 		if err := c.abi.UnpackIntoInterface(out, event, log.Data); err != nil {
@@ -464,7 +467,7 @@ func (c *BoundContract) UnpackLogIntoMap(out map[string]any, event string, log t
 		return errNoEventSignature
 	}
 	if log.Topics[0] != common.Hash512ToLogTopic(c.abi.Events[event].ID) {
-		return errEventSignatureMismatch
+		return ErrEventSignatureMismatch
 	}
 	if len(log.Data) > 0 {
 		if err := c.abi.UnpackIntoMap(out, event, log.Data); err != nil {
