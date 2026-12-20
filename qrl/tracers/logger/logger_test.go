@@ -29,6 +29,7 @@ import (
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
+	"github.com/theQRL/go-qrl/core/vm/runtime"
 	"github.com/theQRL/go-qrl/params"
 )
 
@@ -111,6 +112,76 @@ func TestHaltedStoreCapture(t *testing.T) {
 	}
 	if n := len(logger.storage[contract.Address()]); n != 0 {
 		t.Errorf("halted SSTORE must not enter the storage snapshot, got %d entries", n)
+	}
+}
+
+// Tests that the refund counter of a step is the one before the opcode is
+// metered: an SSTORE changes the counter while its gas is computed.
+func TestStructLoggerRefundBeforeOpcode(t *testing.T) {
+	const clearRefund = params.SstoreClearsScheduleRefundEIP3529
+	const restoreRefund = params.SstoreResetGasEIP2200 - params.ColdSloadCostEIP2929 - params.WarmStorageReadCostEIP2929
+
+	for _, tt := range []struct {
+		name  string
+		code  []byte
+		gas   uint64
+		err   error
+		wants []uint64
+	}{
+		{
+			name: "clear and restore",
+			code: []byte{
+				byte(vm.PUSH1), 0, byte(vm.PUSH1), 0, byte(vm.SSTORE),
+				byte(vm.PUSH1), 1, byte(vm.PUSH1), 0, byte(vm.SSTORE),
+				byte(vm.STOP),
+			},
+			gas:   100_000,
+			wants: []uint64{0, 0, 0, clearRefund, clearRefund, clearRefund, restoreRefund},
+		},
+		{
+			name: "out of gas on second clear",
+			code: []byte{
+				byte(vm.PUSH1), 0, byte(vm.PUSH1), 0, byte(vm.SSTORE),
+				byte(vm.PUSH1), 0, byte(vm.PUSH1), 1, byte(vm.SSTORE),
+			},
+			// The second clear passes the gas sentry and tentatively credits a
+			// refund, but cannot pay for the write to the second cold slot.
+			gas:   8_000,
+			err:   vm.ErrOutOfGas,
+			wants: []uint64{0, 0, 0, clearRefund, clearRefund, clearRefund},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			addr := common.BytesToAddress([]byte{0xc0, 0xde})
+			statedb, err := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			one := common.BytesToStorageValue64([]byte{1})
+			statedb.SetCode(addr, tt.code)
+			statedb.SetState(addr, common.Hash512{}, one)
+			statedb.SetState(addr, common.BigToHash512(big.NewInt(1)), one)
+			statedb.Finalise(false)
+
+			logger := NewStructLogger(nil)
+			_, _, err = runtime.Call(addr, nil, &runtime.Config{
+				State:      statedb,
+				GasLimit:   tt.gas,
+				QRVMConfig: vm.Config{Tracer: logger},
+			})
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("execution error %v, want %v", err, tt.err)
+			}
+			logs := logger.StructLogs()
+			if len(logs) != len(tt.wants) {
+				t.Fatalf("got %d steps, want %d", len(logs), len(tt.wants))
+			}
+			for i, want := range tt.wants {
+				if logs[i].RefundCounter != want {
+					t.Errorf("step %d (%s): refund %d, want %d", i, logs[i].Op, logs[i].RefundCounter, want)
+				}
+			}
+		})
 	}
 }
 

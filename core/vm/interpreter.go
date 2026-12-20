@@ -51,6 +51,8 @@ type QRVMInterpreter struct {
 
 	readOnly   bool   // Whether to throw on stateful modifications
 	returnData []byte // Last CALL's return data for subsequent reuse
+
+	refund uint64 // Refund counter before metering the current opcode, tracked for the tracer
 }
 
 // NewQRVMInterpreter returns a new instance of the Interpreter.
@@ -72,6 +74,12 @@ func NewQRVMInterpreter(qrvm *QRVM) *QRVMInterpreter {
 	}
 	qrvm.Config.ExtraQips = extraQips
 	return &QRVMInterpreter{qrvm: qrvm, table: table}
+}
+
+// RefundBeforeOpcode returns the transaction refund counter before metering
+// the opcode that is reported to the tracer.
+func (in *QRVMInterpreter) RefundBeforeOpcode() uint64 {
+	return in.refund
 }
 
 // Run loops and evaluates the contract's code with the given input data and returns
@@ -148,6 +156,7 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 		if debug {
 			// Capture pre-execution values for tracing.
 			logged, pcCopy, gasCopy = false, pc, contract.Gas
+			in.refund = in.qrvm.StateDB.GetRefund()
 		}
 		// Get the operation from the jump table and validate the stack to ensure there are
 		// enough stack items available to perform the operation.
