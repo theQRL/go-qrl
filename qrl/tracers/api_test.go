@@ -637,16 +637,16 @@ func TestTracingWithOverrides(t *testing.T) {
 			},
 			want: `{"gas":91868,"failed":false,"returnValue":"0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}`,
 		},
-		{ // Override blocknumber with block n+1 and query a blockhash
+		{ // Override blocknumber with block n+1 and deploy a zero-prefixed blockhash
 			blockNumber: rpc.LatestBlockNumber,
 			call: qrlapi.TransactionArgs{
 				From: &accounts[0].addr,
 				Input: newRPCBytes([]byte{
 					byte(vm.PUSH1), byte(genBlocks),
 					byte(vm.BLOCKHASH),
-					byte(vm.PUSH1), 0x00,
+					byte(vm.PUSH1), 0x01,
 					byte(vm.MSTORE),
-					byte(vm.PUSH1), 0x40,
+					byte(vm.PUSH1), 0x41,
 					byte(vm.PUSH1), 0x00,
 					byte(vm.RETURN),
 				}),
@@ -654,7 +654,7 @@ func TestTracingWithOverrides(t *testing.T) {
 			config: &TraceCallConfig{
 				BlockOverrides: &qrlapi.BlockOverrides{Number: (*hexutil.Big)(big.NewInt(int64(genBlocks + 1)))},
 			},
-			want: fmt.Sprintf(`{"gas":65992,"failed":false,"returnValue":"%s"}`, backend.chain.GetHeaderByNumber(uint64(genBlocks)).Hash().Hex()),
+			want: fmt.Sprintf(`{"gas":66207,"failed":false,"returnValue":"0x00%x"}`, backend.chain.GetHeaderByNumber(uint64(genBlocks)).Hash()),
 		},
 		// Originally a Solidity try/catch contract that returned the
 		// post-catch value of storage slot 0 (= 1). Replaced with
