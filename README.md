@@ -11,7 +11,7 @@ Official Golang execution layer implementation of the QRL protocol.
 
 For prerequisites and detailed build instructions please read the [Installation Instructions](https://test-zond.theqrl.org/install).
 
-Building `gqrl` requires both a Go (version 1.26.5 or later) and a C compiler. You can install
+Building `gqrl` requires both a Go (version 1.26.12 or later) and a C compiler. You can install
 them using your favourite package manager. Once the dependencies are installed, run
 
 ```shell
