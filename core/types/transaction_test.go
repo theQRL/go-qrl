@@ -68,6 +68,60 @@ func TestDecodeEmptyTypedTx(t *testing.T) {
 	}
 }
 
+// TestDecodeOversizedChainID checks that a transaction is not decoded if its
+// chain id does not fit into 256 bits, and that the signer does not print such
+// a chain id.
+func TestDecodeOversizedChainID(t *testing.T) {
+	mkTx := func(chainID *big.Int) *Transaction {
+		return NewTx(&DynamicFeeTx{
+			ChainID:   chainID,
+			Nonce:     3,
+			To:        &testAddr,
+			Value:     big.NewInt(10),
+			Gas:       25000,
+			GasFeeCap: big.NewInt(1),
+			GasTipCap: big.NewInt(0),
+		})
+	}
+	// The largest chain id that fits is decoded.
+	largest := new(big.Int).Sub(new(big.Int).Lsh(common.Big1, 256), common.Big1)
+	enc, err := mkTx(largest).MarshalBinary()
+	if err != nil {
+		t.Fatal("encode error:", err)
+	}
+	var tx Transaction
+	if err := tx.UnmarshalBinary(enc); err != nil {
+		t.Fatal("decode error:", err)
+	}
+	if tx.ChainId().Cmp(largest) != 0 {
+		t.Fatalf("wrong chain id: have %d want %d", tx.ChainId(), largest)
+	}
+	// One more bit is rejected, in the binary and in the RLP encoding.
+	oversized := mkTx(new(big.Int).Lsh(common.Big1, 256))
+	enc, err = oversized.MarshalBinary()
+	if err != nil {
+		t.Fatal("encode error:", err)
+	}
+	if err := new(Transaction).UnmarshalBinary(enc); err != errOversizedChainID {
+		t.Fatal("wrong error:", err)
+	}
+	enc, err = rlp.EncodeToBytes(oversized)
+	if err != nil {
+		t.Fatal("encode error:", err)
+	}
+	if err := rlp.DecodeBytes(enc, new(Transaction)); err != errOversizedChainID {
+		t.Fatal("wrong error:", err)
+	}
+	// The signer reports the size of an oversized chain id, not its digits.
+	_, err = Sender(NewZondSigner(common.Big1), mkTx(new(big.Int).Lsh(common.Big1, 100000)))
+	if !errors.Is(err, ErrInvalidChainId) {
+		t.Fatal("wrong error:", err)
+	}
+	if len(err.Error()) > 100 {
+		t.Fatalf("chain id error has %d bytes", len(err.Error()))
+	}
+}
+
 func TestEIP2718TransactionSigHash(t *testing.T) {
 	extraParams := []byte{}
 	s := NewZondSigner(big.NewInt(1))

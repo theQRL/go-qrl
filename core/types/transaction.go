@@ -33,6 +33,7 @@ var (
 	ErrTxTypeNotSupported = errors.New("transaction type not supported")
 	ErrGasFeeCapTooLow    = errors.New("fee cap less than base fee")
 	errShortTypedTx       = errors.New("typed transaction too short")
+	errOversizedChainID   = errors.New("transaction chain id exceeds 256 bits")
 )
 
 // Transaction types.
@@ -173,8 +174,20 @@ func (tx *Transaction) decodeTyped(b []byte) (TxData, error) {
 	default:
 		return nil, ErrTxTypeNotSupported
 	}
-	err := inner.decode(b[1:])
-	return inner, err
+	if err := inner.decode(b[1:]); err != nil {
+		return nil, err
+	}
+	if err := validateDecoded(inner); err != nil {
+		return nil, err
+	}
+	return inner, nil
+}
+
+func validateDecoded(inner TxData) error {
+	if inner.chainID().BitLen() > 256 {
+		return errOversizedChainID
+	}
+	return nil
 }
 
 // setDecoded sets the inner transaction and size after decoding.

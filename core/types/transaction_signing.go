@@ -43,7 +43,7 @@ func SignTx(tx *Transaction, s Signer, w wallet.Wallet) (*Transaction, error) {
 	// NOTE(rgeraldes24): chain ID is filled in in the WithAuthValues method
 	// below if its not specified in the transaction
 	if tx.ChainId().Sign() != 0 && tx.ChainId().Cmp(s.ChainID()) != 0 {
-		return nil, fmt.Errorf("%w: have %d want %d", ErrInvalidChainId, tx.ChainId(), s.ChainID())
+		return nil, errInvalidChainID(tx.ChainId(), s.ChainID())
 	}
 
 	desc := w.GetDescriptor().ToBytes()
@@ -144,7 +144,7 @@ func (s ZondSigner) ChainID() *big.Int {
 
 func (s ZondSigner) Sender(tx *Transaction) (common.Address, error) {
 	if tx.ChainId().Cmp(s.ChainId) != 0 {
-		return common.Address{}, fmt.Errorf("%w: have %d want %d", ErrInvalidChainId, tx.ChainId(), s.ChainId)
+		return common.Address{}, errInvalidChainID(tx.ChainId(), s.ChainId)
 	}
 
 	sig, pk, desc, params := tx.RawSignatureValue(), tx.RawPublicKeyValue(), tx.Descriptor(), tx.ExtraParams()
@@ -188,7 +188,7 @@ func (s ZondSigner) AuthValues(tx *Transaction, sig, pk, desc, extraParams []byt
 	// because it indicates that the chain ID was not specified in the tx.
 	chainID := tx.inner.chainID()
 	if chainID.Sign() != 0 && chainID.Cmp(s.ChainId) != 0 {
-		return nil, nil, nil, nil, fmt.Errorf("%w: have %d want %d", ErrInvalidChainId, chainID, s.ChainId)
+		return nil, nil, nil, nil, errInvalidChainID(chainID, s.ChainId)
 	}
 	signature, err := decodeSignature(sig)
 	if err != nil {
@@ -234,6 +234,13 @@ func (s ZondSigner) Hash(tx *Transaction, descriptor []byte, extraParams []byte)
 		//panic("Unsupported transaction type: %d", tx.typ)
 		return common.Hash512{}
 	}
+}
+
+func errInvalidChainID(have, want *big.Int) error {
+	if have.BitLen() > 256 {
+		return fmt.Errorf("%w: have %d-bit value want %d", ErrInvalidChainId, have.BitLen(), want)
+	}
+	return fmt.Errorf("%w: have %d want %d", ErrInvalidChainId, have, want)
 }
 
 func decodeSignature(sig []byte) ([]byte, error) {
