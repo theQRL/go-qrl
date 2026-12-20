@@ -219,7 +219,10 @@ func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) err
 		return hdr.Number.Int64(), nil
 	}
 
-	var err error
+	var (
+		err       error
+		endLatest = f.end == rpc.LatestBlockNumber.Int64()
+	)
 	// range query need to resolve the special begin/end block number
 	if f.begin, err = resolveSpecial(f.begin); err != nil {
 		return nil, err
@@ -239,6 +242,11 @@ func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) err
 		if err := reserveScan(uint64(f.end) - uint64(f.begin) + 1); err != nil {
 			return nil, err
 		}
+	}
+	// A range whose begin lies after its end is invalid. An end of "latest"
+	// is open: a begin beyond the current head still yields no logs.
+	if !endLatest && f.begin > f.end {
+		return nil, errInvalidBlockRange
 	}
 
 	subCtx, cancel := context.WithCancel(ctx)
