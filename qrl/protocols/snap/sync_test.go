@@ -130,6 +130,7 @@ type testPeer struct {
 	test          *testing.T
 	remote        *Syncer
 	logger        log.Logger
+	trieLock      sync.Mutex
 	accountTrie   *trie.Trie
 	accountValues []*kv
 	storageTries  map[common.Hash512]*trie.Trie
@@ -216,6 +217,9 @@ func (t *testPeer) RequestByteCodes(id uint64, hashes []common.Hash512, bytes in
 
 // defaultTrieRequestHandler is a well-behaving handler for trie healing requests
 func defaultTrieRequestHandler(t *testPeer, requestId uint64, root common.Hash512, paths []TrieNodePathSet, cap int) error {
+	t.trieLock.Lock()
+	defer t.trieLock.Unlock()
+
 	// Pass the response
 	var nodes [][]byte
 	for _, pathset := range paths {
@@ -255,6 +259,9 @@ func defaultAccountRequestHandler(t *testPeer, id uint64, root common.Hash512, o
 }
 
 func createAccountRequestResponse(t *testPeer, root common.Hash512, origin common.Hash512, limit common.Hash512, cap int) (keys []common.Hash512, vals [][]byte, proofs [][]byte) {
+	t.trieLock.Lock()
+	defer t.trieLock.Unlock()
+
 	var size int
 	if limit == (common.Hash512{}) {
 		limit = common.MaxHash512
@@ -291,6 +298,9 @@ func createAccountRequestResponse(t *testPeer, root common.Hash512, origin commo
 
 // createFullAccountRangeResponse is like createAccountRequestResponse, but never attaches a proof.
 func createFullAccountRangeResponse(t *testPeer, root common.Hash512, origin common.Hash512, limit common.Hash512) (keys []common.Hash512, vals [][]byte) {
+	t.trieLock.Lock()
+	defer t.trieLock.Unlock()
+
 	if limit == (common.Hash512{}) {
 		limit = common.MaxHash512
 	}
@@ -348,6 +358,9 @@ func defaultCodeRequestHandler(t *testPeer, id uint64, hashes []common.Hash512, 
 }
 
 func createStorageRequestResponse(t *testPeer, root common.Hash512, accounts []common.Hash512, origin, limit []byte, max int) (hashes [][]common.Hash512, slots [][][]byte, proofs [][]byte) {
+	t.trieLock.Lock()
+	defer t.trieLock.Unlock()
+
 	var size int
 	for _, account := range accounts {
 		// The first account might start from a different origin and end sooner
@@ -416,6 +429,9 @@ func createStorageRequestResponse(t *testPeer, root common.Hash512, accounts []c
 // createStorageRequestResponseAlwaysProve tests a cornercase, where the peer always
 // supplies the proof for the last account, even if it is 'complete'.
 func createStorageRequestResponseAlwaysProve(t *testPeer, root common.Hash512, accounts []common.Hash512, bOrigin, bLimit []byte, max int) (hashes [][]common.Hash512, slots [][][]byte, proofs [][]byte) {
+	t.trieLock.Lock()
+	defer t.trieLock.Unlock()
+
 	var size int
 	max = max * 3 / 4
 
