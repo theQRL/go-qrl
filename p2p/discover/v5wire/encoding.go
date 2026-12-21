@@ -20,17 +20,16 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ecdsa"
 	crand "crypto/rand"
-	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"hash"
 	"slices"
 
 	"github.com/theQRL/go-qrl/common/mclock"
 	zcipher "github.com/theQRL/go-qrl/crypto/cipher"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/p2p/qnr"
 	"github.com/theQRL/go-qrl/rlp"
@@ -60,30 +59,58 @@ type StaticHeader struct {
 // Authdata layouts.
 type (
 	whoareyouAuthData struct {
-		IDNonce   [16]byte // ID proof data
-		RecordSeq uint64   // highest known QNR sequence of requester
+		IDNonce   [sizeofIDNonce]byte // ID proof data
+		RecordSeq uint64              // highest known QNR sequence of requester
 	}
 
 	handshakeAuthData struct {
 		h struct {
-			SrcID      qnode.ID
-			SigSize    byte // signature data
-			PubkeySize byte // offset of
+			SrcID          qnode.ID
+			SigSize        uint16 // size of the ID signature
+			CiphertextSize uint16 // size of the key agreement ciphertext
 		}
 		// Trailing variable-size data.
-		signature, pubkey, record []byte
+		signature, ciphertext, record []byte
 	}
 
 	messageAuthData struct {
 		SrcID qnode.ID
 	}
+
+	fragmentAuthData struct {
+		SrcID qnode.ID
+		ID    FragmentID
+		Index uint8
+		Count uint8
+	}
+
+	recordRequestAuthData struct {
+		SrcID   qnode.ID
+		IDNonce [sizeofIDNonce]byte
+	}
 )
+
+// FragmentID identifies the packet a fragment belongs to. Fragments are only used for
+// packets of a handshake, and their ID is taken from the WHOAREYOU challenge of that
+// handshake, see Whoareyou.FragmentID. A node thus only has to collect fragments which
+// carry the ID of a challenge it has sent or received, and somebody who has not seen the
+// challenge can't make it collect any.
+type FragmentID [8]byte
+
+// FragmentID returns the ID of the fragments of packets which belong to the handshake
+// started by this challenge.
+func (w *Whoareyou) FragmentID() FragmentID {
+	return FragmentID(w.IDNonce[:len(FragmentID{})])
+}
 
 // Packet header flag values.
 const (
 	flagMessage = iota
 	flagWhoareyou
 	flagHandshake
+	flagFragment
+	flagRecordRequest
+	flagRecord
 )
 
 // Protocol constants.
@@ -91,18 +118,28 @@ const (
 	version         = 1
 	minVersion      = 1
 	sizeofMaskingIV = 16
+	sizeofIDNonce   = 32
 
-	// The minimum size of any Discovery v5 packet is 63 bytes.
+	// The smallest packet is WHOAREYOU with 79 bytes.
 	// Should reject packets smaller than minPacketSize.
-	minPacketSize = 63
+	minPacketSize = 79
 
+	// maxPacketSize is the size limit of a datagram. Packets which are larger are
+	// sent as fragments.
 	maxPacketSize = 1280
+
+	// MaxFragments is the largest number of fragments a packet can be split into.
+	// The largest packet is a handshake which includes the node record: a record of
+	// the maximum size, signature and ciphertext take up to 8.2 kB.
+	MaxFragments = 8
 
 	minMessageSize      = 48 // this refers to data after static headers
 	randomPacketMsgSize = 20
 )
 
-var DefaultProtocolID = [6]byte{'d', 'i', 's', 'c', 'v', '5'}
+// DefaultProtocolID is the protocol ID of the QRL discovery protocol. The protocol is
+// derived from Discovery v5, and is not compatible with it.
+var DefaultProtocolID = [6]byte{'p', 'q', 'd', 'i', 's', 'c'}
 
 // Errors.
 var (
@@ -113,7 +150,11 @@ var (
 	errMsgTooShort         = errors.New("message/handshake packet below minimum size")
 	errAuthSize            = errors.New("declared auth size is beyond packet length")
 	errUnexpectedHandshake = errors.New("unexpected auth response, not in handshake")
-	errInvalidAuthKey      = errors.New("invalid ephemeral pubkey")
+	errInvalidCiphertext   = errors.New("invalid key agreement ciphertext")
+	errInvalidFragment     = errors.New("invalid fragment")
+	errTooLarge            = errors.New("packet too large")
+	errUnexpectedRecordReq = errors.New("unexpected record request, not in handshake")
+	errRecordReqTwice      = errors.New("second record request in handshake")
 	errNoRecord            = errors.New("expected QNR in handshake but none sent")
 	errInvalidNonceSig     = errors.New("invalid ID nonce signature")
 	errMessageTooShort     = errors.New("message contains no data")
@@ -139,15 +180,19 @@ var (
 	sizeofWhoareyouAuthData = binary.Size(whoareyouAuthData{})
 	sizeofHandshakeAuthData = binary.Size(handshakeAuthData{}.h)
 	sizeofMessageAuthData   = binary.Size(messageAuthData{})
+	sizeofFragmentAuthData  = binary.Size(fragmentAuthData{})
+	sizeofRecordReqAuthData = binary.Size(recordRequestAuthData{})
 	sizeofStaticPacketData  = sizeofMaskingIV + sizeofStaticHeader
+
+	// maxFragmentData is the number of bytes of a packet that one fragment carries.
+	maxFragmentData = maxPacketSize - sizeofStaticPacketData - sizeofFragmentAuthData
 )
 
 // Codec encodes and decodes Discovery v5 packets.
 // This type is not safe for concurrent use.
 type Codec struct {
-	sha256     hash.Hash
 	localnode  *qnode.LocalNode
-	privkey    *ecdsa.PrivateKey
+	privkey    *nodekey.PrivateKey
 	sc         *SessionCache
 	protocolID [6]byte
 
@@ -163,9 +208,8 @@ type Codec struct {
 }
 
 // NewCodec creates a wire codec.
-func NewCodec(ln *qnode.LocalNode, key *ecdsa.PrivateKey, clock mclock.Clock, protocolID *[6]byte) *Codec {
+func NewCodec(ln *qnode.LocalNode, key *nodekey.PrivateKey, clock mclock.Clock, protocolID *[6]byte) *Codec {
 	c := &Codec{
-		sha256:     sha256.New(),
 		localnode:  ln,
 		privkey:    key,
 		sc:         NewSessionCache(1024, clock),
@@ -181,6 +225,8 @@ func NewCodec(ln *qnode.LocalNode, key *ecdsa.PrivateKey, clock mclock.Clock, pr
 // Encode encodes a packet to a node. 'id' and 'addr' specify the destination node. The
 // 'challenge' parameter should be the most recently received WHOAREYOU packet from that
 // node.
+//
+// The encoded packet can be larger than a datagram. EncodeFragments splits such a packet.
 func (c *Codec) Encode(id qnode.ID, addr string, packet Packet, challenge *Whoareyou) ([]byte, Nonce, error) {
 	// Create the packet header.
 	var (
@@ -203,6 +249,18 @@ func (c *Codec) Encode(id qnode.ID, addr string, packet Packet, challenge *Whoar
 			return enc, w.Nonce, nil
 		}
 		head, err = c.encodeWhoareyou(id, packet.(*Whoareyou))
+	case packet.Kind() == RecordPacket:
+		// The record is sent as it is. It is public and carries its own signature.
+		head, err = c.encodeRecord(id, packet.(*Record))
+		msgData = []byte{}
+	case packet.Kind() == RecordRequestPacket && challenge != nil:
+		head, err = c.encodeRecordRequest(id, challenge)
+		msgData = []byte{}
+	case packet.Kind() == RecordRequestPacket:
+		// The record can only be requested with a challenge of the remote node.
+		// Send random data, which makes the node send one. This is also done when
+		// there is a session, and the session stays in use.
+		head, msgData, err = c.encodeRandom(id)
 	case challenge != nil:
 		// We have an unanswered challenge, send handshake.
 		head, session, err = c.encodeHandshakeHeader(id, addr, challenge)
@@ -266,6 +324,44 @@ func (c *Codec) CurrentChallenge(id qnode.ID, addr string) *Whoareyou {
 	return c.sc.getHandshake(id, addr)
 }
 
+// EncodeFragments splits an encoded packet which exceeds the size of a datagram into
+// fragment packets. 'id' is the destination node, 'fid' is the fragment ID of the
+// handshake the packet belongs to.
+func (c *Codec) EncodeFragments(id qnode.ID, fid FragmentID, packet []byte) ([][]byte, error) {
+	count := (len(packet) + maxFragmentData - 1) / maxFragmentData
+	if count > MaxFragments {
+		return nil, errTooLarge
+	}
+	if count < 2 {
+		return nil, errors.New("packet fits a datagram, not fragmenting")
+	}
+	fragments := make([][]byte, count)
+	for i := range fragments {
+		head := Header{
+			StaticHeader: StaticHeader{
+				ProtocolID: c.protocolID,
+				Version:    version,
+				Flag:       flagFragment,
+				AuthSize:   uint16(sizeofFragmentAuthData),
+			},
+		}
+		if err := c.sc.maskingIVGen(head.IV[:]); err != nil {
+			return nil, fmt.Errorf("can't generate masking IV: %v", err)
+		}
+		auth := fragmentAuthData{SrcID: c.localnode.ID(), ID: fid, Index: uint8(i), Count: uint8(count)}
+
+		var buf bytes.Buffer
+		buf.Grow(maxPacketSize)
+		buf.Write(head.IV[:])
+		binary.Write(&buf, binary.BigEndian, &head.StaticHeader)
+		binary.Write(&buf, binary.BigEndian, &auth)
+		applyMasking(id, head.IV, buf.Bytes())
+		buf.Write(packet[i*maxFragmentData : min(len(packet), (i+1)*maxFragmentData)])
+		fragments[i] = buf.Bytes()
+	}
+	return fragments, nil
+}
+
 func (c *Codec) writeHeaders(head *Header) {
 	c.buf.Reset()
 	c.buf.Write(head.IV[:])
@@ -283,6 +379,10 @@ func (c *Codec) makeHeader(toID qnode.ID, flag byte, authsizeExtra int) Header {
 		authsize = sizeofWhoareyouAuthData
 	case flagHandshake:
 		authsize = sizeofHandshakeAuthData
+	case flagRecordRequest:
+		authsize = sizeofRecordReqAuthData
+	case flagRecord:
+		authsize = 0
 	default:
 		panic(fmt.Errorf("BUG: invalid packet header flag %x", flag))
 	}
@@ -341,6 +441,35 @@ func (c *Codec) encodeWhoareyou(toID qnode.ID, packet *Whoareyou) (Header, error
 	return head, nil
 }
 
+// encodeRecordRequest encodes a record request, which answers the given challenge.
+// The nonce of the request is new. The record packet which answers it repeats the nonce.
+func (c *Codec) encodeRecordRequest(toID qnode.ID, challenge *Whoareyou) (Header, error) {
+	head := c.makeHeader(toID, flagRecordRequest, 0)
+	nonce, err := c.sc.nonceGen(0)
+	if err != nil {
+		return head, fmt.Errorf("can't generate nonce: %v", err)
+	}
+	head.Nonce = nonce
+	auth := &recordRequestAuthData{SrcID: c.localnode.ID(), IDNonce: challenge.IDNonce}
+	c.headbuf.Reset()
+	binary.Write(&c.headbuf, binary.BigEndian, auth)
+	head.AuthData = c.headbuf.Bytes()
+	return head, nil
+}
+
+// encodeRecord encodes a packet which contains the local node record. The packet
+// carries the nonce of the record request it answers.
+func (c *Codec) encodeRecord(toID qnode.ID, packet *Record) (Header, error) {
+	record, err := rlp.EncodeToBytes(c.localnode.Node().Record())
+	if err != nil {
+		return Header{}, err
+	}
+	head := c.makeHeader(toID, flagRecord, len(record))
+	head.Nonce = packet.Nonce
+	head.AuthData = record
+	return head, nil
+}
+
 // encodeHandshakeHeader encodes the handshake message packet header.
 func (c *Codec) encodeHandshakeHeader(toID qnode.ID, addr string, challenge *Whoareyou) (Header, *session, error) {
 	// Ensure calling code sets challenge.node.
@@ -365,13 +494,13 @@ func (c *Codec) encodeHandshakeHeader(toID qnode.ID, addr string, challenge *Who
 
 	// Encode the auth header.
 	var (
-		authsizeExtra = len(auth.pubkey) + len(auth.signature) + len(auth.record)
+		authsizeExtra = len(auth.ciphertext) + len(auth.signature) + len(auth.record)
 		head          = c.makeHeader(toID, flagHandshake, authsizeExtra)
 	)
 	c.headbuf.Reset()
 	binary.Write(&c.headbuf, binary.BigEndian, &auth.h)
 	c.headbuf.Write(auth.signature)
-	c.headbuf.Write(auth.pubkey)
+	c.headbuf.Write(auth.ciphertext)
 	c.headbuf.Write(auth.record)
 	head.AuthData = c.headbuf.Bytes()
 	head.Nonce = nonce
@@ -383,28 +512,27 @@ func (c *Codec) makeHandshakeAuth(toID qnode.ID, addr string, challenge *Whoarey
 	auth := new(handshakeAuthData)
 	auth.h.SrcID = c.localnode.ID()
 
-	// Create the ephemeral key. This needs to be first because the
-	// key is part of the ID nonce signature.
-	var remotePubkey = new(ecdsa.PublicKey)
-	if err := challenge.Node.Load((*qnode.Secp256k1)(remotePubkey)); err != nil {
-		return nil, nil, errors.New("can't find secp256k1 key for recipient")
+	// Agree on a secret with the recipient, using the key in its node record. This
+	// needs to be first because the ciphertext is part of the ID nonce signature.
+	if challenge.Node.ID() != toID {
+		return nil, nil, errors.New("challenge.Node is not the recipient")
 	}
-	ephkey, err := c.sc.ephemeralKeyGen()
+	secret, ciphertext, err := encapsulate(challenge.Node)
 	if err != nil {
-		return nil, nil, errors.New("can't generate ephemeral key")
+		return nil, nil, err
 	}
-	ephpubkey := EncodePubkey(&ephkey.PublicKey)
-	auth.pubkey = ephpubkey[:]
-	auth.h.PubkeySize = byte(len(auth.pubkey))
+	defer clear(secret)
+	auth.ciphertext = ciphertext
+	auth.h.CiphertextSize = uint16(len(auth.ciphertext))
 
 	// Add ID nonce signature to response.
 	cdata := challenge.ChallengeData
-	idsig, err := makeIDSignature(c.sha256, c.privkey, cdata, ephpubkey[:], toID)
+	idsig, err := makeIDSignature(c.privkey, cdata, ciphertext, toID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("can't sign: %v", err)
 	}
 	auth.signature = idsig
-	auth.h.SigSize = byte(len(auth.signature))
+	auth.h.SigSize = uint16(len(auth.signature))
 
 	// Add our record to response if it's newer than what remote side has.
 	ln := c.localnode.Node()
@@ -413,7 +541,7 @@ func (c *Codec) makeHandshakeAuth(toID qnode.ID, addr string, challenge *Whoarey
 	}
 
 	// Create session keys.
-	sec := deriveKeys(sha256.New, ephkey, remotePubkey, c.localnode.ID(), challenge.Node.ID(), cdata)
+	sec := deriveKeys(secret, c.localnode.ID(), toID, cdata, ciphertext)
 	if sec == nil {
 		return nil, nil, errors.New("key derivation failed")
 	}
@@ -459,6 +587,9 @@ func (c *Codec) Decode(inputData []byte, addr string) (src qnode.ID, n *qnode.No
 	if len(inputData) < minPacketSize {
 		return qnode.ID{}, nil, nil, errTooShort
 	}
+	if len(inputData) > MaxFragments*maxFragmentData {
+		return qnode.ID{}, nil, nil, errTooLarge
+	}
 	// Copy the packet to a tmp buffer to avoid modifying it.
 	c.decbuf = append(c.decbuf[:0], inputData...)
 	input := c.decbuf
@@ -497,6 +628,12 @@ func (c *Codec) Decode(inputData []byte, addr string) (src qnode.ID, n *qnode.No
 		n, p, err = c.decodeHandshakeMessage(addr, &head, headerData, msgData)
 	case flagMessage:
 		p, err = c.decodeMessage(addr, &head, headerData, msgData)
+	case flagFragment:
+		p, err = c.decodeFragment(&head, msgData)
+	case flagRecordRequest:
+		p, err = c.decodeRecordRequest(addr, &head)
+	case flagRecord:
+		p, err = c.decodeRecord(&head)
 	default:
 		err = errInvalidFlag
 	}
@@ -519,6 +656,63 @@ func (c *Codec) decodeWhoareyou(head *Header, headerData []byte) (Packet, error)
 	}
 	copy(p.ChallengeData, headerData)
 	return p, nil
+}
+
+// decodeFragment reads a fragment packet.
+func (c *Codec) decodeFragment(head *Header, msgData []byte) (Packet, error) {
+	if len(head.AuthData) != sizeofFragmentAuthData {
+		return nil, fmt.Errorf("invalid auth size %d for fragment", len(head.AuthData))
+	}
+	var auth fragmentAuthData
+	c.reader.Reset(head.AuthData)
+	binary.Read(&c.reader, binary.BigEndian, &auth)
+	head.src = auth.SrcID
+
+	if auth.Count < 2 || auth.Count > MaxFragments || auth.Index >= auth.Count {
+		return nil, errInvalidFragment
+	}
+	// All fragments but the last one are filled up, which leaves a single way of
+	// putting the packet together.
+	last := auth.Index == auth.Count-1
+	if len(msgData) == 0 || len(msgData) > maxFragmentData || (!last && len(msgData) != maxFragmentData) {
+		return nil, errInvalidFragment
+	}
+	return &Fragment{ID: auth.ID, Index: auth.Index, Count: auth.Count, Data: slices.Clone(msgData)}, nil
+}
+
+// decodeRecordRequest reads a record request. The request is only valid as the answer
+// to a challenge that was sent to the node, and only once for each challenge.
+func (c *Codec) decodeRecordRequest(fromAddr string, head *Header) (Packet, error) {
+	if len(head.AuthData) != sizeofRecordReqAuthData {
+		return nil, fmt.Errorf("invalid auth size %d for record request", len(head.AuthData))
+	}
+	var auth recordRequestAuthData
+	c.reader.Reset(head.AuthData)
+	binary.Read(&c.reader, binary.BigEndian, &auth)
+	head.src = auth.SrcID
+
+	challenge := c.sc.getHandshake(auth.SrcID, fromAddr)
+	if challenge == nil || subtle.ConstantTimeCompare(challenge.IDNonce[:], auth.IDNonce[:]) != 1 {
+		return nil, errUnexpectedRecordReq
+	}
+	if challenge.recordSent {
+		return nil, errRecordReqTwice
+	}
+	challenge.recordSent = true
+	// The remote node has shown that it receives packets at its address, and it
+	// needs another round trip before it can answer the challenge. Start the
+	// handshake timeout again.
+	challenge.sent = c.sc.clock.Now()
+	return &RecordRequest{Nonce: head.Nonce, IDNonce: auth.IDNonce}, nil
+}
+
+// decodeRecord reads a record packet. The record is not verified here.
+func (c *Codec) decodeRecord(head *Header) (Packet, error) {
+	var record qnr.Record
+	if err := rlp.DecodeBytes(head.AuthData, &record); err != nil {
+		return nil, fmt.Errorf("invalid record packet: %v", err)
+	}
+	return &Record{Nonce: head.Nonce, Record: &record}, nil
 }
 
 func (c *Codec) decodeHandshakeMessage(fromAddr string, head *Header, headerData, msgData []byte) (n *qnode.Node, p Packet, err error) {
@@ -559,17 +753,21 @@ func (c *Codec) decodeHandshake(fromAddr string, head *Header) (n *qnode.Node, a
 	// Verify ID nonce signature.
 	sig := auth.signature
 	cdata := challenge.ChallengeData
-	err = verifyIDSignature(c.sha256, sig, n, cdata, auth.pubkey, c.localnode.ID())
+	err = verifyIDSignature(sig, n, cdata, auth.ciphertext, c.localnode.ID())
 	if err != nil {
 		return nil, auth, nil, err
 	}
-	// Verify ephemeral key is on curve.
-	ephkey, err := DecodePubkey(c.privkey.Curve, auth.pubkey)
+	// Recover the shared secret.
+	secret, err := c.privkey.KEM().Decapsulate(auth.ciphertext)
 	if err != nil {
-		return nil, auth, nil, errInvalidAuthKey
+		return nil, auth, nil, errInvalidCiphertext
 	}
+	defer clear(secret)
 	// Derive session keys.
-	session := deriveKeys(sha256.New, c.privkey, ephkey, auth.h.SrcID, c.localnode.ID(), cdata)
+	session := deriveKeys(secret, auth.h.SrcID, c.localnode.ID(), cdata, auth.ciphertext)
+	if session == nil {
+		return nil, auth, nil, errors.New("key derivation failed")
+	}
 	session = session.keysFlipped()
 	return n, auth, session, nil
 }
@@ -586,16 +784,16 @@ func (c *Codec) decodeHandshakeAuthData(head *Header) (auth handshakeAuthData, e
 
 	// Decode variable-size part.
 	var (
-		vardata       = head.AuthData[sizeofHandshakeAuthData:]
-		sigAndKeySize = int(auth.h.SigSize) + int(auth.h.PubkeySize)
-		keyOffset     = int(auth.h.SigSize)
-		recOffset     = keyOffset + int(auth.h.PubkeySize)
+		vardata      = head.AuthData[sizeofHandshakeAuthData:]
+		sigAndCTSize = int(auth.h.SigSize) + int(auth.h.CiphertextSize)
+		ctOffset     = int(auth.h.SigSize)
+		recOffset    = ctOffset + int(auth.h.CiphertextSize)
 	)
-	if len(vardata) < sigAndKeySize {
+	if len(vardata) < sigAndCTSize {
 		return auth, errTooShort
 	}
-	auth.signature = vardata[:keyOffset]
-	auth.pubkey = vardata[keyOffset:recOffset]
+	auth.signature = vardata[:ctOffset]
+	auth.ciphertext = vardata[ctOffset:recOffset]
 	auth.record = vardata[recOffset:]
 	return auth, nil
 }
@@ -621,7 +819,7 @@ func (c *Codec) decodeHandshakeRecord(local *qnode.Node, wantID qnode.ID, remote
 			node = n
 		}
 	}
-	if node == nil {
+	if node == nil || !node.HasRecord() {
 		return nil, errNoRecord
 	}
 	return node, nil
@@ -667,8 +865,18 @@ func (h *StaticHeader) checkValid(packetLen int, protocolID [6]byte) error {
 	if h.Version < minVersion {
 		return errMinVersion
 	}
-	if h.Flag != flagWhoareyou && packetLen < minMessageSize {
-		return errMsgTooShort
+	switch h.Flag {
+	case flagWhoareyou, flagRecord:
+		// These have no message data and their size is checked when decoding.
+	case flagFragment:
+		// The last fragment of a packet can be as short as a single byte.
+		if packetLen <= sizeofFragmentAuthData {
+			return errMsgTooShort
+		}
+	default:
+		if packetLen < minMessageSize {
+			return errMsgTooShort
+		}
 	}
 	if int(h.AuthSize) > packetLen {
 		return errAuthSize
@@ -676,9 +884,10 @@ func (h *StaticHeader) checkValid(packetLen int, protocolID [6]byte) error {
 	return nil
 }
 
-// mask returns a cipher for 'masking' / 'unmasking' packet headers.
+// mask returns a cipher for 'masking' / 'unmasking' packet headers. This is AES-256 in
+// counter mode, keyed with the ID of the destination node.
 func createMask(destID qnode.ID, iv [16]byte) cipher.Stream {
-	block, err := aes.NewCipher(destID[:16])
+	block, err := aes.NewCipher(destID[:])
 	if err != nil {
 		panic("can't create cipher")
 	}

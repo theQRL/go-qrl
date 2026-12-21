@@ -26,7 +26,7 @@ var (
 	errUnknownEntry = errors.New("unknown entry type")
 	errNoPubkey     = errors.New("missing public key")
 	errBadPubkey    = errors.New("invalid public key")
-	errInvalidQNR   = errors.New("invalid node record")
+	errInvalidNode  = errors.New("invalid node URL")
 	errInvalidChild = errors.New("invalid child hash")
 	errInvalidSig   = errors.New("invalid base64 signature")
 	errSyntax       = errors.New("invalid syntax")
@@ -37,8 +37,10 @@ var (
 	errNoRoot        = errors.New("no valid root found")
 	errNoEntry       = errors.New("no valid tree entry found")
 	errHashMismatch  = errors.New("hash mismatch")
-	errQNRInLinkTree = errors.New("qnr entry in link tree")
-	errLinkInQNRTree = errors.New("link entry in QNR tree")
+	errQNRInLinkTree = errors.New("node entry in link tree")
+	errLinkInQNRTree = errors.New("link entry in node tree")
+	errKeyInTree     = errors.New("key entry in tree")
+	errNoKey         = errors.New("no key entry found")
 )
 
 type nameError struct {

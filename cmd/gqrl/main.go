@@ -97,8 +97,8 @@ var (
 		utils.MinerPendingFeeRecipientFlag,
 		utils.NATFlag,
 		utils.NoDiscoverFlag,
-		utils.DiscoveryV4Flag,
-		utils.DiscoveryV5Flag,
+		utils.DiscoveryV4Flag, // deprecated
+		utils.DiscoveryV5Flag, // deprecated
 		utils.NetrestrictFlag,
 		utils.NodeKeyFileFlag,
 		utils.NodeKeyHexFlag,

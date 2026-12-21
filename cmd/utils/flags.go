@@ -19,7 +19,6 @@ package utils
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"errors"
 	"fmt"
 	"math/big"
@@ -41,7 +40,7 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/vm"
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/graphql"
 	"github.com/theQRL/go-qrl/internal/flags"
 	"github.com/theQRL/go-qrl/internal/qrlapi"
@@ -687,7 +686,7 @@ var (
 	}
 	BootnodesFlag = &cli.StringFlag{
 		Name:     "bootnodes",
-		Usage:    "Comma separated qnode URLs for P2P discovery bootstrap",
+		Usage:    "Comma separated qnode URLs (qnode://<node ID>@<IP>:<port>) for P2P discovery bootstrap",
 		Value:    "",
 		Category: flags.NetworkingCategory,
 	}
@@ -698,7 +697,7 @@ var (
 	}
 	NodeKeyHexFlag = &cli.StringFlag{
 		Name:     "nodekeyhex",
-		Usage:    "P2P node key as hex (for testing)",
+		Usage:    "P2P node key (seed of 48 bytes) as hex (for testing)",
 		Category: flags.NetworkingCategory,
 	}
 	NATFlag = &cli.StringFlag{
@@ -711,20 +710,6 @@ var (
 		Name:     "nodiscover",
 		Usage:    "Disables the peer discovery mechanism (manual peer addition)",
 		Category: flags.NetworkingCategory,
-	}
-	DiscoveryV4Flag = &cli.BoolFlag{
-		Name:     "discovery.v4",
-		Aliases:  []string{"discv4"},
-		Usage:    "Enables the V4 discovery mechanism",
-		Category: flags.NetworkingCategory,
-		Value:    node.DefaultConfig.P2P.DiscoveryV4,
-	}
-	DiscoveryV5Flag = &cli.BoolFlag{
-		Name:     "discovery.v5",
-		Aliases:  []string{"discv5"},
-		Usage:    "Enables the experimental RLPx V5 (Topic Discovery) mechanism",
-		Category: flags.NetworkingCategory,
-		Value:    node.DefaultConfig.P2P.DiscoveryV5,
 	}
 	NetrestrictFlag = &cli.StringFlag{
 		Name:     "netrestrict",
@@ -916,19 +901,19 @@ func setNodeKey(ctx *cli.Context, cfg *p2p.Config) {
 	var (
 		hex  = ctx.String(NodeKeyHexFlag.Name)
 		file = ctx.String(NodeKeyFileFlag.Name)
-		key  *ecdsa.PrivateKey
+		key  *nodekey.PrivateKey
 		err  error
 	)
 	switch {
 	case file != "" && hex != "":
 		Fatalf("Options %q and %q are mutually exclusive", NodeKeyFileFlag.Name, NodeKeyHexFlag.Name)
 	case file != "":
-		if key, err = crypto.LoadECDSA(file); err != nil {
+		if key, err = nodekey.LoadKey(file); err != nil {
 			Fatalf("Option %q: %v", NodeKeyFileFlag.Name, err)
 		}
 		cfg.PrivateKey = key
 	case hex != "":
-		if key, err = crypto.HexToECDSA(hex); err != nil {
+		if key, err = nodekey.HexToKey(hex); err != nil {
 			Fatalf("Option %q: %v", NodeKeyHexFlag.Name, err)
 		}
 		cfg.PrivateKey = key
@@ -981,30 +966,6 @@ func mustParseBootnodes(urls []string) []*qnode.Node {
 		}
 	}
 	return nodes
-}
-
-// setBootstrapNodesV5 creates a list of bootstrap nodes from the command line
-// flags, reverting to pre-configured ones if none have been specified.
-func setBootstrapNodesV5(ctx *cli.Context, cfg *p2p.Config) {
-	urls := params.V5Bootnodes
-	switch {
-	case ctx.IsSet(BootnodesFlag.Name):
-		urls = SplitAndTrim(ctx.String(BootnodesFlag.Name))
-	case cfg.BootstrapNodesV5 != nil:
-		return // already set, don't apply defaults.
-	}
-
-	cfg.BootstrapNodesV5 = make([]*qnode.Node, 0, len(urls))
-	for _, url := range urls {
-		if url != "" {
-			node, err := qnode.Parse(qnode.ValidSchemes, url)
-			if err != nil {
-				log.Error("Bootstrap URL invalid", "qnode", url, "err", err)
-				continue
-			}
-			cfg.BootstrapNodesV5 = append(cfg.BootstrapNodesV5, node)
-		}
-	}
 }
 
 // setListenAddress creates TCP/UDP listening address strings from set command
@@ -1225,7 +1186,6 @@ func SetP2PConfig(ctx *cli.Context, cfg *p2p.Config) {
 	setNAT(ctx, cfg)
 	setListenAddress(ctx, cfg)
 	setBootstrapNodes(ctx, cfg)
-	setBootstrapNodesV5(ctx, cfg)
 
 	if ctx.IsSet(MaxPeersFlag.Name) {
 		cfg.MaxPeers = ctx.Int(MaxPeersFlag.Name)
@@ -1240,13 +1200,12 @@ func SetP2PConfig(ctx *cli.Context, cfg *p2p.Config) {
 		cfg.NoDiscovery = ctx.Bool(NoDiscoverFlag.Name)
 	}
 
-	CheckExclusive(ctx, DiscoveryV4Flag, NoDiscoverFlag)
-	CheckExclusive(ctx, DiscoveryV5Flag, NoDiscoverFlag)
+	// There is one discovery protocol. It runs unless discovery is turned off.
 	if ctx.IsSet(DiscoveryV4Flag.Name) {
-		cfg.DiscoveryV4 = ctx.Bool(DiscoveryV4Flag.Name)
+		log.Warn("The flag --discovery.v4 is deprecated and has no effect, discovery v4 was removed")
 	}
 	if ctx.IsSet(DiscoveryV5Flag.Name) {
-		cfg.DiscoveryV5 = ctx.Bool(DiscoveryV5Flag.Name)
+		log.Warn("The flag --discovery.v5 is deprecated and has no effect, use --nodiscover to turn off node discovery")
 	}
 
 	if netrestrict := ctx.String(NetrestrictFlag.Name); netrestrict != "" {
@@ -1263,7 +1222,6 @@ func SetP2PConfig(ctx *cli.Context, cfg *p2p.Config) {
 		cfg.ListenAddr = ""
 		cfg.NoDial = true
 		cfg.NoDiscovery = true
-		cfg.DiscoveryV5 = false
 	}
 }
 

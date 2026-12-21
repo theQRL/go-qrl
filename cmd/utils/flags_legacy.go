@@ -19,6 +19,7 @@ package utils
 import (
 	"fmt"
 
+	"github.com/theQRL/go-qrl/internal/flags"
 	"github.com/urfave/cli/v2"
 )
 
@@ -30,7 +31,28 @@ var ShowDeprecated = &cli.Command{
 	Description: "Show flags that have been deprecated and will soon be removed",
 }
 
-var DeprecatedFlags = []cli.Flag{}
+var DeprecatedFlags = []cli.Flag{
+	DiscoveryV4Flag,
+	DiscoveryV5Flag,
+}
+
+var (
+	// Deprecated with the move of the p2p layer to post-quantum cryptography.
+	// Discovery v4 was removed, and the discovery protocol which replaces discovery
+	// v5 is the only one: it runs unless --nodiscover is set.
+	DiscoveryV4Flag = &cli.BoolFlag{
+		Name:     "discovery.v4",
+		Aliases:  []string{"discv4"},
+		Usage:    "Has no effect, discovery v4 was removed (deprecated)",
+		Category: flags.DeprecatedCategory,
+	}
+	DiscoveryV5Flag = &cli.BoolFlag{
+		Name:     "discovery.v5",
+		Aliases:  []string{"discv5"},
+		Usage:    "Has no effect, node discovery runs unless --nodiscover is set (deprecated)",
+		Category: flags.DeprecatedCategory,
+	}
+)
 
 // showDeprecated displays deprecated flags that will be soon removed from the codebase.
 func showDeprecated(*cli.Context) error {

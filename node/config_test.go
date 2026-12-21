@@ -19,11 +19,14 @@ package node
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
+	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/p2p"
 )
 
@@ -108,7 +111,7 @@ func TestNodeKeyPersistency(t *testing.T) {
 	keyfile := filepath.Join(dir, "unit-test", datadirPrivateKey)
 
 	// Configure a node with a preset key and ensure it's not persisted
-	key, err := crypto.GenerateKey()
+	key, err := nodekey.GenerateKey()
 	if err != nil {
 		t.Fatalf("failed to generate one-shot node key: %v", err)
 	}
@@ -124,7 +127,7 @@ func TestNodeKeyPersistency(t *testing.T) {
 	if _, err := os.Stat(keyfile); err != nil {
 		t.Fatalf("node key not persisted to data directory: %v", err)
 	}
-	if _, err = crypto.LoadECDSA(keyfile); err != nil {
+	if _, err = nodekey.LoadKey(keyfile); err != nil {
 		t.Fatalf("failed to load freshly persisted node key: %v", err)
 	}
 	blob1, err := os.ReadFile(keyfile)
@@ -148,5 +151,54 @@ func TestNodeKeyPersistency(t *testing.T) {
 	config.NodeKey()
 	if _, err := os.Stat(filepath.Join(".", "unit-test", datadirPrivateKey)); err == nil {
 		t.Fatalf("ephemeral node key persisted to disk")
+	}
+}
+
+// Tests that a node key file which can't be used is not replaced by a new key, and
+// that the node does not start with it.
+func TestNodeKeyInvalidFile(t *testing.T) {
+	const dirEnv = "GQRL_TEST_INVALID_NODEKEY_DIR"
+	if dir := os.Getenv(dirEnv); dir != "" {
+		// This is the child process. NodeKey must not return.
+		log.SetDefault(log.NewLogger(log.NewTerminalHandler(os.Stderr, false)))
+		config := &Config{Name: "unit-test", DataDir: dir}
+		config.NodeKey()
+		os.Exit(0)
+	}
+
+	for name, content := range map[string]string{
+		// The key file of a version with secp256k1 node keys.
+		"secp256k1": "45a915e4d060149eb4365960e6a7a45f334393093061116b197e3240065ff2d8",
+		"not hex":   strings.Repeat("zz", nodekey.SeedSize),
+		"too long":  strings.Repeat("11", nodekey.SeedSize+1),
+		"empty":     "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			keyfile := filepath.Join(dir, "unit-test", datadirPrivateKey)
+			if err := os.MkdirAll(filepath.Dir(keyfile), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(keyfile, []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			cmd := exec.Command(os.Args[0], "-test.run=^TestNodeKeyInvalidFile$")
+			cmd.Env = append(os.Environ(), dirEnv+"="+dir)
+			output, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Fatalf("node key was created with an invalid key file present, output:\n%s", output)
+			}
+			if !strings.Contains(string(output), "Failed to load node key") {
+				t.Errorf("unexpected output:\n%s", output)
+			}
+			after, err := os.ReadFile(keyfile)
+			if err != nil {
+				t.Fatalf("key file is gone: %v", err)
+			}
+			if string(after) != content {
+				t.Fatalf("key file was changed: have %q, want %q", after, content)
+			}
+		})
 	}
 }

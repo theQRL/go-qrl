@@ -22,7 +22,7 @@ import (
 	"net"
 
 	"github.com/theQRL/go-qrl/cmd/devp2p/internal/qrltest"
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/p2p/rlpx"
@@ -107,8 +107,14 @@ func rlpxPing(ctx *cli.Context) error {
 	if err != nil {
 		return err
 	}
-	conn := rlpx.NewConn(fd, n.Pubkey())
-	ourKey, _ := crypto.GenerateKey()
+	// The node shows in the handshake that it holds the key which its ID is the
+	// hash of.
+	dest := n.ID()
+	conn := rlpx.NewConn(fd, &dest)
+	ourKey, err := nodekey.GenerateKey()
+	if err != nil {
+		return err
+	}
 	_, err = conn.Handshake(ourKey)
 	if err != nil {
 		return err

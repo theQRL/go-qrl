@@ -17,7 +17,6 @@
 package qnode
 
 import (
-	"crypto/ecdsa"
 	"fmt"
 	"net"
 	"reflect"
@@ -26,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/p2p/netutil"
 	"github.com/theQRL/go-qrl/p2p/qnr"
@@ -48,7 +48,7 @@ type LocalNode struct {
 	cur atomic.Pointer[Node] // holds a non-nil node pointer while the record is up-to-date
 
 	id  ID
-	key *ecdsa.PrivateKey
+	key *nodekey.PrivateKey
 	db  *DB
 
 	// everything below is protected by a lock
@@ -67,9 +67,9 @@ type lnEndpoint struct {
 }
 
 // NewLocalNode creates a local node.
-func NewLocalNode(db *DB, key *ecdsa.PrivateKey) *LocalNode {
+func NewLocalNode(db *DB, key *nodekey.PrivateKey) *LocalNode {
 	ln := &LocalNode{
-		id:      PubkeyToIDV4(&key.PublicKey),
+		id:      PubkeyToID(key.Public()),
 		db:      db,
 		key:     key,
 		entries: make(map[string]qnr.Entry),
@@ -306,7 +306,7 @@ func (ln *LocalNode) sign() {
 	}
 	ln.bumpSeq()
 	r.SetSeq(ln.seq)
-	if err := SignV4(&r, ln.key); err != nil {
+	if err := Sign(&r, ln.key); err != nil {
 		panic(fmt.Errorf("qnode: can't sign record: %v", err))
 	}
 	n, err := New(ValidSchemes, &r)

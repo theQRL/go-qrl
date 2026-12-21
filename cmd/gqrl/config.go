@@ -321,6 +321,10 @@ func applyMetricConfig(ctx *cli.Context, cfg *gqrlConfig) {
 
 func deprecated(field string) bool {
 	switch field {
+	case "p2p.Config.DiscoveryV4",
+		"p2p.Config.DiscoveryV5",
+		"p2p.Config.BootstrapNodesV5":
+		return true
 	default:
 		return false
 	}

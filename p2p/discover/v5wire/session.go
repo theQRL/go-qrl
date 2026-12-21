@@ -17,14 +17,12 @@
 package v5wire
 
 import (
-	"crypto/ecdsa"
 	crand "crypto/rand"
 	"encoding/binary"
 	"time"
 
 	"github.com/theQRL/go-qrl/common/lru"
 	"github.com/theQRL/go-qrl/common/mclock"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 )
 
@@ -38,9 +36,8 @@ type SessionCache struct {
 	clock      mclock.Clock
 
 	// hooks for overriding randomness.
-	nonceGen        func(uint32) (Nonce, error)
-	maskingIVGen    func([]byte) error
-	ephemeralKeyGen func() (*ecdsa.PrivateKey, error)
+	nonceGen     func(uint32) (Nonce, error)
+	maskingIVGen func([]byte) error
 }
 
 // sessionID identifies a session or handshake.
@@ -63,12 +60,11 @@ func (s *session) keysFlipped() *session {
 
 func NewSessionCache(maxItems int, clock mclock.Clock) *SessionCache {
 	return &SessionCache{
-		sessions:        lru.NewBasicLRU[sessionID, *session](maxItems),
-		handshakes:      make(map[sessionID]*Whoareyou),
-		clock:           clock,
-		nonceGen:        generateNonce,
-		maskingIVGen:    generateMaskingIV,
-		ephemeralKeyGen: crypto.GenerateKey,
+		sessions:     lru.NewBasicLRU[sessionID, *session](maxItems),
+		handshakes:   make(map[sessionID]*Whoareyou),
+		clock:        clock,
+		nonceGen:     generateNonce,
+		maskingIVGen: generateMaskingIV,
 	}
 }
 

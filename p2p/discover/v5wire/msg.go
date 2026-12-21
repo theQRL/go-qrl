@@ -50,8 +50,11 @@ const (
 	RequestTicketMsg
 	TicketMsg
 
-	UnknownPacket   = byte(255) // any non-decryptable packet
-	WhoareyouPacket = byte(254) // the WHOAREYOU packet
+	UnknownPacket       = byte(255) // any non-decryptable packet
+	WhoareyouPacket     = byte(254) // the WHOAREYOU packet
+	FragmentPacket      = byte(253) // one datagram of a packet that was split
+	RecordRequestPacket = byte(252) // request for the node record, sent before a session exists
+	RecordPacket        = byte(251) // the node record, sent in response to RecordRequestPacket
 )
 
 // Protocol messages.
@@ -63,9 +66,9 @@ type (
 
 	// WHOAREYOU contains the handshake challenge.
 	Whoareyou struct {
-		Nonce     Nonce    // Nonce of request packet
-		IDNonce   [16]byte // Identity proof data
-		RecordSeq uint64   // QNR sequence number of recipient
+		Nonce     Nonce               // Nonce of request packet
+		IDNonce   [sizeofIDNonce]byte // Identity proof data
+		RecordSeq uint64              // QNR sequence number of recipient
 
 		// Node is the locally known node record of recipient.
 		// This must be set by the caller of Encode.
@@ -76,7 +79,36 @@ type (
 		// operations.
 		ChallengeData []byte `rlp:"-"`
 
-		sent mclock.AbsTime // for handshake GC.
+		sent       mclock.AbsTime // for handshake GC.
+		recordSent bool           // whether the local record was requested with this challenge
+	}
+
+	// Fragment is one datagram of a packet that is too large for a single datagram.
+	// Only handshake packets and node records are sent this way.
+	Fragment struct {
+		ID    FragmentID // identifies the packet the fragment belongs to
+		Index uint8      // position of the fragment in the packet
+		Count uint8      // number of fragments of the packet
+		Data  []byte
+	}
+
+	// RecordRequest asks for the node record of the recipient. It is sent in response
+	// to WHOAREYOU by a node which doesn't have the record of the challenger, and thus
+	// can't perform the handshake. The request repeats the IDNonce of the challenge,
+	// which shows that the sender can receive packets at its address.
+	RecordRequest struct {
+		Nonce   Nonce // nonce of the request packet, set by the codec
+		IDNonce [sizeofIDNonce]byte
+	}
+
+	// Record is the response to RecordRequest. It contains the node record of the
+	// sender, which the encoder fills in. The record is not verified by the decoder.
+	//
+	// The packet repeats the nonce of the request, which shows that the sender has
+	// received the request.
+	Record struct {
+		Nonce  Nonce
+		Record *qnr.Record
 	}
 
 	// PING is sent during liveness checks.
@@ -107,7 +139,18 @@ type (
 	Nodes struct {
 		ReqID     []byte
 		RespCount uint8 // total number of responses to the request
-		Nodes     []*qnr.Record
+		Nodes     []*NodeEntry
+	}
+
+	// NodeEntry describes a node in a NODES response. Node records are too large to
+	// be sent in numbers. A node which learns about another node this way requests the
+	// record from that node itself.
+	NodeEntry struct {
+		ID  qnode.ID
+		IP  net.IP
+		UDP uint16
+		TCP uint16
+		Seq uint64 // sequence number of the record known to the sender
 	}
 
 	// TALKREQ is an application-level request.
@@ -158,6 +201,36 @@ func (*Whoareyou) RequestID() []byte   { return nil }
 func (*Whoareyou) SetRequestID([]byte) {}
 
 func (*Whoareyou) AppendLogInfo(ctx []any) []any {
+	return ctx
+}
+
+func (*Fragment) Name() string        { return "FRAGMENT/v5" }
+func (*Fragment) Kind() byte          { return FragmentPacket }
+func (*Fragment) RequestID() []byte   { return nil }
+func (*Fragment) SetRequestID([]byte) {}
+
+func (p *Fragment) AppendLogInfo(ctx []any) []any {
+	return append(ctx, "fragment", fmt.Sprintf("%d/%d", p.Index+1, p.Count), "len", len(p.Data))
+}
+
+func (*RecordRequest) Name() string        { return "RECORDREQUEST/v5" }
+func (*RecordRequest) Kind() byte          { return RecordRequestPacket }
+func (*RecordRequest) RequestID() []byte   { return nil }
+func (*RecordRequest) SetRequestID([]byte) {}
+
+func (*RecordRequest) AppendLogInfo(ctx []any) []any {
+	return ctx
+}
+
+func (*Record) Name() string        { return "RECORD/v5" }
+func (*Record) Kind() byte          { return RecordPacket }
+func (*Record) RequestID() []byte   { return nil }
+func (*Record) SetRequestID([]byte) {}
+
+func (p *Record) AppendLogInfo(ctx []any) []any {
+	if p.Record != nil {
+		ctx = append(ctx, "seq", p.Record.Seq())
+	}
 	return ctx
 }
 

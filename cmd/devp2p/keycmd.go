@@ -21,7 +21,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/p2p/qnr"
 	"github.com/urfave/cli/v2"
@@ -91,11 +91,11 @@ func genkey(ctx *cli.Context) error {
 	}
 	file := ctx.Args().Get(0)
 
-	key, err := crypto.GenerateKey()
+	key, err := nodekey.GenerateKey()
 	if err != nil {
 		return fmt.Errorf("could not generate key: %v", err)
 	}
-	return crypto.SaveECDSA(file, key)
+	return nodekey.SaveKey(file, key)
 }
 
 func keyToID(ctx *cli.Context) error {
@@ -112,7 +112,7 @@ func keyToURL(ctx *cli.Context) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(n.URLv4())
+	fmt.Println(n.URL())
 	return nil
 }
 
@@ -136,7 +136,7 @@ func makeRecord(ctx *cli.Context) (*qnode.Node, error) {
 		tcp  = ctx.Int(tcpPortFlag.Name)
 		udp  = ctx.Int(udpPortFlag.Name)
 	)
-	key, err := crypto.LoadECDSA(file)
+	key, err := nodekey.LoadKey(file)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +156,7 @@ func makeRecord(ctx *cli.Context) (*qnode.Node, error) {
 		r.Set(qnr.TCP(tcp))
 	}
 
-	if err := qnode.SignV4(&r, key); err != nil {
+	if err := qnode.Sign(&r, key); err != nil {
 		return nil, err
 	}
 	return qnode.New(qnode.ValidSchemes, &r)

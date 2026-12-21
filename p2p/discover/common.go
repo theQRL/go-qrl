@@ -17,17 +17,31 @@
 package discover
 
 import (
-	"container/list"
-	"crypto/ecdsa"
-	"iter"
+	"errors"
 	"net"
 	"time"
 
 	"github.com/theQRL/go-qrl/common/mclock"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/p2p/netutil"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/p2p/qnr"
+)
+
+// Errors
+var (
+	errTimeout = errors.New("RPC timeout")
+	errClosed  = errors.New("socket closed")
+	errLowPort = errors.New("low port")
+)
+
+const (
+	maxFindnodeFailures = 5 // nodes exceeding this limit are dropped
+
+	// Discovery datagrams are defined to be no larger than 1280 bytes.
+	// Packets larger than this size are sent as fragments.
+	maxPacketSize = 1280
 )
 
 // UDPConn is a network connection on which discovery can operate.
@@ -41,7 +55,7 @@ type UDPConn interface {
 // Config holds settings for the discovery listener.
 type Config struct {
 	// These settings are required and configure the UDP listener:
-	PrivateKey *ecdsa.PrivateKey
+	PrivateKey *nodekey.PrivateKey
 
 	// All remaining settings are optional.
 
@@ -88,27 +102,9 @@ func (cfg Config) withDefaults() Config {
 	return cfg
 }
 
-// ListenUDP starts listening for discovery packets on the given UDP socket.
-func ListenUDP(c UDPConn, ln *qnode.LocalNode, cfg Config) (*UDPv4, error) {
-	return ListenV4(c, ln, cfg)
-}
-
 // ReadPacket is a packet that couldn't be handled. Those packets are sent to the unhandled
 // channel if configured.
 type ReadPacket struct {
 	Data []byte
 	Addr *net.UDPAddr
-}
-
-// iterList iterates over the elements of the given list.
-func iterList[T any](l *list.List) iter.Seq2[T, *list.Element] {
-	return func(yield func(T, *list.Element) bool) {
-		for el := l.Front(); el != nil; {
-			next := el.Next()
-			if !yield(el.Value.(T), el) {
-				return
-			}
-			el = next
-		}
-	}
 }

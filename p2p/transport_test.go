@@ -23,19 +23,20 @@ import (
 	"testing"
 
 	"github.com/davecgh/go-spew/spew"
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/pipes"
+	"github.com/theQRL/go-qrl/p2p/qnode"
 )
 
 func TestProtocolHandshake(t *testing.T) {
 	var (
-		prv0, _ = crypto.GenerateKey()
-		pub0    = crypto.FromECDSAPub(&prv0.PublicKey)[1:]
-		hs0     = &protoHandshake{Version: 3, ID: pub0, Caps: []Cap{{"a", 0}, {"b", 2}}}
+		prv0, _ = nodekey.GenerateKey()
+		id0     = qnode.PubkeyToID(prv0.Public())
+		hs0     = &protoHandshake{Version: 3, ID: id0[:], Caps: []Cap{{"a", 0}, {"b", 2}}}
 
-		prv1, _ = crypto.GenerateKey()
-		pub1    = crypto.FromECDSAPub(&prv1.PublicKey)[1:]
-		hs1     = &protoHandshake{Version: 3, ID: pub1, Caps: []Cap{{"c", 1}, {"d", 3}}}
+		prv1, _ = nodekey.GenerateKey()
+		id1     = qnode.PubkeyToID(prv1.Public())
+		hs1     = &protoHandshake{Version: 3, ID: id1[:], Caps: []Cap{{"c", 1}, {"d", 3}}}
 
 		wg sync.WaitGroup
 	)
@@ -49,14 +50,14 @@ func TestProtocolHandshake(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		defer fd0.Close()
-		frame := newRLPX(fd0, &prv1.PublicKey)
+		frame := newRLPX(fd0, &id1)
 		rpubkey, err := frame.doEncHandshake(prv0)
 		if err != nil {
 			t.Errorf("dial side enc handshake failed: %v", err)
 			return
 		}
-		if !reflect.DeepEqual(rpubkey, &prv1.PublicKey) {
-			t.Errorf("dial side remote pubkey mismatch: got %v, want %v", rpubkey, &prv1.PublicKey)
+		if !rpubkey.Equal(prv1.Public()) {
+			t.Errorf("dial side remote pubkey mismatch: got %x, want %x", rpubkey.Bytes(), prv1.Public().Bytes())
 			return
 		}
 
@@ -81,8 +82,8 @@ func TestProtocolHandshake(t *testing.T) {
 			t.Errorf("listen side enc handshake failed: %v", err)
 			return
 		}
-		if !reflect.DeepEqual(rpubkey, &prv0.PublicKey) {
-			t.Errorf("listen side remote pubkey mismatch: got %v, want %v", rpubkey, &prv0.PublicKey)
+		if !rpubkey.Equal(prv0.Public()) {
+			t.Errorf("listen side remote pubkey mismatch: got %x, want %x", rpubkey.Bytes(), prv0.Public().Bytes())
 			return
 		}
 

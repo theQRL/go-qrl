@@ -17,15 +17,16 @@
 package node
 
 import (
-	"crypto/ecdsa"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/p2p"
 	"github.com/theQRL/go-qrl/rpc"
@@ -330,14 +331,18 @@ func (c *Config) instanceDir() string {
 // NodeKey retrieves the currently configured private key of the node, checking
 // first any manually set key, falling back to the one found in the configured
 // data folder. If no key can be found, a new one is generated.
-func (c *Config) NodeKey() *ecdsa.PrivateKey {
+//
+// A key file which exists and can't be used is not replaced. The node does not start
+// in this case. This applies to the key file of a version which used secp256k1 node
+// keys: the node would get another identity without the operator knowing about it.
+func (c *Config) NodeKey() *nodekey.PrivateKey {
 	// Use any specifically configured key.
 	if c.P2P.PrivateKey != nil {
 		return c.P2P.PrivateKey
 	}
 	// Generate ephemeral key if no datadir is being used.
 	if c.DataDir == "" {
-		key, err := crypto.GenerateKey()
+		key, err := nodekey.GenerateKey()
 		if err != nil {
 			log.Crit(fmt.Sprintf("Failed to generate ephemeral node key: %v", err))
 		}
@@ -345,11 +350,15 @@ func (c *Config) NodeKey() *ecdsa.PrivateKey {
 	}
 
 	keyfile := c.ResolvePath(datadirPrivateKey)
-	if key, err := crypto.LoadECDSA(keyfile); err == nil {
+	key, err := nodekey.LoadKey(keyfile)
+	if err == nil {
 		return key
 	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		log.Crit(fmt.Sprintf("Failed to load node key from %s: %v. The file is not replaced, remove it to have a new node key generated", keyfile, err))
+	}
 	// No persistent key found, generate and store a new one.
-	key, err := crypto.GenerateKey()
+	key, err = nodekey.GenerateKey()
 	if err != nil {
 		log.Crit(fmt.Sprintf("Failed to generate node key: %v", err))
 	}
@@ -359,7 +368,7 @@ func (c *Config) NodeKey() *ecdsa.PrivateKey {
 		return key
 	}
 	keyfile = filepath.Join(instanceDir, datadirPrivateKey)
-	if err := crypto.SaveECDSA(keyfile, key); err != nil {
+	if err := nodekey.SaveKey(keyfile, key); err != nil {
 		log.Error(fmt.Sprintf("Failed to persist node key: %v", err))
 	}
 	return key

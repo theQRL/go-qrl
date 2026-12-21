@@ -21,25 +21,25 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 )
 
-// TestDiscv4ResolveJSONCommandLineNodes checks that nodes given on the
+// TestDiscv5ResolveJSONCommandLineNodes checks that nodes given on the
 // resolve-json command line count as crawl input. This matters when the nodes
 // file doesn't exist yet and no bootnodes are configured, which is the default
 // for QRL mainnet.
-func TestDiscv4ResolveJSONCommandLineNodes(t *testing.T) {
-	key, err := crypto.GenerateKey()
+func TestDiscv5ResolveJSONCommandLineNodes(t *testing.T) {
+	key, err := nodekey.GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Nobody listens on UDP port 1, so the crawler can't resolve the node, but
 	// the command must still accept it and write the nodes file.
-	n := qnode.NewV4(&key.PublicKey, net.IP{127, 0, 0, 1}, 1, 1)
+	n := qnode.NewUnsigned(qnode.PubkeyToID(key.Public()), net.IP{127, 0, 0, 1}, 1, 1)
 	file := filepath.Join(t.TempDir(), "nodes.json")
 
-	err = app.Run([]string{"devp2p", "discv4", "resolve-json", "--addr", "127.0.0.1:0", file, n.URLv4()})
+	err = app.Run([]string{"devp2p", "discv5", "resolve-json", "--addr", "127.0.0.1:0", file, n.URL()})
 	if err != nil {
 		t.Fatalf("resolve-json failed: %v", err)
 	}

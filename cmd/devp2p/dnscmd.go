@@ -17,7 +17,7 @@
 package main
 
 import (
-	"crypto/ecdsa"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,7 +26,7 @@ import (
 	"time"
 
 	"github.com/theQRL/go-qrl/common"
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/dnsdisc"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/urfave/cli/v2"
@@ -252,8 +252,8 @@ func dnsNukeRoute53(ctx *cli.Context) error {
 
 // loadSigningKey loads a private key from a node key file, as written by
 // 'devp2p key generate'.
-func loadSigningKey(keyfile string) *ecdsa.PrivateKey {
-	key, err := crypto.LoadECDSA(keyfile)
+func loadSigningKey(keyfile string) *nodekey.PrivateKey {
+	key, err := nodekey.LoadKey(keyfile)
 	if err != nil {
 		exit(fmt.Errorf("failed to load the key file at '%s': %v", keyfile, err))
 	}
@@ -282,6 +282,10 @@ func dnsClient(ctx *cli.Context) *dnsdisc.Client {
 //
 // This format exists because it's convenient to edit. nodes.json can be generated
 // in multiple ways: it may be written by a DHT crawler or compiled by a human.
+//
+// The URL of a signed tree contains the hash of the public key, and not the key. The
+// key is published in a TXT record of its own, so the definition of a signed tree
+// contains the key as well.
 
 type dnsDefinition struct {
 	Meta  dnsMetaJSON
@@ -291,6 +295,7 @@ type dnsDefinition struct {
 type dnsMetaJSON struct {
 	URL          string    `json:"url,omitempty"`
 	Seq          uint      `json:"seq"`
+	PublicKey    string    `json:"publicKey,omitempty"`
 	Sig          string    `json:"signature,omitempty"`
 	Links        []string  `json:"links"`
 	LastModified time.Time `json:"lastModified"`
@@ -302,6 +307,9 @@ func treeToDefinition(url string, t *dnsdisc.Tree) *dnsDefinition {
 		Seq:   t.Seq(),
 		Sig:   t.Signature(),
 		Links: t.Links(),
+	}
+	if pubkey := t.PublicKey(); pubkey != nil {
+		meta.PublicKey = base64.RawURLEncoding.EncodeToString(pubkey.Bytes())
 	}
 	if meta.Links == nil {
 		meta.Links = []string{}
@@ -342,9 +350,13 @@ func loadTreeDefinitionForExport(dir string) (domain string, t *dnsdisc.Tree, er
 	if def.Meta.URL == "" {
 		return "", nil, fmt.Errorf("missing 'url' field in %v", metaFile)
 	}
-	domain, pubkey, err := dnsdisc.ParseURL(def.Meta.URL)
+	domain, _, err = dnsdisc.ParseURL(def.Meta.URL)
 	if err != nil {
 		return "", nil, fmt.Errorf("invalid 'url' field in %v: %v", metaFile, err)
+	}
+	pubkey, err := treePublicKey(domain, &def.Meta)
+	if err != nil {
+		return "", nil, fmt.Errorf("%v in %v", err, metaFile)
 	}
 	if t, err = dnsdisc.MakeTree(def.Meta.Seq, def.Nodes, def.Meta.Links); err != nil {
 		return "", nil, err
@@ -355,9 +367,29 @@ func loadTreeDefinitionForExport(dir string) (domain string, t *dnsdisc.Tree, er
 	return domain, t, nil
 }
 
+// treePublicKey returns the public key in the definition of a signed tree, and checks
+// that it is the key which the URL of the tree names by its hash.
+func treePublicKey(domain string, meta *dnsMetaJSON) (*nodekey.PublicKey, error) {
+	if meta.PublicKey == "" {
+		return nil, errors.New("missing 'publicKey' field, run 'devp2p dns sign' first")
+	}
+	b, err := base64.RawURLEncoding.DecodeString(meta.PublicKey)
+	if err != nil {
+		return nil, fmt.Errorf("invalid 'publicKey' field: %v", err)
+	}
+	pubkey, err := nodekey.ParsePublicKey(b)
+	if err != nil {
+		return nil, fmt.Errorf("invalid 'publicKey' field: %v", err)
+	}
+	if dnsdisc.URL(domain, pubkey) != meta.URL {
+		return nil, errors.New("'publicKey' field is not the key of the 'url' field")
+	}
+	return pubkey, nil
+}
+
 // ensureValidTreeSignature checks that sig is valid for tree and assigns it as the
 // tree's signature if valid.
-func ensureValidTreeSignature(t *dnsdisc.Tree, pubkey *ecdsa.PublicKey, sig string) error {
+func ensureValidTreeSignature(t *dnsdisc.Tree, pubkey *nodekey.PublicKey, sig string) error {
 	if sig == "" {
 		return errors.New("missing signature, run 'devp2p dns sign' first")
 	}

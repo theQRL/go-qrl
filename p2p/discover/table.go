@@ -89,7 +89,7 @@ type Table struct {
 // transport is implemented by the UDP transports.
 type transport interface {
 	Self() *qnode.Node
-	RequestQNR(*qnode.Node) (*qnode.Node, error)
+	requestRecord(n *qnode.Node, seq uint64) (*qnode.Node, error)
 	lookupRandom() []*qnode.Node
 	lookupSelf() []*qnode.Node
 	ping(*qnode.Node) (seq uint64, err error)
@@ -229,16 +229,6 @@ func (tab *Table) isInitDone() bool {
 	}
 }
 
-func (tab *Table) refresh() <-chan struct{} {
-	done := make(chan struct{})
-	select {
-	case tab.refreshReq <- done:
-	case <-tab.closeReq:
-		close(done)
-	}
-	return done
-}
-
 // loop schedules runs of doRefresh, doRevalidate and copyLiveNodes.
 func (tab *Table) loop() {
 	var (
@@ -354,8 +344,9 @@ func (tab *Table) doRevalidate(done chan<- struct{}) {
 	remoteSeq, err := tab.net.ping(unwrapNode(last))
 
 	// Also fetch record if the node replied and returned a higher sequence number.
+	// This is also how a node which was added without record gets its record.
 	if last.Seq() < remoteSeq {
-		n, err := tab.net.RequestQNR(unwrapNode(last))
+		n, err := tab.net.requestRecord(unwrapNode(last), remoteSeq)
 		if err != nil {
 			tab.log.Debug("QNR request failed", "id", last.ID(), "addr", last.addr(), "err", err)
 		} else {

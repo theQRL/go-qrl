@@ -79,7 +79,7 @@ func (v UDP6) QNRKey() string { return "udp6" }
 // ID is the "id" key, which holds the name of the identity scheme.
 type ID string
 
-const IDv4 = ID("v4") // the default identity scheme
+const IDFalcon1024 = ID("falcon1024") // the default identity scheme
 
 func (v ID) QNRKey() string { return "id" }
 

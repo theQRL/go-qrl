@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/theQRL/go-qrl/common/mclock"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 )
 
@@ -32,7 +33,8 @@ const rootRecheckFailCount = 5
 // clientTree is a full tree being synced.
 type clientTree struct {
 	c   *Client
-	loc *linkEntry // link to this tree
+	loc *linkEntry         // link to this tree
+	key *nodekey.PublicKey // key of the tree, from the entry which loc has the hash of
 
 	lastRootCheck mclock.AbsTime // last revalidation of root
 	leafFailCount int
@@ -138,7 +140,7 @@ func (ct *clientTree) syncNextRandomQNR(ctx context.Context) (*qnode.Node, error
 		return nil, err
 	}
 	ct.qnrs.missing = removeHash(ct.qnrs.missing, index)
-	if ee, ok := e.(*qnrEntry); ok {
+	if ee, ok := e.(*nodeEntry); ok {
 		return ee.node, nil
 	}
 	return nil, nil
@@ -170,7 +172,17 @@ func (ct *clientTree) updateRoot(ctx context.Context) error {
 	ct.lastRootCheck = ct.c.clock.Now()
 	ctx, cancel := context.WithTimeout(ctx, ct.c.cfg.Timeout)
 	defer cancel()
-	root, err := ct.c.resolveRoot(ctx, ct.loc)
+	// The root is verified with the key of the tree. The key does not change,
+	// the URL of the tree has its hash.
+	if ct.key == nil {
+		key, err := ct.c.resolveKey(ctx, ct.loc)
+		if err != nil {
+			ct.rootFailCount++
+			return err
+		}
+		ct.key = key
+	}
+	root, err := ct.c.resolveRoot(ctx, ct.loc, ct.key)
 	if err != nil {
 		ct.rootFailCount++
 		return err
@@ -263,7 +275,9 @@ func (ts *subtreeSync) resolveNext(ctx context.Context, hash string) (entry, err
 		return nil, err
 	}
 	switch e := e.(type) {
-	case *qnrEntry:
+	case *keyEntry:
+		return nil, errKeyInTree
+	case *nodeEntry:
 		if ts.link {
 			return nil, errQNRInLinkTree
 		}

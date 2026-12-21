@@ -62,7 +62,7 @@ type protoHandshake struct {
 	Name       string
 	Caps       []Cap
 	ListenPort uint64
-	ID         []byte // secp256k1 public key
+	ID         []byte // node ID
 
 	// Ignore additional fields (for forward compatibility).
 	Rest []rlp.RawValue `rlp:"tail"`
@@ -540,7 +540,7 @@ func (p *Peer) Info() *PeerInfo {
 	}
 	// Assemble the generic peer metadata
 	info := &PeerInfo{
-		Qnode:     p.Node().URLv4(),
+		Qnode:     p.Node().URL(),
 		ID:        p.ID().String(),
 		Name:      p.Fullname(),
 		Caps:      caps,

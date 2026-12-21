@@ -176,6 +176,7 @@ func (it *lookup) query(n *node, reply chan<- []*node) {
 type lookupIterator struct {
 	buffer     []*node
 	nextLookup lookupFunc
+	resolve    resolveFunc
 	ctx        context.Context
 	cancel     func()
 	lookup     *lookup
@@ -183,9 +184,13 @@ type lookupIterator struct {
 
 type lookupFunc func(ctx context.Context) *lookup
 
-func newLookupIterator(ctx context.Context, next lookupFunc) *lookupIterator {
+// resolveFunc returns the given nodes with their records, and leaves out the nodes
+// whose record is not available.
+type resolveFunc func([]*node) []*node
+
+func newLookupIterator(ctx context.Context, next lookupFunc, resolve resolveFunc) *lookupIterator {
 	ctx, cancel := context.WithCancel(ctx)
-	return &lookupIterator{ctx: ctx, cancel: cancel, nextLookup: next}
+	return &lookupIterator{ctx: ctx, cancel: cancel, nextLookup: next, resolve: resolve}
 }
 
 // Node returns the current node.
@@ -217,7 +222,12 @@ func (it *lookupIterator) Next() bool {
 			it.lookup = nil
 			continue
 		}
+		// The nodes found by a lookup are known by ID and endpoint. The iterator
+		// returns them with their records.
 		it.buffer = it.lookup.replyBuffer
+		if it.resolve != nil {
+			it.buffer = it.resolve(it.buffer)
+		}
 	}
 	return true
 }

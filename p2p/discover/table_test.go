@@ -17,7 +17,6 @@
 package discover
 
 import (
-	"crypto/ecdsa"
 	"fmt"
 	"math/rand"
 
@@ -27,7 +26,6 @@ import (
 	"testing/quick"
 	"time"
 
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/p2p/netutil"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/p2p/qnr"
@@ -57,8 +55,8 @@ func testPingReplace(t *testing.T, newNodeIsResponding, lastInBucketIsResponding
 	<-tab.initDone
 
 	// Fill up the sender's bucket.
-	pingKey, _ := crypto.HexToECDSA("45a915e4d060149eb4365960e6a7a45f334393093061116b197e3240065ff2d8")
-	pingSender := wrapNode(qnode.NewV4(&pingKey.PublicKey, net.IP{127, 0, 0, 1}, 99, 99))
+	pingID := qnode.HexID("45a915e4d060149eb4365960e6a7a45f334393093061116b197e3240065ff2d8")
+	pingSender := wrapNode(qnode.NewUnsigned(pingID, net.IP{127, 0, 0, 1}, 99, 99))
 	last := fillBucket(tab, pingSender)
 
 	// Add the sender as if it just pinged us. Revalidate should replace the last node in
@@ -435,12 +433,4 @@ func quickcfg() *quick.Config {
 		MaxCount: 5000,
 		Rand:     rand.New(rand.NewSource(time.Now().Unix())),
 	}
-}
-
-func newkey() *ecdsa.PrivateKey {
-	key, err := crypto.GenerateKey()
-	if err != nil {
-		panic("couldn't generate key: " + err.Error())
-	}
-	return key
 }

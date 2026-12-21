@@ -15,30 +15,69 @@
 // along with the go-ethereum library. If not, see <http://www.gnu.org/licenses/>.
 
 // Package rlpx implements the RLPx transport protocol.
+//
+// This is the post-quantum form of the protocol. It is not compatible with the RLPx v4
+// handshake and framing of Ethereum.
+//
+// # Handshake
+//
+// A node is identified by its Falcon-1024 public key; its node ID is a hash of that key.
+// The initiator of a connection knows the ID of the node it dials. The handshake consists
+// of four messages, each sent with a two-byte big-endian length in front:
+//
+//	initiator -> recipient   hello     version, nonce, ephemeral ML-KEM-1024 key
+//	recipient -> initiator   ack       version, nonce, ML-KEM-1024 ciphertext
+//	recipient -> initiator   identity  sealed: public key, signature
+//	initiator -> recipient   identity  sealed: public key, signature
+//
+// The ML-KEM exchange gives both sides a shared secret that only they know. The key it
+// is made with is used for this one connection only, so a node key that leaks later does
+// not reveal the content of earlier connections.
+//
+// Each side then proves its identity with a signature of a SHA-512 hash of everything
+// exchanged so far, together with its own public key. The initiator's signature also
+// covers the recipient's public key. A signature made in one handshake is therefore of
+// no use in any other, and a party in the middle that replaces the ML-KEM key or the
+// ciphertext invalidates both signatures.
+//
+// The two identity messages are encrypted with AES-256-GCM under keys derived from the
+// shared secret, one key per direction, each used for that one message. A valid identity
+// message thus also shows that its sender knows the shared secret. The initiator checks
+// the recipient's key against the node ID it dialed and verifies the signature before it
+// sends its own identity, so the initiator's identity is only revealed to the node it
+// meant to reach.
+//
+// All keys are derived with HKDF-SHA-512 from the shared secret, salted with a hash of
+// the handshake messages. The session keys depend on all four messages.
+//
+// # Framing
+//
+// After the handshake each message is sent as one frame. A frame is two AES-256-GCM
+// ciphertexts: a header holding the three-byte size of the frame data, and the frame
+// data. Each direction of the connection has its own key. Nonces are a counter that
+// starts at zero and is incremented for every ciphertext, so a frame that is dropped,
+// repeated, reordered or modified makes authentication fail on the receiving side.
 package rlpx
 
 import (
-	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ecdsa"
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/subtle"
+	"crypto/sha512"
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"hash"
 	"io"
-	mrand "math/rand"
+	"math"
 	"net"
 	"time"
 
 	"github.com/golang/snappy"
-	"github.com/theQRL/go-qrl/crypto"
-	"github.com/theQRL/go-qrl/crypto/ecies"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
+	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/rlp"
-	"golang.org/x/crypto/sha3"
+	"github.com/theQRL/go-qrllib/crypto/mlkem1024"
+	"golang.org/x/crypto/hkdf"
 )
 
 // Conn is an RLPx network connection. It wraps a low-level network connection. The
@@ -48,7 +87,7 @@ import (
 // This type is not generally safe for concurrent use, but reading and writing of messages
 // may happen concurrently after the handshake.
 type Conn struct {
-	dialDest *ecdsa.PublicKey
+	dialDest *qnode.ID
 	conn     net.Conn
 	session  *sessionState
 
@@ -60,38 +99,55 @@ type Conn struct {
 
 // sessionState contains the session keys.
 type sessionState struct {
-	enc cipher.Stream
-	dec cipher.Stream
+	enc frameCipher
+	dec frameCipher
 
-	egressMAC  hashMAC
-	ingressMAC hashMAC
-	rbuf       readBuffer
-	wbuf       writeBuffer
+	rbuf readBuffer
+	wbuf writeBuffer
 }
 
-// hashMAC holds the state of the RLPx v4 MAC contraption.
-type hashMAC struct {
-	cipher     cipher.Block
-	hash       hash.Hash
-	aesBuffer  [16]byte
-	hashBuffer [32]byte
-	seedBuffer [32]byte
+// frameCipher is one direction of a session: the AES-256-GCM instance for the key of
+// that direction, and the counter its nonces are taken from.
+type frameCipher struct {
+	aead  cipher.AEAD
+	count uint64
+	nonce [nonceSize]byte
 }
 
-func newHashMAC(cipher cipher.Block, h hash.Hash) hashMAC {
-	m := hashMAC{cipher: cipher, hash: h}
-	if cipher.BlockSize() != len(m.aesBuffer) {
-		panic(fmt.Errorf("invalid MAC cipher block size %d", cipher.BlockSize()))
+func newFrameCipher(key []byte) (frameCipher, error) {
+	if len(key) != keyLen {
+		return frameCipher{}, fmt.Errorf("invalid frame key length %d, need %d", len(key), keyLen)
 	}
-	if h.Size() != len(m.hashBuffer) {
-		panic(fmt.Errorf("invalid MAC digest size %d", h.Size()))
+	aead, err := newAEAD(key)
+	if err != nil {
+		return frameCipher{}, err
 	}
-	return m
+	return frameCipher{aead: aead}, nil
+}
+
+func newAEAD(key []byte) (cipher.AEAD, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
+}
+
+// nextNonce returns the nonce for the next ciphertext. The returned slice is valid until
+// the next call.
+func (c *frameCipher) nextNonce() ([]byte, error) {
+	if c.count == math.MaxUint64 {
+		return nil, errNonceExhausted
+	}
+	binary.BigEndian.PutUint64(c.nonce[nonceSize-8:], c.count)
+	c.count++
+	return c.nonce[:], nil
 }
 
 // NewConn wraps the given network connection. If dialDest is non-nil, the connection
-// behaves as the initiator during the handshake.
-func NewConn(conn net.Conn, dialDest *ecdsa.PublicKey) *Conn {
+// behaves as the initiator during the handshake, and the handshake only succeeds if the
+// remote side proves to be the node with that ID.
+func NewConn(conn net.Conn, dialDest *qnode.ID) *Conn {
 	return &Conn{
 		dialDest: dialDest,
 		conn:     conn,
@@ -162,46 +218,35 @@ func (c *Conn) Read() (code uint64, data []byte, wireSize int, err error) {
 func (h *sessionState) readFrame(conn io.Reader) ([]byte, error) {
 	h.rbuf.reset()
 
-	// Read the frame header.
-	header, err := h.rbuf.read(conn, 32)
+	// Read and open the frame header to get the frame size. The size is not acted
+	// upon before it is authenticated.
+	header, err := h.rbuf.read(conn, frameHeaderSize)
 	if err != nil {
 		return nil, err
 	}
-
-	// Verify header MAC.
-	wantHeaderMAC := h.ingressMAC.computeHeader(header[:16])
-	if !hmac.Equal(wantHeaderMAC, header[16:]) {
-		return nil, errors.New("bad header MAC")
-	}
-
-	// Decrypt the frame header to get the frame size.
-	h.dec.XORKeyStream(header[:16], header[:16])
-	fsize := readUint24(header[:16])
-	// Frame size rounded up to 16 byte boundary for padding.
-	rsize := fsize
-	if padding := fsize % 16; padding > 0 {
-		rsize += 16 - padding
-	}
-
-	// Read the frame content.
-	frame, err := h.rbuf.read(conn, int(rsize))
+	nonce, err := h.dec.nextNonce()
 	if err != nil {
 		return nil, err
 	}
+	size, err := h.dec.aead.Open(header[:0], nonce, header, nil)
+	if err != nil {
+		return nil, errBadHeader
+	}
+	fsize := readUint24(size)
 
-	// Validate frame MAC.
-	frameMAC, err := h.rbuf.read(conn, 16)
+	// Read and open the frame content.
+	frame, err := h.rbuf.read(conn, int(fsize)+tagLen)
 	if err != nil {
 		return nil, err
 	}
-	wantFrameMAC := h.ingressMAC.computeFrame(frame)
-	if !hmac.Equal(wantFrameMAC, frameMAC) {
-		return nil, errors.New("bad frame MAC")
+	if nonce, err = h.dec.nextNonce(); err != nil {
+		return nil, err
 	}
-
-	// Decrypt the frame data.
-	h.dec.XORKeyStream(frame, frame)
-	return frame[:fsize], nil
+	data, err := h.dec.aead.Open(frame[:0], nonce, frame, nil)
+	if err != nil {
+		return nil, errBadFrame
+	}
+	return data, nil
 }
 
 // Write writes a message to the connection.
@@ -231,87 +276,55 @@ func (c *Conn) Write(code uint64, data []byte) (uint32, error) {
 func (h *sessionState) writeFrame(conn io.Writer, code uint64, data []byte) error {
 	h.wbuf.reset()
 
-	// Write header.
 	fsize := rlp.IntSize(code) + len(data)
 	if fsize > maxUint24 {
 		return errPlainMessageTooLarge
 	}
-	header := h.wbuf.appendZero(16)
+
+	// Write and seal the header.
+	header := h.wbuf.appendZero(frameHeaderSize)
 	putUint24(uint32(fsize), header)
-	copy(header[3:], zeroHeader)
-	h.enc.XORKeyStream(header, header)
+	nonce, err := h.enc.nextNonce()
+	if err != nil {
+		return err
+	}
+	h.enc.aead.Seal(header[:0], nonce, header[:frameHeaderSize-tagLen], nil)
 
-	// Write header MAC.
-	h.wbuf.Write(h.egressMAC.computeHeader(header))
-
-	// Encode and encrypt the frame data.
+	// Encode and seal the frame data. The buffer is grown by the size of the
+	// authentication tag first, so that sealing happens in place.
 	offset := len(h.wbuf.data)
 	h.wbuf.data = rlp.AppendUint64(h.wbuf.data, code)
 	h.wbuf.Write(data)
-	if padding := fsize % 16; padding > 0 {
-		h.wbuf.appendZero(16 - padding)
+	h.wbuf.appendZero(tagLen)
+	frame := h.wbuf.data[offset:]
+	if nonce, err = h.enc.nextNonce(); err != nil {
+		return err
 	}
-	framedata := h.wbuf.data[offset:]
-	h.enc.XORKeyStream(framedata, framedata)
+	h.enc.aead.Seal(frame[:0], nonce, frame[:fsize], nil)
 
-	// Write frame MAC.
-	h.wbuf.Write(h.egressMAC.computeFrame(framedata))
-
-	_, err := conn.Write(h.wbuf.data)
+	_, err = conn.Write(h.wbuf.data)
 	return err
 }
 
-// computeHeader computes the MAC of a frame header.
-func (m *hashMAC) computeHeader(header []byte) []byte {
-	sum1 := m.hash.Sum(m.hashBuffer[:0])
-	return m.compute(sum1, header)
-}
-
-// computeFrame computes the MAC of framedata.
-func (m *hashMAC) computeFrame(framedata []byte) []byte {
-	m.hash.Write(framedata)
-	seed := m.hash.Sum(m.seedBuffer[:0])
-	return m.compute(seed, seed[:16])
-}
-
-// compute computes the MAC of a 16-byte 'seed'.
-//
-// To do this, it encrypts the current value of the hash state, then XORs the ciphertext
-// with seed. The obtained value is written back into the hash state and hash output is
-// taken again. The first 16 bytes of the resulting sum are the MAC value.
-//
-// This MAC construction is a horrible, legacy thing.
-func (m *hashMAC) compute(sum1, seed []byte) []byte {
-	if len(seed) != len(m.aesBuffer) {
-		panic("invalid MAC seed")
-	}
-
-	m.cipher.Encrypt(m.aesBuffer[:], sum1)
-	for i := range m.aesBuffer {
-		m.aesBuffer[i] ^= seed[i]
-	}
-	m.hash.Write(m.aesBuffer[:])
-	sum2 := m.hash.Sum(m.hashBuffer[:0])
-	return sum2[:16]
-}
-
 // Handshake performs the handshake. This must be called before any data is written
-// or read from the connection.
-func (c *Conn) Handshake(prv *ecdsa.PrivateKey) (*ecdsa.PublicKey, error) {
+// or read from the connection. It returns the public key of the remote node.
+func (c *Conn) Handshake(prv *nodekey.PrivateKey) (*nodekey.PublicKey, error) {
 	var (
 		sec Secrets
 		err error
 		h   handshakeState
 	)
 	if c.dialDest != nil {
-		sec, err = h.runInitiator(c.conn, prv, c.dialDest)
+		sec, err = h.runInitiator(c.conn, prv, *c.dialDest)
 	} else {
 		sec, err = h.runRecipient(c.conn, prv)
 	}
 	if err != nil {
 		return nil, err
 	}
-	c.InitWithSecrets(sec)
+	if err := c.InitWithSecrets(sec); err != nil {
+		return nil, err
+	}
 	c.session.rbuf = h.rbuf
 	c.session.wbuf = h.wbuf
 	return sec.remote, err
@@ -319,27 +332,20 @@ func (c *Conn) Handshake(prv *ecdsa.PrivateKey) (*ecdsa.PublicKey, error) {
 
 // InitWithSecrets injects connection secrets as if a handshake had
 // been performed. This cannot be called after the handshake.
-func (c *Conn) InitWithSecrets(sec Secrets) {
+func (c *Conn) InitWithSecrets(sec Secrets) error {
 	if c.session != nil {
 		panic("can't handshake twice")
 	}
-	macc, err := aes.NewCipher(sec.MAC)
+	enc, err := newFrameCipher(sec.EgressKey)
 	if err != nil {
-		panic("invalid MAC secret: " + err.Error())
+		return err
 	}
-	encc, err := aes.NewCipher(sec.AES)
+	dec, err := newFrameCipher(sec.IngressKey)
 	if err != nil {
-		panic("invalid AES secret: " + err.Error())
+		return err
 	}
-	// we use an all-zeroes IV for AES because the key used
-	// for encryption is ephemeral.
-	iv := make([]byte, encc.BlockSize())
-	c.session = &sessionState{
-		enc:        cipher.NewCTR(encc, iv),
-		dec:        cipher.NewCTR(encc, iv),
-		egressMAC:  newHashMAC(macc, sec.EgressMAC),
-		ingressMAC: newHashMAC(macc, sec.IngressMAC),
-	}
+	c.session = &sessionState{enc: enc, dec: dec}
+	return nil
 }
 
 // Close closes the underlying network connection.
@@ -347,61 +353,100 @@ func (c *Conn) Close() error {
 	return c.conn.Close()
 }
 
-// Constants for the handshake.
+// Constants for the handshake and the framing.
 const (
-	sskLen = 16                     // ecies.MaxSharedKeyLength(pubKey) / 2
-	sigLen = crypto.SignatureLength // elliptic S256
-	pubLen = 64                     // 512 bit pubkey in uncompressed representation without format byte
-	shaLen = 32                     // hash length (for nonce etc)
+	// handshakeVersion is the version of the handshake described in the package
+	// documentation. Version 4 was the secp256k1 handshake of Ethereum.
+	handshakeVersion = 5
 
-	eciesOverhead = 65 /* pubkey */ + 16 /* IV */ + 32 /* MAC */
+	nonceLen  = 32 // handshake nonce
+	keyLen    = 32 // AES-256 key
+	tagLen    = 16 // AES-GCM authentication tag
+	nonceSize = 12 // AES-GCM nonce
+
+	// frameHeaderSize is the size of a sealed frame header: the three-byte frame
+	// size and its authentication tag.
+	frameHeaderSize = 3 + tagLen
+
+	// maxHandshakeMsgSize is the largest handshake message accepted. The largest
+	// message of this version is the identity message, with up to 3280 bytes.
+	maxHandshakeMsgSize = 4096
+)
+
+// Labels and signature domains of the handshake. Every hash and every key is derived
+// under a label of its own, and the two sides sign under different domains, so that no
+// value computed for one purpose can stand in for another.
+const (
+	labelHandshake = "QRL RLPx v5 handshake"
+	labelRecipient = "QRL RLPx v5 recipient identity"
+	labelInitiator = "QRL RLPx v5 initiator identity"
+	labelSession   = "QRL RLPx v5 session"
+
+	infoHandshakeKeys = "QRL RLPx v5 handshake keys"
+	infoSessionKeys   = "QRL RLPx v5 session keys"
+
+	sigDomainRecipient = "QRL RLPx v5 recipient"
+	sigDomainInitiator = "QRL RLPx v5 initiator"
 )
 
 var (
-	// this is used in place of actual frame header data.
-	// TODO: replace this when Msg contains the protocol type code.
-	zeroHeader = []byte{0xC2, 0x80, 0x80}
-
 	// errPlainMessageTooLarge is returned if a decompressed message length exceeds
 	// the allowed 24 bits (i.e. length >= 16MB).
 	errPlainMessageTooLarge = errors.New("message length >= 16MB")
+
+	errBadHeader      = errors.New("bad frame header")
+	errBadFrame       = errors.New("bad frame")
+	errNonceExhausted = errors.New("frame counter exhausted")
+
+	errMsgTooBig       = errors.New("handshake message too big")
+	errVersion         = errors.New("unsupported handshake version")
+	errBadIdentity     = errors.New("can't open identity message")
+	errBadSignature    = errors.New("invalid handshake signature")
+	errNoDecapsulation = errors.New("invalid ML-KEM ciphertext")
+
+	// ErrUnexpectedIdentity is returned by Handshake when the remote side is not
+	// the node that was dialed.
+	ErrUnexpectedIdentity = errors.New("remote node has a different identity than the one dialed")
 )
 
 // Secrets represents the connection secrets which are negotiated during the handshake.
+// EgressKey encrypts the frames that are sent, IngressKey the frames that are received.
+// The two keys must differ.
 type Secrets struct {
-	AES, MAC              []byte
-	EgressMAC, IngressMAC hash.Hash
-	remote                *ecdsa.PublicKey
+	EgressKey, IngressKey []byte
+	remote                *nodekey.PublicKey
 }
 
 // handshakeState contains the state of the encryption handshake.
 type handshakeState struct {
-	initiator            bool
-	remote               *ecies.PublicKey  // remote-pubk
-	initNonce, respNonce []byte            // nonce
-	randomPrivKey        *ecies.PrivateKey // ecdhe-random
-	remoteRandomPub      *ecies.PublicKey  // ecdhe-random-pubk
-
 	rbuf readBuffer
 	wbuf writeBuffer
 }
 
-// RLPx v4 handshake auth (defined in EIP-8).
-type authMsgV4 struct {
-	Signature       [sigLen]byte
-	InitiatorPubkey [pubLen]byte
-	Nonce           [shaLen]byte
-	Version         uint
+// helloMsg is the first handshake message, sent by the initiator.
+type helloMsg struct {
+	Version uint
+	Nonce   [nonceLen]byte
+	KEMKey  []byte // ML-KEM-1024 encapsulation key made for this handshake
 
 	// Ignore additional fields (forward-compatibility)
 	Rest []rlp.RawValue `rlp:"tail"`
 }
 
-// RLPx v4 handshake response (defined in EIP-8).
-type authRespV4 struct {
-	RandomPubkey [pubLen]byte
-	Nonce        [shaLen]byte
-	Version      uint
+// ackMsg is the recipient's response to helloMsg.
+type ackMsg struct {
+	Version    uint
+	Nonce      [nonceLen]byte
+	Ciphertext []byte // ML-KEM-1024 ciphertext for the initiator's key
+
+	// Ignore additional fields (forward-compatibility)
+	Rest []rlp.RawValue `rlp:"tail"`
+}
+
+// identityMsg is the content of the two sealed identity messages.
+type identityMsg struct {
+	PublicKey []byte // Falcon-1024 public key of the sender
+	Signature []byte // signature of the transcript hash
 
 	// Ignore additional fields (forward-compatibility)
 	Rest []rlp.RawValue `rlp:"tail"`
@@ -411,272 +456,286 @@ type authRespV4 struct {
 // it should be called on the listening side of the connection.
 //
 // prv is the local client's private key.
-func (h *handshakeState) runRecipient(conn io.ReadWriter, prv *ecdsa.PrivateKey) (s Secrets, err error) {
-	authMsg := new(authMsgV4)
-	authPacket, err := h.readMsg(authMsg, prv, conn)
+func (h *handshakeState) runRecipient(conn io.ReadWriter, prv *nodekey.PrivateKey) (s Secrets, err error) {
+	// Read the hello message and answer its key agreement.
+	hello := new(helloMsg)
+	helloPacket, err := h.readMsg(hello, conn)
 	if err != nil {
 		return s, err
 	}
-	if err := h.handleAuthMsg(authMsg, prv); err != nil {
-		return s, err
+	if hello.Version < handshakeVersion {
+		return s, errVersion
 	}
-
-	authRespMsg, err := h.makeAuthResp()
+	kemKey, err := mlkem1024.NewEncapsulationKey(hello.KEMKey)
+	if err != nil {
+		return s, fmt.Errorf("invalid ML-KEM key in hello message: %v", err)
+	}
+	secret, ciphertext, err := kemKey.Encapsulate()
 	if err != nil {
 		return s, err
 	}
-	authRespPacket, err := h.sealEIP8(authRespMsg)
+	defer clear(secret)
+
+	ack := &ackMsg{Version: handshakeVersion, Ciphertext: ciphertext}
+	if _, err := rand.Read(ack.Nonce[:]); err != nil {
+		return s, err
+	}
+	h.wbuf.reset()
+	ackPacket, err := h.appendMsg(ack)
 	if err != nil {
 		return s, err
 	}
-	if _, err = conn.Write(authRespPacket); err != nil {
+	recipientKey, initiatorKey, err := handshakeKeys(secret, helloPacket, ackPacket)
+	if err != nil {
 		return s, err
 	}
 
-	return h.secrets(authPacket, authRespPacket)
-}
-
-func (h *handshakeState) handleAuthMsg(msg *authMsgV4, prv *ecdsa.PrivateKey) error {
-	// Import the remote identity.
-	rpub, err := importPublicKey(msg.InitiatorPubkey[:])
+	// Prove the local identity. The ack and the identity message go out together.
+	pubkey := prv.Public().Bytes()
+	sig, err := prv.Sign(sigDomainRecipient, transcriptHash(labelRecipient, helloPacket, ackPacket, pubkey))
 	if err != nil {
-		return err
+		return s, err
 	}
-	h.initNonce = msg.Nonce[:]
-	h.remote = rpub
-
-	// Generate random keypair for ECDH.
-	// If a private key is already set, use it instead of generating one (for testing).
-	if h.randomPrivKey == nil {
-		h.randomPrivKey, err = ecies.GenerateKey(rand.Reader, crypto.S256(), nil)
-		if err != nil {
-			return err
-		}
-	}
-
-	// Check the signature.
-	token, err := h.staticSharedSecret(prv)
+	identityPacket, err := h.appendSealed(recipientKey, &identityMsg{PublicKey: pubkey, Signature: sig})
 	if err != nil {
-		return err
+		return s, err
 	}
-	signedMsg := xor(token, h.initNonce)
-	remoteRandomPub, err := crypto.Ecrecover(signedMsg, msg.Signature[:])
+	if _, err = conn.Write(h.wbuf.data); err != nil {
+		return s, err
+	}
+
+	// Read and check the identity of the initiator.
+	confirmPacket, remote, remoteSig, err := h.readSealed(initiatorKey, conn)
 	if err != nil {
-		return err
+		return s, err
 	}
-	h.remoteRandomPub, _ = importPublicKey(remoteRandomPub)
-	return nil
-}
+	th := transcriptHash(labelInitiator, helloPacket, ackPacket, identityPacket, pubkey, remote.Bytes())
+	if !remote.Verify(sigDomainInitiator, th, remoteSig) {
+		return s, errBadSignature
+	}
 
-// secrets is called after the handshake is completed.
-// It extracts the connection secrets from the handshake values.
-func (h *handshakeState) secrets(auth, authResp []byte) (Secrets, error) {
-	ecdheSecret, err := h.randomPrivKey.GenerateShared(h.remoteRandomPub, sskLen, sskLen)
+	recipientKey, initiatorKey, err = sessionKeys(secret, helloPacket, ackPacket, identityPacket, confirmPacket)
 	if err != nil {
-		return Secrets{}, err
+		return s, err
 	}
-
-	// derive base secrets from ephemeral key agreement
-	sharedSecret := crypto.Keccak256(ecdheSecret, crypto.Keccak256(h.respNonce, h.initNonce))
-	aesSecret := crypto.Keccak256(ecdheSecret, sharedSecret)
-	s := Secrets{
-		remote: h.remote.ExportECDSA(),
-		AES:    aesSecret,
-		MAC:    crypto.Keccak256(ecdheSecret, aesSecret),
-	}
-
-	// setup sha3 instances for the MACs
-	mac1 := sha3.NewLegacyKeccak256()
-	mac1.Write(xor(s.MAC, h.respNonce))
-	mac1.Write(auth)
-	mac2 := sha3.NewLegacyKeccak256()
-	mac2.Write(xor(s.MAC, h.initNonce))
-	mac2.Write(authResp)
-	if h.initiator {
-		s.EgressMAC, s.IngressMAC = mac1, mac2
-	} else {
-		s.EgressMAC, s.IngressMAC = mac2, mac1
-	}
-
-	return s, nil
-}
-
-// staticSharedSecret returns the static shared secret, the result
-// of key agreement between the local and remote static node key.
-func (h *handshakeState) staticSharedSecret(prv *ecdsa.PrivateKey) ([]byte, error) {
-	return ecies.ImportECDSA(prv).GenerateShared(h.remote, sskLen, sskLen)
+	return Secrets{EgressKey: recipientKey, IngressKey: initiatorKey, remote: remote}, nil
 }
 
 // runInitiator negotiates a session token on conn.
 // it should be called on the dialing side of the connection.
 //
 // prv is the local client's private key.
-func (h *handshakeState) runInitiator(conn io.ReadWriter, prv *ecdsa.PrivateKey, remote *ecdsa.PublicKey) (s Secrets, err error) {
-	h.initiator = true
-	h.remote = ecies.ImportECDSAPublic(remote)
-
-	authMsg, err := h.makeAuthMsg(prv)
+func (h *handshakeState) runInitiator(conn io.ReadWriter, prv *nodekey.PrivateKey, remoteID qnode.ID) (s Secrets, err error) {
+	// Send the hello message with a key made for this handshake.
+	kemKey, err := mlkem1024.GenerateKey()
 	if err != nil {
 		return s, err
 	}
-	authPacket, err := h.sealEIP8(authMsg)
+	defer kemKey.Zeroize()
+
+	hello := &helloMsg{Version: handshakeVersion, KEMKey: kemKey.EncapsulationKey().Bytes()}
+	if _, err := rand.Read(hello.Nonce[:]); err != nil {
+		return s, err
+	}
+	h.wbuf.reset()
+	helloPacket, err := h.appendMsg(hello)
+	if err != nil {
+		return s, err
+	}
+	if _, err = conn.Write(h.wbuf.data); err != nil {
+		return s, err
+	}
+
+	// Read the ack and complete the key agreement.
+	ack := new(ackMsg)
+	ackPacket, err := h.readMsg(ack, conn)
+	if err != nil {
+		return s, err
+	}
+	if ack.Version < handshakeVersion {
+		return s, errVersion
+	}
+	secret, err := kemKey.Decapsulate(ack.Ciphertext)
+	if err != nil {
+		return s, errNoDecapsulation
+	}
+	defer clear(secret)
+	recipientKey, initiatorKey, err := handshakeKeys(secret, helloPacket, ackPacket)
 	if err != nil {
 		return s, err
 	}
 
-	if _, err = conn.Write(authPacket); err != nil {
-		return s, err
-	}
-
-	authRespMsg := new(authRespV4)
-	authRespPacket, err := h.readMsg(authRespMsg, prv, conn)
+	// Read and check the identity of the recipient. It must be the node that was
+	// dialed, and it must have signed this handshake. Only then is the local
+	// identity sent.
+	identityPacket, remote, remoteSig, err := h.readSealed(recipientKey, conn)
 	if err != nil {
 		return s, err
 	}
-	if err := h.handleAuthResp(authRespMsg); err != nil {
+	if qnode.PubkeyToID(remote) != remoteID {
+		return s, ErrUnexpectedIdentity
+	}
+	th := transcriptHash(labelRecipient, helloPacket, ackPacket, remote.Bytes())
+	if !remote.Verify(sigDomainRecipient, th, remoteSig) {
+		return s, errBadSignature
+	}
+
+	pubkey := prv.Public().Bytes()
+	th = transcriptHash(labelInitiator, helloPacket, ackPacket, identityPacket, remote.Bytes(), pubkey)
+	sig, err := prv.Sign(sigDomainInitiator, th)
+	if err != nil {
+		return s, err
+	}
+	h.wbuf.reset()
+	confirmPacket, err := h.appendSealed(initiatorKey, &identityMsg{PublicKey: pubkey, Signature: sig})
+	if err != nil {
+		return s, err
+	}
+	if _, err = conn.Write(h.wbuf.data); err != nil {
 		return s, err
 	}
 
-	return h.secrets(authPacket, authRespPacket)
+	recipientKey, initiatorKey, err = sessionKeys(secret, helloPacket, ackPacket, identityPacket, confirmPacket)
+	if err != nil {
+		return s, err
+	}
+	return Secrets{EgressKey: initiatorKey, IngressKey: recipientKey, remote: remote}, nil
 }
 
-// makeAuthMsg creates the initiator handshake message.
-func (h *handshakeState) makeAuthMsg(prv *ecdsa.PrivateKey) (*authMsgV4, error) {
-	// Generate random initiator nonce.
-	h.initNonce = make([]byte, shaLen)
-	_, err := rand.Read(h.initNonce)
-	if err != nil {
-		return nil, err
-	}
-	// Generate random keypair to for ECDH.
-	h.randomPrivKey, err = ecies.GenerateKey(rand.Reader, crypto.S256(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	// Sign known message: static-shared-secret ^ nonce
-	token, err := h.staticSharedSecret(prv)
-	if err != nil {
-		return nil, err
-	}
-	signed := xor(token, h.initNonce)
-	signature, err := crypto.Sign(signed, h.randomPrivKey.ExportECDSA())
-	if err != nil {
-		return nil, err
-	}
-
-	msg := new(authMsgV4)
-	copy(msg.Signature[:], signature)
-	copy(msg.InitiatorPubkey[:], crypto.FromECDSAPub(&prv.PublicKey)[1:])
-	copy(msg.Nonce[:], h.initNonce)
-	msg.Version = 4
-	return msg, nil
+// handshakeKeys derives the keys that protect the two identity messages. The first
+// key is the recipient's, the second the initiator's.
+func handshakeKeys(secret []byte, helloPacket, ackPacket []byte) (recipient, initiator []byte, err error) {
+	return deriveKeys(secret, transcriptHash(labelHandshake, helloPacket, ackPacket), infoHandshakeKeys)
 }
 
-func (h *handshakeState) handleAuthResp(msg *authRespV4) (err error) {
-	h.respNonce = msg.Nonce[:]
-	h.remoteRandomPub, err = importPublicKey(msg.RandomPubkey[:])
-	return err
+// sessionKeys derives the keys that protect the frames. The first key encrypts what
+// the recipient sends, the second what the initiator sends.
+func sessionKeys(secret []byte, helloPacket, ackPacket, identityPacket, confirmPacket []byte) (recipient, initiator []byte, err error) {
+	th := transcriptHash(labelSession, helloPacket, ackPacket, identityPacket, confirmPacket)
+	return deriveKeys(secret, th, infoSessionKeys)
 }
 
-func (h *handshakeState) makeAuthResp() (msg *authRespV4, err error) {
-	// Generate random nonce.
-	h.respNonce = make([]byte, shaLen)
-	if _, err = rand.Read(h.respNonce); err != nil {
-		return nil, err
+// deriveKeys derives two keys from the shared secret with HKDF-SHA-512.
+func deriveKeys(secret, salt []byte, info string) (first, second []byte, err error) {
+	kdf := hkdf.New(sha512.New, secret, salt, []byte(info))
+	keys := make([]byte, 2*keyLen)
+	if _, err := io.ReadFull(kdf, keys); err != nil {
+		return nil, nil, err
 	}
-
-	msg = new(authRespV4)
-	copy(msg.Nonce[:], h.respNonce)
-	copy(msg.RandomPubkey[:], exportPubkey(&h.randomPrivKey.PublicKey))
-	msg.Version = 4
-	return msg, nil
+	return keys[:keyLen:keyLen], keys[keyLen:], nil
 }
 
-// readMsg reads an encrypted handshake message, decoding it into msg.
-func (h *handshakeState) readMsg(msg any, prv *ecdsa.PrivateKey, r io.Reader) ([]byte, error) {
+// transcriptHash hashes the given parts of the handshake under a label. The label and
+// every part are written with their length in front, so that two different sequences
+// of parts never give the same hash input.
+func transcriptHash(label string, parts ...[]byte) []byte {
+	h := sha512.New()
+	var length [4]byte
+	write := func(b []byte) {
+		binary.BigEndian.PutUint32(length[:], uint32(len(b)))
+		h.Write(length[:])
+		h.Write(b)
+	}
+	write([]byte(label))
+	for _, part := range parts {
+		write(part)
+	}
+	return h.Sum(nil)
+}
+
+// readPacket reads one length-prefixed handshake packet. It returns a copy of the
+// whole packet, which goes into the transcript, and the packet content.
+func (h *handshakeState) readPacket(r io.Reader) (packet, content []byte, err error) {
 	h.rbuf.reset()
-	h.rbuf.grow(512)
+	h.rbuf.grow(2048)
 
 	// Read the size prefix.
 	prefix, err := h.rbuf.read(r, 2)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	size := binary.BigEndian.Uint16(prefix)
-
-	// baseProtocolMaxMsgSize = 2 * 1024
-	if size > 2048 {
-		return nil, errors.New("message too big")
+	if size > maxHandshakeMsgSize {
+		return nil, nil, errMsgTooBig
 	}
-
 	// Read the handshake packet.
-	packet, err := h.rbuf.read(r, int(size))
-	if err != nil {
-		return nil, err
+	if _, err := h.rbuf.read(r, int(size)); err != nil {
+		return nil, nil, err
 	}
-	dec, err := ecies.ImportECDSA(prv).Decrypt(packet, nil, prefix)
-	if err != nil {
-		return nil, err
-	}
-	// Can't use rlp.DecodeBytes here because it rejects
-	// trailing data (forward-compatibility).
-	s := rlp.NewStream(bytes.NewReader(dec), 0)
-	err = s.Decode(msg)
-	return h.rbuf.data[:len(prefix)+len(packet)], err
+	packet = append([]byte(nil), h.rbuf.data[:2+int(size)]...)
+	return packet, packet[2:], nil
 }
 
-// sealEIP8 encrypts a handshake message.
-func (h *handshakeState) sealEIP8(msg any) ([]byte, error) {
-	h.wbuf.reset()
+// readMsg reads a handshake message, decoding it into msg.
+func (h *handshakeState) readMsg(msg any, r io.Reader) ([]byte, error) {
+	packet, content, err := h.readPacket(r)
+	if err != nil {
+		return nil, err
+	}
+	return packet, rlp.DecodeBytes(content, msg)
+}
 
-	// Write the message plaintext.
+// readSealed reads an identity message and opens it with the given key.
+func (h *handshakeState) readSealed(key []byte, r io.Reader) (packet []byte, pubkey *nodekey.PublicKey, sig []byte, err error) {
+	packet, content, err := h.readPacket(r)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	aead, err := newAEAD(key)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// The key is used for this one message, so the nonce is constant.
+	plain, err := aead.Open(nil, make([]byte, nonceSize), content, nil)
+	if err != nil {
+		return nil, nil, nil, errBadIdentity
+	}
+	var msg identityMsg
+	if err := rlp.DecodeBytes(plain, &msg); err != nil {
+		return nil, nil, nil, err
+	}
+	pubkey, err = nodekey.ParsePublicKey(msg.PublicKey)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("invalid public key in identity message: %v", err)
+	}
+	return packet, pubkey, msg.Signature, nil
+}
+
+// appendMsg appends a handshake message to the write buffer and returns a copy of the
+// packet.
+func (h *handshakeState) appendMsg(msg any) ([]byte, error) {
+	offset := len(h.wbuf.data)
+	h.wbuf.appendZero(2)
 	if err := rlp.Encode(&h.wbuf, msg); err != nil {
 		return nil, err
 	}
-	// Pad with random amount of data. the amount needs to be at least 100 bytes to make
-	// the message distinguishable from pre-EIP-8 handshakes.
-	h.wbuf.appendZero(mrand.Intn(100) + 100)
-
-	prefix := make([]byte, 2)
-	binary.BigEndian.PutUint16(prefix, uint16(len(h.wbuf.data)+eciesOverhead))
-
-	enc, err := ecies.Encrypt(rand.Reader, h.remote, h.wbuf.data, nil, prefix)
-	return append(prefix, enc...), err
+	return h.finishPacket(offset)
 }
 
-// importPublicKey unmarshals 512 bit public keys.
-func importPublicKey(pubKey []byte) (*ecies.PublicKey, error) {
-	var pubKey65 []byte
-	switch len(pubKey) {
-	case 64:
-		// add 'uncompressed key' flag
-		pubKey65 = append([]byte{0x04}, pubKey...)
-	case 65:
-		pubKey65 = pubKey
-	default:
-		return nil, fmt.Errorf("invalid public key length %v (expect 64/65)", len(pubKey))
-	}
-	// TODO: fewer pointless conversions
-	pub, err := crypto.UnmarshalPubkey(pubKey65)
+// appendSealed appends an identity message, sealed with the given key, to the write
+// buffer and returns a copy of the packet.
+func (h *handshakeState) appendSealed(key []byte, msg *identityMsg) ([]byte, error) {
+	plain, err := rlp.EncodeToBytes(msg)
 	if err != nil {
 		return nil, err
 	}
-	return ecies.ImportECDSAPublic(pub), nil
+	aead, err := newAEAD(key)
+	if err != nil {
+		return nil, err
+	}
+	offset := len(h.wbuf.data)
+	h.wbuf.appendZero(2)
+	// The key is used for this one message, so the nonce is constant.
+	h.wbuf.data = aead.Seal(h.wbuf.data, make([]byte, nonceSize), plain, nil)
+	return h.finishPacket(offset)
 }
 
-func exportPubkey(pub *ecies.PublicKey) []byte {
-	if pub == nil {
-		panic("nil pubkey")
+// finishPacket fills in the size prefix of the packet that starts at offset.
+func (h *handshakeState) finishPacket(offset int) ([]byte, error) {
+	size := len(h.wbuf.data) - offset - 2
+	if size > maxHandshakeMsgSize {
+		return nil, errMsgTooBig
 	}
-	if curve, ok := pub.Curve.(crypto.EllipticCurve); ok {
-		return curve.Marshal(pub.X, pub.Y)[1:]
-	}
-	return []byte{}
-}
-
-func xor(one, other []byte) (xor []byte) {
-	xor = make([]byte, len(one))
-	subtle.XORBytes(xor, one, other)
-	return xor
+	binary.BigEndian.PutUint16(h.wbuf.data[offset:], uint16(size))
+	return append([]byte(nil), h.wbuf.data[offset:]...), nil
 }

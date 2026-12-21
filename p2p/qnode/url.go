@@ -17,8 +17,6 @@
 package qnode
 
 import (
-	"crypto/ecdsa"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -26,8 +24,6 @@ import (
 	"regexp"
 	"strconv"
 
-	"github.com/theQRL/go-qrl/common/math"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/p2p/qnr"
 )
 
@@ -36,21 +32,25 @@ var (
 	lookupIPFunc      = net.LookupIP
 )
 
-// MustParseV4 parses a node URL. It panics if the URL is not valid.
-func MustParseV4(rawurl string) *Node {
-	n, err := ParseV4(rawurl)
+// MustParseURL parses a node URL. It panics if the URL is not valid.
+func MustParseURL(rawurl string) *Node {
+	n, err := ParseURL(rawurl)
 	if err != nil {
 		panic("invalid node URL: " + err.Error())
 	}
 	return n
 }
 
-// ParseV4 parses a node URL.
+// ParseURL parses a node URL.
+//
+// A node URL names a node by its ID, which is the hash of the node's public key. The
+// URL does not carry the key itself: whoever connects to the node receives the key from
+// it and checks that it hashes to the ID.
 //
 // There are two basic forms of node URLs:
 //
-//   - incomplete nodes, which only have the public key (node ID)
-//   - complete nodes, which contain the public key and IP/Port information
+//   - incomplete nodes, which only have the node ID
+//   - complete nodes, which contain the node ID and IP/Port information
 //
 // For incomplete nodes, the designator must look like one of these
 //
@@ -69,20 +69,23 @@ func MustParseV4(rawurl string) *Node {
 // and UDP discovery port 30301.
 //
 //	qnode://<hex node id>@10.3.58.6:30303?discport=30301
-func ParseV4(rawurl string) (*Node, error) {
+func ParseURL(rawurl string) (*Node, error) {
 	if m := incompleteNodeURL.FindStringSubmatch(rawurl); m != nil {
-		id, err := parsePubkey(m[1])
+		id, err := ParseID(m[1])
 		if err != nil {
-			return nil, fmt.Errorf("invalid public key (%v)", err)
+			return nil, fmt.Errorf("invalid node ID (%v)", err)
 		}
-		return NewV4(id, nil, 0, 0), nil
+		return NewUnsigned(id, nil, 0, 0), nil
 	}
 	return parseComplete(rawurl)
 }
 
-// NewV4 creates a node from discovery v4 node information. The record
-// contained in the node has a zero-length signature.
-func NewV4(pubkey *ecdsa.PublicKey, ip net.IP, tcp, udp int) *Node {
+// NewUnsigned creates a node from its ID and endpoint information, as given in a node
+// URL or learned from another node. The record contained in the node has no identity
+// scheme, no key and a zero-length signature: nothing in it is vouched for by the node
+// it names. Connecting to the node is what establishes that the node behind the
+// endpoint holds the key the ID was derived from.
+func NewUnsigned(id ID, ip net.IP, tcp, udp int) *Node {
 	var r qnr.Record
 	if len(ip) > 0 {
 		r.Set(qnr.IP(ip))
@@ -93,23 +96,20 @@ func NewV4(pubkey *ecdsa.PublicKey, ip net.IP, tcp, udp int) *Node {
 	if tcp != 0 {
 		r.Set(qnr.TCP(tcp))
 	}
-	signV4Compat(&r, pubkey)
-	n, err := New(v4CompatID{}, &r)
-	if err != nil {
+	if err := r.SetSig(unsignedID{}, []byte{}); err != nil {
 		panic(err)
 	}
-	return n
+	return &Node{r: r, id: id}
 }
 
-// isNewV4 returns true for nodes created by NewV4.
-func isNewV4(n *Node) bool {
-	var k s256raw
-	return n.r.IdentityScheme() == "" && n.r.Load(&k) == nil && len(n.r.Signature()) == 0
+// isUnsigned returns true for nodes created by NewUnsigned.
+func isUnsigned(n *Node) bool {
+	return n.r.IdentityScheme() == "" && len(n.r.Signature()) == 0
 }
 
 func parseComplete(rawurl string) (*Node, error) {
 	var (
-		id               *ecdsa.PublicKey
+		id               ID
 		tcpPort, udpPort uint64
 	)
 	u, err := url.Parse(rawurl)
@@ -123,8 +123,8 @@ func parseComplete(rawurl string) (*Node, error) {
 	if u.User == nil {
 		return nil, errors.New("does not contain node ID")
 	}
-	if id, err = parsePubkey(u.User.String()); err != nil {
-		return nil, fmt.Errorf("invalid public key (%v)", err)
+	if id, err = ParseID(u.User.String()); err != nil {
+		return nil, fmt.Errorf("invalid node ID (%v)", err)
 	}
 	// Parse the IP address.
 	ip := net.ParseIP(u.Hostname())
@@ -151,35 +151,12 @@ func parseComplete(rawurl string) (*Node, error) {
 			return nil, errors.New("invalid discport in query")
 		}
 	}
-	return NewV4(id, ip, int(tcpPort), int(udpPort)), nil
+	return NewUnsigned(id, ip, int(tcpPort), int(udpPort)), nil
 }
 
-// parsePubkey parses a hex-encoded secp256k1 public key.
-func parsePubkey(in string) (*ecdsa.PublicKey, error) {
-	b, err := hex.DecodeString(in)
-	if err != nil {
-		return nil, err
-	} else if len(b) != 64 {
-		return nil, fmt.Errorf("wrong length, want %d hex chars", 128)
-	}
-	b = append([]byte{0x4}, b...)
-	return crypto.UnmarshalPubkey(b)
-}
-
-func (n *Node) URLv4() string {
-	var (
-		scheme qnr.ID
-		nodeid string
-		key    ecdsa.PublicKey
-	)
-	n.Load(&scheme)
-	n.Load((*Secp256k1)(&key))
-	switch {
-	case scheme == "v4" || key != ecdsa.PublicKey{}:
-		nodeid = fmt.Sprintf("%x", crypto.FromECDSAPub(&key)[1:])
-	default:
-		nodeid = fmt.Sprintf("%s.%x", scheme, n.id[:])
-	}
+// URL returns the node URL of n. See ParseURL for the format.
+func (n *Node) URL() string {
+	nodeid := fmt.Sprintf("%x", n.id[:])
 	u := url.URL{Scheme: "qnode"}
 	if n.Incomplete() {
 		u.Host = nodeid
@@ -192,12 +169,4 @@ func (n *Node) URLv4() string {
 		}
 	}
 	return u.String()
-}
-
-// PubkeyToIDV4 derives the v4 node address from the given public key.
-func PubkeyToIDV4(key *ecdsa.PublicKey) ID {
-	e := make([]byte, 64)
-	math.ReadBits(key.X, e[:len(e)/2])
-	math.ReadBits(key.Y, e[len(e)/2:])
-	return ID(crypto.Keccak256Hash(e))
 }

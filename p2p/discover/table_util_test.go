@@ -18,16 +18,17 @@ package discover
 
 import (
 	"bytes"
-	"crypto/ecdsa"
-	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand"
 	"net"
 	"slices"
 	"sync"
+	"time"
 
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
+	"github.com/theQRL/go-qrl/p2p/discover/v5wire"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/p2p/qnr"
 )
@@ -65,12 +66,13 @@ func nodesAtDistance(base qnode.ID, ld int, n int) []*qnode.Node {
 	return results
 }
 
-func nodesToRecords(nodes []*qnode.Node) []*qnr.Record {
-	records := make([]*qnr.Record, len(nodes))
-	for i := range nodes {
-		records[i] = nodes[i].Record()
+// nodesToEntries creates the entries of a NODES response for the given nodes.
+func nodesToEntries(nodes []*qnode.Node) []*v5wire.NodeEntry {
+	entries := make([]*v5wire.NodeEntry, len(nodes))
+	for i, n := range nodes {
+		entries[i] = &v5wire.NodeEntry{ID: n.ID(), IP: n.IP(), UDP: uint16(n.UDP()), TCP: uint16(n.TCP()), Seq: n.Seq()}
 	}
-	return records
+	return entries
 }
 
 // idAtDistance returns a random hash such that qnode.LogDist(a, b) == n
@@ -139,7 +141,7 @@ func newPingRecorder() *pingRecorder {
 }
 
 // updateRecord updates a node record. Future calls to ping and
-// RequestQNR will return this record.
+// requestRecord will return this record.
 func (t *pingRecorder) updateRecord(n *qnode.Node) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -166,8 +168,8 @@ func (t *pingRecorder) ping(n *qnode.Node) (seq uint64, err error) {
 	return seq, nil
 }
 
-// RequestQNR simulates a QNR request.
-func (t *pingRecorder) RequestQNR(n *qnode.Node) (*qnode.Node, error) {
+// requestRecord simulates a QNR request.
+func (t *pingRecorder) requestRecord(n *qnode.Node, seq uint64) (*qnode.Node, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
@@ -231,28 +233,105 @@ func sortedByDistanceTo(distbase qnode.ID, slice []*node) bool {
 	})
 }
 
-// hexEncPrivkey decodes h as a private key.
-func hexEncPrivkey(h string) *ecdsa.PrivateKey {
-	b, err := hex.DecodeString(h)
+func newkey() *nodekey.PrivateKey {
+	key, err := nodekey.GenerateKey()
 	if err != nil {
-		panic(err)
+		panic("couldn't generate key: " + err.Error())
 	}
-	key, err := crypto.ToECDSA(b)
+	return key
+}
+
+// hexSeedKey creates the node key of the given seed.
+func hexSeedKey(h string) *nodekey.PrivateKey {
+	key, err := nodekey.HexToKey(h)
 	if err != nil {
 		panic(err)
 	}
 	return key
 }
 
-// hexEncPubkey decodes h as a public key.
-func hexEncPubkey(h string) (ret encPubkey) {
-	b, err := hex.DecodeString(h)
-	if err != nil {
-		panic(err)
+// dgramPipe is a fake UDP socket. It queues all sent datagrams.
+type dgramPipe struct {
+	mu      *sync.Mutex
+	cond    *sync.Cond
+	closing chan struct{}
+	closed  bool
+	queue   []dgram
+}
+
+type dgram struct {
+	to   net.UDPAddr
+	data []byte
+}
+
+func newpipe() *dgramPipe {
+	mu := new(sync.Mutex)
+	return &dgramPipe{
+		closing: make(chan struct{}),
+		cond:    &sync.Cond{L: mu},
+		mu:      mu,
 	}
-	if len(b) != len(ret) {
-		panic("invalid length")
+}
+
+// WriteToUDP queues a datagram.
+func (c *dgramPipe) WriteToUDP(b []byte, to *net.UDPAddr) (n int, err error) {
+	msg := make([]byte, len(b))
+	copy(msg, b)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return 0, errors.New("closed")
 	}
-	copy(ret[:], b)
-	return ret
+	c.queue = append(c.queue, dgram{*to, msg})
+	c.cond.Signal()
+	return len(b), nil
+}
+
+// ReadFromUDP just hangs until the pipe is closed.
+func (c *dgramPipe) ReadFromUDP(b []byte) (n int, addr *net.UDPAddr, err error) {
+	<-c.closing
+	return 0, nil, io.EOF
+}
+
+func (c *dgramPipe) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.closed {
+		close(c.closing)
+		c.closed = true
+	}
+	c.cond.Broadcast()
+	return nil
+}
+
+func (c *dgramPipe) LocalAddr() net.Addr {
+	return &net.UDPAddr{IP: net.IP{3, 3, 3, 3}, Port: 5}
+}
+
+func (c *dgramPipe) receive() (dgram, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	var timedOut bool
+	timer := time.AfterFunc(3*time.Second, func() {
+		c.mu.Lock()
+		timedOut = true
+		c.mu.Unlock()
+		c.cond.Broadcast()
+	})
+	defer timer.Stop()
+
+	for len(c.queue) == 0 && !c.closed && !timedOut {
+		c.cond.Wait()
+	}
+	if c.closed {
+		return dgram{}, errClosed
+	}
+	if timedOut {
+		return dgram{}, errTimeout
+	}
+	p := c.queue[0]
+	copy(c.queue, c.queue[1:])
+	c.queue = c.queue[:len(c.queue)-1]
+	return p, nil
 }

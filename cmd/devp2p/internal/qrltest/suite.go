@@ -23,7 +23,7 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/core/types"
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/internal/utesting"
 	"github.com/theQRL/go-qrl/p2p"
 	"github.com/theQRL/go-qrl/p2p/qnode"
@@ -452,8 +452,9 @@ func (s *Suite) TestMaliciousHandshake(t *utesting.T) {
 
 	// Write hello to client.
 	var (
-		key, _  = crypto.GenerateKey()
-		pub0    = crypto.FromECDSAPub(&key.PublicKey)[1:]
+		key, _  = nodekey.GenerateKey()
+		id      = qnode.PubkeyToID(key.Public())
+		pub0    = id[:]
 		version = qrl.ProtocolVersions[0]
 	)
 	handshakes := []*protoHandshake{

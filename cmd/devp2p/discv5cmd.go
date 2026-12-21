@@ -19,22 +19,30 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/theQRL/go-qrl/cmd/devp2p/internal/v5test"
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/discover"
+	"github.com/theQRL/go-qrl/p2p/qnode"
+	"github.com/theQRL/go-qrl/params"
 	"github.com/urfave/cli/v2"
 )
 
 var (
 	discv5Command = &cli.Command{
 		Name:  "discv5",
-		Usage: "Node Discovery v5 tools",
+		Usage: "Node Discovery tools",
 		Subcommands: []*cli.Command{
 			discv5PingCommand,
+			discv5RequestRecordCommand,
 			discv5ResolveCommand,
+			discv5ResolveJSONCommand,
 			discv5CrawlCommand,
 			discv5TestCommand,
 			discv5ListenCommand,
@@ -46,11 +54,25 @@ var (
 		Action: discv5Ping,
 		Flags:  discoveryNodeFlags,
 	}
+	discv5RequestRecordCommand = &cli.Command{
+		Name:      "requestqnr",
+		Usage:     "Requests the node record of a node",
+		Action:    discv5RequestRecord,
+		ArgsUsage: "<node>",
+		Flags:     discoveryNodeFlags,
+	}
 	discv5ResolveCommand = &cli.Command{
 		Name:   "resolve",
 		Usage:  "Finds a node in the DHT",
 		Action: discv5Resolve,
 		Flags:  discoveryNodeFlags,
+	}
+	discv5ResolveJSONCommand = &cli.Command{
+		Name:      "resolve-json",
+		Usage:     "Re-resolves nodes in a nodes.json file",
+		Action:    discv5ResolveJSON,
+		Flags:     discoveryNodeFlags,
+		ArgsUsage: "<nodes.json file>",
 	}
 	discv5CrawlCommand = &cli.Command{
 		Name:   "crawl",
@@ -80,6 +102,47 @@ var (
 	}
 )
 
+var (
+	bootnodesFlag = &cli.StringFlag{
+		Name:  "bootnodes",
+		Usage: "Comma separated nodes used for bootstrapping",
+	}
+	nodekeyFlag = &cli.StringFlag{
+		Name:  "nodekey",
+		Usage: "Hex-encoded node key",
+	}
+	nodedbFlag = &cli.StringFlag{
+		Name:  "nodedb",
+		Usage: "Nodes database location",
+	}
+	listenAddrFlag = &cli.StringFlag{
+		Name:  "addr",
+		Usage: "Listening address",
+	}
+	extAddrFlag = &cli.StringFlag{
+		Name:  "extaddr",
+		Usage: "UDP endpoint announced in QNR. You can provide a bare IP address or IP:port as the value of this flag. Provide a comma-separated pair to announce both an IPv4 and an IPv6 endpoint.",
+	}
+	crawlTimeoutFlag = &cli.DurationFlag{
+		Name:  "timeout",
+		Usage: "Time limit for the crawl.",
+		Value: 30 * time.Minute,
+	}
+	crawlParallelismFlag = &cli.IntFlag{
+		Name:  "parallel",
+		Usage: "How many parallel discoveries to attempt.",
+		Value: 16,
+	}
+)
+
+var discoveryNodeFlags = []cli.Flag{
+	bootnodesFlag,
+	nodekeyFlag,
+	nodedbFlag,
+	listenAddrFlag,
+	extAddrFlag,
+}
+
 func discv5Ping(ctx *cli.Context) error {
 	n := getNodeArg(ctx)
 	disc, _ := startV5(ctx)
@@ -89,12 +152,59 @@ func discv5Ping(ctx *cli.Context) error {
 	return nil
 }
 
+func discv5RequestRecord(ctx *cli.Context) error {
+	n := getNodeArg(ctx)
+	disc, _ := startV5(ctx)
+	defer disc.Close()
+
+	respN, err := disc.RequestQNR(n)
+	if err != nil {
+		return fmt.Errorf("can't retrieve record: %v", err)
+	}
+	fmt.Println(respN.String())
+	return nil
+}
+
 func discv5Resolve(ctx *cli.Context) error {
 	n := getNodeArg(ctx)
 	disc, _ := startV5(ctx)
 	defer disc.Close()
 
 	fmt.Println(disc.Resolve(n))
+	return nil
+}
+
+func discv5ResolveJSON(ctx *cli.Context) error {
+	if ctx.NArg() < 1 {
+		return errors.New("need nodes file as argument")
+	}
+	nodesFile := ctx.Args().Get(0)
+	inputSet := make(nodeSet)
+	if common.FileExist(nodesFile) {
+		inputSet = loadNodesJSON(nodesFile)
+	}
+
+	// Add extra nodes from command line arguments. They are added to the input
+	// set so they count as crawl input even when the nodes file doesn't exist
+	// yet and no bootnodes are configured.
+	for i := 1; i < ctx.NArg(); i++ {
+		n, err := parseNode(ctx.Args().Get(i))
+		if err != nil {
+			exit(err)
+		}
+		inputSet.add(n)
+	}
+
+	disc, config := startV5(ctx)
+	defer disc.Close()
+
+	c, err := newCrawler(inputSet, config.Bootnodes, disc)
+	if err != nil {
+		return err
+	}
+	c.revalidateInterval = 0
+	output := c.run(0, 1)
+	writeNodesJSON(nodesFile, output)
 	return nil
 }
 
@@ -148,4 +258,140 @@ func startV5(ctx *cli.Context) (*discover.UDPv5, discover.Config) {
 		exit(err)
 	}
 	return disc, config
+}
+
+func makeDiscoveryConfig(ctx *cli.Context) (*qnode.LocalNode, discover.Config) {
+	var cfg discover.Config
+
+	if ctx.IsSet(nodekeyFlag.Name) {
+		key, err := nodekey.HexToKey(ctx.String(nodekeyFlag.Name))
+		if err != nil {
+			exit(fmt.Errorf("-%s: %v", nodekeyFlag.Name, err))
+		}
+		cfg.PrivateKey = key
+	} else {
+		key, err := nodekey.GenerateKey()
+		if err != nil {
+			exit(err)
+		}
+		cfg.PrivateKey = key
+	}
+
+	if commandHasFlag(ctx, bootnodesFlag) {
+		bn, err := parseBootnodes(ctx)
+		if err != nil {
+			exit(err)
+		}
+		cfg.Bootnodes = bn
+	}
+
+	dbpath := ctx.String(nodedbFlag.Name)
+	db, err := qnode.OpenDB(dbpath)
+	if err != nil {
+		exit(err)
+	}
+	ln := qnode.NewLocalNode(db, cfg.PrivateKey)
+	return ln, cfg
+}
+
+func parseExtAddr(spec string) (ip net.IP, port int, ok bool) {
+	ip = net.ParseIP(spec)
+	if ip != nil {
+		return ip, 0, true
+	}
+	host, portstr, err := net.SplitHostPort(spec)
+	if err != nil {
+		return nil, 0, false
+	}
+	ip = net.ParseIP(host)
+	if ip == nil {
+		return nil, 0, false
+	}
+	port, err = strconv.Atoi(portstr)
+	if err != nil {
+		return nil, 0, false
+	}
+	return ip, port, true
+}
+
+func listen(ctx *cli.Context, ln *qnode.LocalNode) *net.UDPConn {
+	addr := ctx.String(listenAddrFlag.Name)
+	extAddr := ctx.String(extAddrFlag.Name)
+	var (
+		socket net.PacketConn
+		err    error
+	)
+	if addr == "" {
+		// Dual-stack socket, falling back to IPv4-only where IPv6 is unavailable.
+		if socket, err = net.ListenPacket("udp", "[::]:0"); err != nil {
+			socket, err = net.ListenPacket("udp", "0.0.0.0:0")
+		}
+	} else {
+		socket, err = net.ListenPacket("udp", addr)
+	}
+	if err != nil {
+		exit(err)
+	}
+
+	// Configure the QNR endpoint from the listener address, but only without an
+	// explicit -extaddr: otherwise we'd announce a fallback IP for an address
+	// family the user didn't specify (e.g. loopback IPv4 on an IPv6-only node).
+	usocket := socket.(*net.UDPConn)
+	uaddr := socket.LocalAddr().(*net.UDPAddr)
+	if extAddr == "" {
+		if uaddr.IP.IsUnspecified() {
+			ln.SetFallbackIP(net.IP{127, 0, 0, 1})
+		} else {
+			ln.SetFallbackIP(uaddr.IP)
+		}
+	}
+	ln.SetFallbackUDP(uaddr.Port)
+
+	// Override with explicit -extaddr address(es). A static IP is set per family,
+	// and all specs share one UDP port because the node has a single socket.
+	if extAddr != "" {
+		var extPort int
+		for spec := range strings.SplitSeq(extAddr, ",") {
+			spec = strings.TrimSpace(spec)
+			if spec == "" {
+				continue
+			}
+			ip, port, ok := parseExtAddr(spec)
+			if !ok {
+				exit(fmt.Errorf("-%s: invalid external address %q", extAddrFlag.Name, spec))
+			}
+			ln.SetStaticIP(ip)
+			if port != 0 {
+				if extPort != 0 && port != extPort {
+					exit(fmt.Errorf("-%s: all addresses must announce the same UDP port, got %d and %d", extAddrFlag.Name, extPort, port))
+				}
+				extPort = port
+			}
+		}
+		if extPort != 0 {
+			ln.SetFallbackUDP(extPort)
+		}
+	}
+
+	return usocket
+}
+
+func parseBootnodes(ctx *cli.Context) ([]*qnode.Node, error) {
+	s := params.MainnetBootnodes
+	if ctx.IsSet(bootnodesFlag.Name) {
+		input := ctx.String(bootnodesFlag.Name)
+		if input == "" {
+			return nil, nil
+		}
+		s = strings.Split(input, ",")
+	}
+	nodes := make([]*qnode.Node, len(s))
+	var err error
+	for i, record := range s {
+		nodes[i], err = parseNode(record)
+		if err != nil {
+			return nil, fmt.Errorf("invalid bootstrap node: %v", err)
+		}
+	}
+	return nodes, nil
 }

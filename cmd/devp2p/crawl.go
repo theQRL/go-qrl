@@ -192,7 +192,7 @@ func (c *crawler) updateNode(n *qnode.Node) int {
 	node.LastCheck = truncNow()
 	if nn, err := c.disc.RequestQNR(n); err != nil {
 		if node.Score == 0 {
-			// Node doesn't implement EIP-868.
+			// Node has never responded.
 			log.Debug("Skipping node", "id", n.ID())
 			return nodeSkipIncompat
 		}

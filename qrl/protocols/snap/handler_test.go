@@ -20,6 +20,8 @@ import (
 	"bytes"
 	"errors"
 	"math/big"
+	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -29,7 +31,10 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p"
+	"github.com/theQRL/go-qrl/p2p/qnode"
+	"github.com/theQRL/go-qrl/p2p/qnr"
 	"github.com/theQRL/go-qrl/p2p/tracker"
 	"github.com/theQRL/go-qrl/params"
 )
@@ -197,5 +202,46 @@ func TestServiceGetStorageRangesQueryLimits(t *testing.T) {
 	expiredStart := time.Now().Add(-maxStorageRangeTimeSpent)
 	if slots, proofs := serviceGetStorageRangesQuery(chain, makeRequest(0), expiredStart); len(slots) != 0 || len(proofs) != 0 {
 		t.Fatalf("storage served after time budget expired: slots=%d proofs=%d", len(slots), len(proofs))
+	}
+}
+
+// Tests which nodes of the discovery iterator are dial candidates. A node which comes
+// with its record must advertise snap in it. A node of a node list comes without a
+// record and is a candidate as the list names it.
+func TestDialCandidates(t *testing.T) {
+	t.Parallel()
+
+	signed := func(entries ...qnr.Entry) *qnode.Node {
+		key, err := nodekey.GenerateKey()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r qnr.Record
+		r.Set(qnr.IP{203, 0, 113, 1})
+		r.Set(qnr.TCP(30303))
+		for _, e := range entries {
+			r.Set(e)
+		}
+		if err := qnode.Sign(&r, key); err != nil {
+			t.Fatal(err)
+		}
+		n, err := qnode.New(qnode.ValidSchemes, &r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	var (
+		withSnap    = signed(&qnrEntry{})
+		withoutSnap = signed()
+		listed      = qnode.NewUnsigned(qnode.ID{1}, net.IP{203, 0, 113, 2}, 30303, 30303)
+	)
+	protos := MakeProtocols(nil, qnode.IterNodes([]*qnode.Node{withSnap, withoutSnap, listed}))
+	var got []qnode.ID
+	for it := protos[0].DialCandidates; it.Next(); {
+		got = append(got, it.Node().ID())
+	}
+	if want := []qnode.ID{withSnap.ID(), listed.ID()}; !slices.Equal(got, want) {
+		t.Fatalf("wrong dial candidates %v, want %v", got, want)
 	}
 }

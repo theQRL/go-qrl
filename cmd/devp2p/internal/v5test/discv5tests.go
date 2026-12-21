@@ -27,7 +27,6 @@ import (
 	"github.com/theQRL/go-qrl/p2p/discover/v5wire"
 	"github.com/theQRL/go-qrl/p2p/netutil"
 	"github.com/theQRL/go-qrl/p2p/qnode"
-	"github.com/theQRL/go-qrl/p2p/qnr"
 )
 
 // Suite is the discv5 test suite.
@@ -54,6 +53,7 @@ func (s *Suite) AllTests() []utesting.Test {
 		{Name: "PingLargeRequestID", Fn: s.TestPingLargeRequestID},
 		{Name: "PingMultiIP", Fn: s.TestPingMultiIP},
 		{Name: "HandshakeResend", Fn: s.TestHandshakeResend},
+		{Name: "RecordRequest", Fn: s.TestRecordRequest},
 		{Name: "TalkRequest", Fn: s.TestTalkRequest},
 		{Name: "FindnodeWrongIP", Fn: s.TestFindnodeWrongIP},
 		{Name: "FindnodeHandshake", Fn: s.TestFindnodeHandshake},
@@ -135,8 +135,9 @@ the attempt from a different IP.`)
 		t.Fatalf("remote responded to PING from %v for session on IP %v", laddr(l2).IP, laddr(l1).IP)
 	case *v5wire.Whoareyou:
 		t.Logf("got WHOAREYOU for new session as expected")
-		resp.Node = s.Dest
-		conn.write(l2, ping2, resp)
+		if err := conn.handshake(l2, ping2, resp, conn.remoteAddr); err != nil {
+			t.Fatal(err)
+		}
 	default:
 		t.Fatal("expected WHOAREYOU, got", resp)
 	}
@@ -195,6 +196,57 @@ func (s *Suite) TestHandshakeResend(t *utesting.T) {
 		resp.Node = conn.remote
 	default:
 		t.Fatal("expected WHOAREYOU, got", resp)
+	}
+}
+
+func (s *Suite) TestRecordRequest(t *utesting.T) {
+	t.Log(`This test answers a WHOAREYOU challenge with a request for the node record, which is
+what a node does when it doesn't have the record of the challenger. The remote node should
+send its record in fragments. It should not answer a second request for the same challenge.`)
+
+	conn, l1 := s.listen1(t)
+	defer conn.close()
+
+	ping := &v5wire.Ping{ReqID: conn.nextReqID()}
+	nonce := conn.write(l1, ping, nil)
+	resp, from := conn.readFrom(l1)
+	challenge, ok := resp.(*v5wire.Whoareyou)
+	if !ok {
+		t.Fatal("expected WHOAREYOU, got", resp)
+	}
+	if challenge.Nonce != nonce {
+		t.Fatalf("wrong nonce %x in WHOAREYOU (want %x)", challenge.Nonce[:], nonce[:])
+	}
+
+	// Request the record.
+	n, err := conn.requestRecord(l1, challenge, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("got RECORD with valid record of the node, seq %d", n.Seq())
+
+	// Request it again.
+	conn.writeTo(l1, &v5wire.RecordRequest{}, challenge, from)
+	switch resp := conn.read(l1).(type) {
+	case *v5wire.Record:
+		t.Fatal("remote sent its record twice for one challenge")
+	case *readError:
+		if !netutil.IsTimeout(resp.err) {
+			t.Fatal(resp)
+		}
+	default:
+		t.Fatal("unexpected response to second record request:", resp)
+	}
+
+	// The challenge can still be answered.
+	conn.remote = n
+	challenge.Node = n
+	conn.writeTo(l1, ping, challenge, from)
+	switch resp := conn.read(l1).(type) {
+	case *v5wire.Pong:
+		checkPong(t, resp, ping, l1)
+	default:
+		t.Fatal("expected PONG, got", resp)
 	}
 }
 
@@ -278,8 +330,9 @@ func (s *Suite) TestFindnodeHandshake(t *utesting.T) {
 		t.Fatalf("wrong nonce %x in WHOAREYOU (want %x)", challenge.Nonce[:], nonce[:])
 	}
 
-	challenge.Node = conn.remote
-	conn.writeTo(l1, req, challenge, from)
+	if err := conn.handshake(l1, req, challenge, from); err != nil {
+		t.Fatal(err)
+	}
 
 	for {
 		resp, from := conn.readFrom(l1)
@@ -338,10 +391,17 @@ The remote node should neither contact the injected node nor return it from late
 	defer fakeConn.close()
 	fakeConn.setEndpoint(fakeL)
 
+	fake := fakeConn.localNode.Node()
 	unsolicited := &v5wire.Nodes{
 		ReqID:     injectConn.nextReqID(),
 		RespCount: 1,
-		Nodes:     []*qnr.Record{fakeConn.localNode.Node().Record()},
+		Nodes: []*v5wire.NodeEntry{{
+			ID:  fake.ID(),
+			IP:  fake.IP(),
+			UDP: uint16(fake.UDP()),
+			TCP: uint16(fake.TCP()),
+			Seq: fake.Seq(),
+		}},
 	}
 	t.Log("sending unsolicited NODES response with injected node")
 	injectConn.write(injectL, unsolicited, nil)

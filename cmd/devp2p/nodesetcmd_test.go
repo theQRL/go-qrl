@@ -19,7 +19,7 @@ package main
 import (
 	"testing"
 
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/p2p/qnr"
 )
@@ -35,11 +35,11 @@ func TestDialableFilter(t *testing.T) {
 		for _, e := range entries {
 			r.Set(e)
 		}
-		key, err := crypto.GenerateKey()
+		key, err := nodekey.GenerateKey()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := qnode.SignV4(r, key); err != nil {
+		if err := qnode.Sign(r, key); err != nil {
 			t.Fatal(err)
 		}
 		n, err := qnode.New(qnode.ValidSchemes, r)

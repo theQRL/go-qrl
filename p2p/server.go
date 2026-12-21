@@ -20,7 +20,6 @@ package p2p
 import (
 	"bytes"
 	"cmp"
-	"crypto/ecdsa"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -32,7 +31,7 @@ import (
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/mclock"
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/p2p/discover"
@@ -77,8 +76,8 @@ func (e *protoHandshakeError) Unwrap() error { return e.err }
 
 // Config holds Server options.
 type Config struct {
-	// This field must be set to a valid secp256k1 private key.
-	PrivateKey *ecdsa.PrivateKey `toml:"-"`
+	// This field must be set to a valid node key.
+	PrivateKey *nodekey.PrivateKey `toml:"-"`
 
 	// MaxPeers is the maximum number of peers that can be
 	// connected. It must be greater than zero.
@@ -98,24 +97,12 @@ type Config struct {
 	// Disabling is useful for protocol debugging (manual topology).
 	NoDiscovery bool
 
-	// DiscoveryV4 specifies whether V4 discovery should be started.
-	DiscoveryV4 bool `toml:",omitempty"`
-
-	// DiscoveryV5 specifies whether the new topic-discovery based V5 discovery
-	// protocol should be started or not.
-	DiscoveryV5 bool `toml:",omitempty"`
-
 	// Name sets the node name of this server.
 	Name string `toml:"-"`
 
 	// BootstrapNodes are used to establish connectivity
 	// with the rest of the network.
 	BootstrapNodes []*qnode.Node
-
-	// BootstrapNodesV5 are used to establish connectivity
-	// with the rest of the network using the V5 discovery
-	// protocol.
-	BootstrapNodesV5 []*qnode.Node `toml:",omitempty"`
 
 	// Static nodes are used as pre-configured connections which are always
 	// maintained and re-connected on disconnects.
@@ -180,7 +167,7 @@ type Server struct {
 
 	// Hooks for testing. These are useful because we can inhibit
 	// the whole protocol stack.
-	newTransport func(net.Conn, *ecdsa.PublicKey) transport
+	newTransport func(net.Conn, *qnode.ID) transport
 	newPeerHook  func(*Peer)
 	listenFunc   func(network, addr string) (net.Listener, error)
 
@@ -195,7 +182,6 @@ type Server struct {
 
 	nodedb    *qnode.DB
 	localnode *qnode.LocalNode
-	ntab      *discover.UDPv4
 	DiscV5    *discover.UDPv5
 	discmix   *qnode.FairMix
 	dialsched *dialScheduler
@@ -248,7 +234,7 @@ type conn struct {
 
 type transport interface {
 	// The two handshakes.
-	doEncHandshake(prv *ecdsa.PrivateKey) (*ecdsa.PublicKey, error)
+	doEncHandshake(prv *nodekey.PrivateKey) (*nodekey.PublicKey, error)
 	doProtoHandshake(our *protoHandshake) (*protoHandshake, error)
 	// The MsgReadWriter can only be used after the encryption
 	// handshake has completed. The code uses conn.id to track this
@@ -400,7 +386,7 @@ func (srv *Server) Self() *qnode.Node {
 	srv.lock.Unlock()
 
 	if ln == nil {
-		return qnode.NewV4(&srv.PrivateKey.PublicKey, net.ParseIP("0.0.0.0"), 0, 0)
+		return qnode.NewUnsigned(qnode.PubkeyToID(srv.PrivateKey.Public()), net.ParseIP("0.0.0.0"), 0, 0)
 	}
 	return ln.Node()
 }
@@ -421,29 +407,6 @@ func (srv *Server) Stop() {
 	close(srv.quit)
 	srv.lock.Unlock()
 	srv.loopWG.Wait()
-}
-
-// sharedUDPConn implements a shared connection. Write sends messages to the underlying connection while read returns
-// messages that were found unprocessable and sent to the unhandled channel by the primary listener.
-type sharedUDPConn struct {
-	*net.UDPConn
-	unhandled chan discover.ReadPacket
-}
-
-// ReadFromUDP implements discover.UDPConn
-func (s *sharedUDPConn) ReadFromUDP(b []byte) (n int, addr *net.UDPAddr, err error) {
-	packet, ok := <-s.unhandled
-	if !ok {
-		return 0, nil, errors.New("connection was closed")
-	}
-	l := min(len(packet.Data), len(b))
-	copy(b[:l], packet.Data[:l])
-	return l, packet.Addr, nil
-}
-
-// Close implements discover.UDPConn
-func (s *sharedUDPConn) Close() error {
-	return nil
 }
 
 // Start starts running the server.
@@ -507,8 +470,8 @@ func (srv *Server) Start() (err error) {
 
 func (srv *Server) setupLocalNode() error {
 	// Create the devp2p handshake.
-	pubkey := crypto.FromECDSAPub(&srv.PrivateKey.PublicKey)
-	srv.ourHandshake = &protoHandshake{Version: baseProtocolVersion, Name: srv.Name, ID: pubkey[1:]}
+	id := qnode.PubkeyToID(srv.PrivateKey.Public())
+	srv.ourHandshake = &protoHandshake{Version: baseProtocolVersion, Name: srv.Name, ID: id[:]}
 	for _, p := range srv.Protocols {
 		srv.ourHandshake.Caps = append(srv.ourHandshake.Caps, p.cap())
 	}
@@ -543,50 +506,18 @@ func (srv *Server) setupDiscovery() error {
 		return err
 	}
 
-	var (
-		sconn     discover.UDPConn = conn
-		unhandled chan discover.ReadPacket
-	)
-	// If both versions of discovery are running, setup a shared
-	// connection, so v5 can read unhandled messages from v4.
-	if srv.DiscoveryV4 && srv.DiscoveryV5 {
-		unhandled = make(chan discover.ReadPacket, 100)
-		sconn = &sharedUDPConn{conn, unhandled}
+	// Start the discovery service.
+	cfg := discover.Config{
+		PrivateKey:  srv.PrivateKey,
+		NetRestrict: srv.NetRestrict,
+		Bootnodes:   srv.BootstrapNodes,
+		Log:         srv.log,
 	}
-
-	// Start discovery services.
-	if srv.DiscoveryV4 {
-		cfg := discover.Config{
-			PrivateKey:  srv.PrivateKey,
-			NetRestrict: srv.NetRestrict,
-			Bootnodes:   srv.BootstrapNodes,
-			Unhandled:   unhandled,
-			Log:         srv.log,
-		}
-		ntab, err := discover.ListenV4(conn, srv.localnode, cfg)
-		if err != nil {
-			return err
-		}
-		srv.ntab = ntab
-		srv.discmix.AddSource(ntab.RandomNodes())
+	srv.DiscV5, err = discover.ListenV5(conn, srv.localnode, cfg)
+	if err != nil {
+		return err
 	}
-	if srv.DiscoveryV5 {
-		cfg := discover.Config{
-			PrivateKey:  srv.PrivateKey,
-			NetRestrict: srv.NetRestrict,
-			Bootnodes:   srv.BootstrapNodesV5,
-			Log:         srv.log,
-		}
-		srv.DiscV5, err = discover.ListenV5(sconn, srv.localnode, cfg)
-		if err != nil {
-			// Clean up v4 if v5 setup fails.
-			if srv.ntab != nil {
-				srv.ntab.Close()
-				srv.ntab = nil
-			}
-			return err
-		}
-	}
+	srv.discmix.AddSource(srv.DiscV5.RandomNodes())
 
 	// Add protocol-specific discovery sources.
 	added := make(map[string]bool)
@@ -609,8 +540,8 @@ func (srv *Server) setupDialScheduler() {
 		dialer:         srv.Dialer,
 		clock:          srv.clock,
 	}
-	if srv.ntab != nil {
-		config.resolver = srv.ntab
+	if srv.DiscV5 != nil {
+		config.resolver = srv.DiscV5
 	}
 	if config.dialer == nil {
 		config.dialer = tcpDialer{&net.Dialer{Timeout: defaultDialTimeout}}
@@ -708,7 +639,7 @@ func (srv *Server) doPeerOp(fn peerOpFunc) {
 
 // run is the main loop of the server.
 func (srv *Server) run() {
-	srv.log.Info("Started P2P networking", "self", srv.localnode.Node().URLv4())
+	srv.log.Info("Started P2P networking", "self", srv.localnode.Node().URL())
 	defer srv.loopWG.Done()
 	defer srv.nodedb.Close()
 	defer srv.discmix.Close()
@@ -809,9 +740,6 @@ running:
 	srv.log.Trace("P2P networking is spinning down")
 
 	// Terminate discovery. If there is a running lookup it will terminate soon.
-	if srv.ntab != nil {
-		srv.ntab.Close()
-	}
 	if srv.DiscV5 != nil {
 		srv.DiscV5.Close()
 	}
@@ -956,7 +884,8 @@ func (srv *Server) SetupConn(fd net.Conn, flags connFlag, dialDest *qnode.Node) 
 	if dialDest == nil {
 		c.transport = srv.newTransport(fd, nil)
 	} else {
-		c.transport = srv.newTransport(fd, dialDest.Pubkey())
+		id := dialDest.ID()
+		c.transport = srv.newTransport(fd, &id)
 	}
 
 	err := srv.setupConn(c, dialDest)
@@ -978,17 +907,9 @@ func (srv *Server) setupConn(c *conn, dialDest *qnode.Node) error {
 		return errServerStopped
 	}
 
-	// If dialing, figure out the remote public key.
-	if dialDest != nil {
-		dialPubkey := new(ecdsa.PublicKey)
-		if err := dialDest.Load((*qnode.Secp256k1)(dialPubkey)); err != nil {
-			err = fmt.Errorf("%w: dial destination doesn't have a secp256k1 public key", errEncHandshakeError)
-			srv.log.Trace("Setting up connection failed", "addr", c.fd.RemoteAddr(), "conn", c.flags, "err", err)
-			return err
-		}
-	}
-
-	// Run the RLPx handshake.
+	// Run the RLPx handshake. When dialing, the handshake fails unless the remote
+	// node proves that it holds the key which the ID of the dialed node is the
+	// hash of.
 	remotePubkey, err := c.doEncHandshake(srv.PrivateKey)
 	if err != nil {
 		srv.log.Trace("Failed RLPx handshake", "addr", c.fd.RemoteAddr(), "conn", c.flags, "err", err)
@@ -1012,7 +933,7 @@ func (srv *Server) setupConn(c *conn, dialDest *qnode.Node) error {
 		clog.Trace("Failed p2p handshake", "err", err)
 		return &protoHandshakeError{err: err}
 	}
-	if id := c.node.ID(); !bytes.Equal(crypto.Keccak256(phs.ID), id[:]) {
+	if id := c.node.ID(); !bytes.Equal(phs.ID, id[:]) {
 		clog.Trace("Wrong devp2p handshake identity", "phsid", hex.EncodeToString(phs.ID))
 		return DiscUnexpectedIdentity
 	}
@@ -1026,14 +947,14 @@ func (srv *Server) setupConn(c *conn, dialDest *qnode.Node) error {
 	return nil
 }
 
-func nodeFromConn(pubkey *ecdsa.PublicKey, conn net.Conn) *qnode.Node {
+func nodeFromConn(pubkey *nodekey.PublicKey, conn net.Conn) *qnode.Node {
 	var ip net.IP
 	var port int
 	if tcp, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
 		ip = tcp.IP
 		port = tcp.Port
 	}
-	return qnode.NewV4(pubkey, ip, port, port)
+	return qnode.NewUnsigned(qnode.PubkeyToID(pubkey), ip, port, port)
 }
 
 // checkpoint sends the conn to run, which performs the
@@ -1112,7 +1033,7 @@ func (srv *Server) NodeInfo() *NodeInfo {
 	node := srv.Self()
 	info := &NodeInfo{
 		Name:       srv.Name,
-		Qnode:      node.URLv4(),
+		Qnode:      node.URL(),
 		ID:         node.ID().String(),
 		IP:         node.IP().String(),
 		ListenAddr: srv.ListenAddr,

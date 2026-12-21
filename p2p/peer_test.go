@@ -89,8 +89,9 @@ func testPeer(protos []Protocol) (func(), *conn, *Peer, <-chan error) {
 	var (
 		fd1, fd2   = net.Pipe()
 		key1, key2 = newkey(), newkey()
-		t1         = newTestTransport(&key2.PublicKey, fd1, nil)
-		t2         = newTestTransport(&key1.PublicKey, fd2, &key1.PublicKey)
+		id1        = qnode.PubkeyToID(key1.Public())
+		t1         = newTestTransport(key2.Public(), fd1, nil)
+		t2         = newTestTransport(key1.Public(), fd2, &id1)
 	)
 
 	c1 := &conn{fd: fd1, node: newNode(uintID(1), ""), transport: t1}
