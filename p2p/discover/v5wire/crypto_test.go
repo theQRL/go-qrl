@@ -31,8 +31,8 @@ func TestVector_KDF(t *testing.T) {
 		secret     = bytes.Repeat([]byte{0x11}, nodekey.SharedKeySize)
 		ciphertext = bytes.Repeat([]byte{0x22}, nodekey.KEMCiphertextSize)
 		cdata      = hexutil.MustDecode("0x000000000000000000000000000000007071646973630001010102030405060708090a0b0c00280102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f200000000000000000")
-		idA        = qnode.HexID("0xaaaa8419e9f49d0083561b48287df592939a8d19947d8c0ef88f2a4856a69fbb")
-		idB        = qnode.HexID("0xbbbb9d047f0488c0b5a93c1c3f2d8bafc7c8ff337024a55434a0d0555de64db9")
+		idA        = qnode.HexID("0xaaaa8419e9f49d0083561b48287df592939a8d19947d8c0ef88f2a4856a69fbbaaaa8419e9f49d0083561b48287df592939a8d19947d8c0ef88f2a4856a69fbb")
+		idB        = qnode.HexID("0xbbbb9d047f0488c0b5a93c1c3f2d8bafc7c8ff337024a55434a0d0555de64db9bbbb9d047f0488c0b5a93c1c3f2d8bafc7c8ff337024a55434a0d0555de64db9")
 	)
 	s := deriveKeys(secret, idA, idB, cdata, ciphertext)
 	t.Logf("shared-secret = %#x", secret)
@@ -40,8 +40,8 @@ func TestVector_KDF(t *testing.T) {
 	t.Logf("node-id-a = %#x", idA.Bytes())
 	t.Logf("node-id-b = %#x", idB.Bytes())
 	t.Logf("challenge-data = %#x", cdata)
-	check(t, "initiator-key", s.writeKey, hexutil.MustDecode("0xdf75e4f1390809699df43bdb5b0ac91fb2e95ce9bea395ecf29b4342a8387174"))
-	check(t, "recipient-key", s.readKey, hexutil.MustDecode("0xa4d56ab68b947748b9ba233477916fe1b61381cae6f24278da71a19f7bb02736"))
+	check(t, "initiator-key", s.writeKey, hexutil.MustDecode("0x88b0b90dfe6eb9746b9857c74fd84d764df0eebc1ee452aba08c3db863c0dbf4"))
+	check(t, "recipient-key", s.readKey, hexutil.MustDecode("0x300e9fe62037c665202bf040c80182ce20ee6649194ef68ea53b3a6d0bbb3804"))
 }
 
 func TestDeriveKeys(t *testing.T) {

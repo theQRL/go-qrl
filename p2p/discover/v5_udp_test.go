@@ -412,18 +412,18 @@ func TestUDPv5_findnodeHandling(t *testing.T) {
 	defer test.close()
 
 	// Create test nodes and insert them into the table.
-	nodes253 := nodesAtDistance(test.table.self().ID(), 253, 16)
-	nodes249 := nodesAtDistance(test.table.self().ID(), 249, 4)
-	nodes248 := nodesAtDistance(test.table.self().ID(), 248, 10)
-	fillTable(test.table, wrapNodes(nodes253), true)
-	fillTable(test.table, wrapNodes(nodes249), true)
-	fillTable(test.table, wrapNodes(nodes248), true)
+	nodes509 := nodesAtDistance(test.table.self().ID(), 509, 16)
+	nodes505 := nodesAtDistance(test.table.self().ID(), 505, 4)
+	nodes504 := nodesAtDistance(test.table.self().ID(), 504, 10)
+	fillTable(test.table, wrapNodes(nodes509), true)
+	fillTable(test.table, wrapNodes(nodes505), true)
+	fillTable(test.table, wrapNodes(nodes504), true)
 
 	// Requesting with distance zero should return the node itself.
 	test.packetIn(&v5wire.Findnode{ReqID: []byte{0}, Distances: []uint{0}})
 	test.expectNodes([]byte{0}, 1, []*qnode.Node{test.udp.Self()})
 
-	// Requesting with distance > 256 shouldn't crash.
+	// Requesting with distance > 512 shouldn't crash.
 	test.packetIn(&v5wire.Findnode{ReqID: []byte{1}, Distances: []uint{4234098}})
 	test.expectNodes([]byte{1}, 1, nil)
 
@@ -432,20 +432,21 @@ func TestUDPv5_findnodeHandling(t *testing.T) {
 	test.expectNodes([]byte{2}, 1, nil)
 
 	// This request gets no nodes because the corresponding bucket is empty.
-	test.packetIn(&v5wire.Findnode{ReqID: []byte{3}, Distances: []uint{254}})
+	test.packetIn(&v5wire.Findnode{ReqID: []byte{3}, Distances: []uint{510}})
 	test.expectNodes([]byte{3}, 1, nil)
 
-	// This request gets all the distance-253 nodes.
-	test.packetIn(&v5wire.Findnode{ReqID: []byte{4}, Distances: []uint{253}})
-	test.expectNodes([]byte{4}, 1, nodes253)
+	// This request gets all the distance-509 nodes. A packet holds 12 of these
+	// entries, so the 16 nodes come in two packets.
+	test.packetIn(&v5wire.Findnode{ReqID: []byte{4}, Distances: []uint{509}})
+	test.expectNodes([]byte{4}, 2, nodes509)
 
-	// This request gets all the distance-249 nodes and some more at 248 because
-	// the bucket at 249 is not full.
-	test.packetIn(&v5wire.Findnode{ReqID: []byte{5}, Distances: []uint{249, 248}})
+	// This request gets all the distance-505 nodes and some more at 504 because
+	// the bucket at 505 is not full.
+	test.packetIn(&v5wire.Findnode{ReqID: []byte{5}, Distances: []uint{505, 504}})
 	var nodes []*qnode.Node
-	nodes = append(nodes, nodes249...)
-	nodes = append(nodes, nodes248[:10]...)
-	test.expectNodes([]byte{5}, 1, nodes)
+	nodes = append(nodes, nodes505...)
+	nodes = append(nodes, nodes504[:10]...)
+	test.expectNodes([]byte{5}, 2, nodes)
 }
 
 // This test checks that FINDNODE only returns table nodes which have passed a
@@ -456,18 +457,18 @@ func TestUDPv5_findnodeLivenessCheck(t *testing.T) {
 	defer test.close()
 
 	// Insert nodes at the same distance, only half of them verified live.
-	nodes := nodesAtDistance(test.table.self().ID(), 253, 10)
+	nodes := nodesAtDistance(test.table.self().ID(), 509, 10)
 	live, unverified := nodes[:5], nodes[5:]
 	fillTable(test.table, wrapNodes(live), true)
 	fillTable(test.table, wrapNodes(unverified), false)
 
 	// By default, the unverified nodes are left out of the response.
-	test.packetIn(&v5wire.Findnode{ReqID: []byte{0}, Distances: []uint{253}})
+	test.packetIn(&v5wire.Findnode{ReqID: []byte{0}, Distances: []uint{509}})
 	test.expectNodes([]byte{0}, 1, live)
 
 	// With the liveness check turned off, all nodes are returned.
 	test.table.cfg.NoFindnodeLivenessCheck = true
-	test.packetIn(&v5wire.Findnode{ReqID: []byte{1}, Distances: []uint{253}})
+	test.packetIn(&v5wire.Findnode{ReqID: []byte{1}, Distances: []uint{509}})
 	test.expectNodes([]byte{1}, 1, nodes)
 }
 
@@ -1592,16 +1593,16 @@ func TestUDPv5_lookupDistances(t *testing.T) {
 		require.Equal(t, []uint{128, 129, 127}, dists)
 	})
 
-	t.Run("target distance of 255", func(t *testing.T) {
-		node := nodeAtDistance(lnID, 255, intIP(0))
+	t.Run("target distance of 511", func(t *testing.T) {
+		node := nodeAtDistance(lnID, 511, intIP(0))
 		dists := lookupDistances(lnID, node.ID())
-		require.Equal(t, []uint{255, 256, 254}, dists)
+		require.Equal(t, []uint{511, 512, 510}, dists)
 	})
 
-	t.Run("target distance of 256", func(t *testing.T) {
-		node := nodeAtDistance(lnID, 256, intIP(0))
+	t.Run("target distance of 512", func(t *testing.T) {
+		node := nodeAtDistance(lnID, 512, intIP(0))
 		dists := lookupDistances(lnID, node.ID())
-		require.Equal(t, []uint{256, 255, 254}, dists)
+		require.Equal(t, []uint{512, 511, 510}, dists)
 	})
 }
 
@@ -1658,7 +1659,7 @@ func TestUDPv5_lookup(t *testing.T) {
 	registerTestnet(test, lookupTestnet)
 
 	// Seed table with initial node.
-	initialNode := lookupTestnet.node(256, 0)
+	initialNode := lookupTestnet.node(hashBits, 0)
 	fillTable(test.table, []*node{wrapNode(initialNode)}, true)
 
 	// Start the lookup.
@@ -1696,7 +1697,7 @@ func TestUDPv5_lookupUnresolved(t *testing.T) {
 	test := newUDPV5Test(t)
 	registerTestnet(test, lookupTestnet)
 
-	initialNode := lookupTestnet.node(256, 0)
+	initialNode := lookupTestnet.node(hashBits, 0)
 	fillTable(test.table, []*node{wrapNode(initialNode)}, true)
 
 	resultC := make(chan []*qnode.Node, 1)
@@ -1706,11 +1707,11 @@ func TestUDPv5_lookupUnresolved(t *testing.T) {
 	}()
 
 	// The nodes closest to the target don't answer.
-	silent := func(n *qnode.Node) bool { return qnode.LogDist(lookupTestnet.target, n.ID()) == 251 }
+	silent := func(n *qnode.Node) bool { return qnode.LogDist(lookupTestnet.target, n.ID()) == hashBits-5 }
 	serveTestnet(test, lookupTestnet, silent)
 
 	results := <-resultC
-	want := bucketSize - len(lookupTestnet.dists[251])
+	want := bucketSize - len(lookupTestnet.dists[hashBits-5])
 	if len(results) != want {
 		t.Errorf("wrong number of results: got %d, want %d", len(results), want)
 	}
@@ -1731,9 +1732,9 @@ func TestUDPv5_lookupIterator(t *testing.T) {
 	registerTestnet(test, lookupTestnet)
 
 	// Seed table with initial nodes, which are known by ID and endpoint.
-	bootnodes := make([]*node, len(lookupTestnet.dists[256]))
-	for i := range lookupTestnet.dists[256] {
-		n := lookupTestnet.node(256, i)
+	bootnodes := make([]*node, len(lookupTestnet.dists[hashBits]))
+	for i := range lookupTestnet.dists[hashBits] {
+		n := lookupTestnet.node(hashBits, i)
 		bootnodes[i] = wrapNode(qnode.NewUnsigned(n.ID(), n.IP(), n.TCP(), n.UDP()))
 	}
 	fillTable(test.table, bootnodes, true)

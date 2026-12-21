@@ -52,7 +52,7 @@ const (
 	fragmentTimeout = 1 * time.Second
 
 	// maxFragmentBuffers is the number of packets that can be put together from
-	// fragments at the same time. A packet has up to 9.6 kB.
+	// fragments at the same time. A packet has up to 10.5 kB.
 	maxFragmentBuffers = 128
 )
 
@@ -454,12 +454,12 @@ func (t *UDPv5) lookupWorker(destNode *node, target qnode.ID) ([]*node, error) {
 
 // lookupDistances computes the distance parameter for FINDNODE calls to dest.
 // It chooses distances adjacent to logdist(target, dest), e.g. for a target
-// with logdist(target, dest) = 255 the result is [255, 256, 254].
+// with logdist(target, dest) = 511 the result is [511, 512, 510].
 func lookupDistances(target, dest qnode.ID) (dists []uint) {
 	td := qnode.LogDist(target, dest)
 	dists = append(dists, uint(td))
 	for i := 1; len(dists) < lookupRequestLimit; i++ {
-		if td+i <= 256 {
+		if td+i <= hashBits {
 			dists = append(dists, uint(td+i))
 		}
 		if td-i > 0 {
@@ -1205,7 +1205,7 @@ func (t *UDPv5) collectTableNodes(rip net.IP, distances []uint, limit int) []*qn
 	for _, dist := range distances {
 		// Reject duplicate / invalid distances.
 		_, seen := processed[dist]
-		if seen || dist > 256 {
+		if seen || dist > uint(hashBits) {
 			continue
 		}
 		processed[dist] = struct{}{}
@@ -1233,9 +1233,10 @@ func packNodes(reqid []byte, nodes []*qnode.Node) []*v5wire.Nodes {
 	}
 
 	// This limit represents the available space for nodes in output packets. Maximum
-	// packet size is 1280, and out of this ~90 bytes will be taken up by the packet
-	// frame. So limiting to 1000 bytes here leaves 190 bytes for other fields of the
-	// NODES message, which is a lot.
+	// packet size is 1280, and out of this ~120 bytes will be taken up by the packet
+	// frame. So limiting to 1000 bytes here leaves 160 bytes for other fields of the
+	// NODES message, which is a lot. An entry takes 80 to 100 bytes, so a packet
+	// holds 10 to 12 nodes.
 	const sizeLimit = 1000
 
 	var resp []*v5wire.Nodes

@@ -43,8 +43,8 @@ func TestParseRoot(t *testing.T) {
 		long   = b64format.EncodeToString(make([]byte, nodekey.MaxSignatureSize+1))
 		max    = b64format.EncodeToString(make([]byte, nodekey.MaxSignatureSize))
 	)
-	if len(hash1) != 52 {
-		t.Fatalf("hash has %d characters, want 52", len(hash1))
+	if len(hash1) != 103 {
+		t.Fatalf("hash has %d characters, want 103", len(hash1))
 	}
 	tests := []struct {
 		input string
@@ -110,10 +110,11 @@ func TestParseRoot(t *testing.T) {
 
 func TestParseEntry(t *testing.T) {
 	var (
-		hash1   = testHash("1")
-		hash2   = testHash("2")
-		id      = qnode.HexID("8f257e22a1cbbf8c9aa1d1f7a7c6d6c6f1c2ae0b1a1c5a5d6a8f2a3b4c5d6e7f")
-		idstr   = "8f257e22a1cbbf8c9aa1d1f7a7c6d6c6f1c2ae0b1a1c5a5d6a8f2a3b4c5d6e7f"
+		hash1 = testHash("1")
+		hash2 = testHash("2")
+		idstr = "8f257e22a1cbbf8c9aa1d1f7a7c6d6c6f1c2ae0b1a1c5a5d6a8f2a3b4c5d6e7f" +
+			"0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e"
+		id      = qnode.HexID(idstr)
 		pubkey  = signingKeyForTesting.Public()
 		keystr  = b64format.EncodeToString(pubkey.Bytes())
 		keyHash = subdomain(&keyEntry{pubkey})
@@ -135,6 +136,11 @@ func TestParseEntry(t *testing.T) {
 		{
 			// Hashes are not abbreviated.
 			input: "qnrtree-branch:AAAAAAAAAAAAAAAAAAAAAAAAAA",
+			err:   "invalid branch entry: invalid child hash",
+		},
+		{
+			// A hash of 256 bits.
+			input: "qnrtree-branch:" + hash1[:52],
 			err:   "invalid branch entry: invalid child hash",
 		},
 		{
@@ -214,8 +220,8 @@ func TestParseEntry(t *testing.T) {
 			err:   "invalid node entry: invalid port",
 		},
 		{
-			input: "qnode://" + idstr[:62] + "@203.0.113.5:30303",
-			err:   "invalid node entry: invalid node ID (wrong length, want 64 hex chars)",
+			input: "qnode://" + idstr[:126] + "@203.0.113.5:30303",
+			err:   "invalid node entry: invalid node ID (wrong length, want 128 hex chars)",
 		},
 		// Node URLs are accepted in one form only.
 		{
@@ -343,7 +349,7 @@ func TestMakeTree(t *testing.T) {
 	if url != "qnrtree://"+keyHash+"@example.org" {
 		t.Fatalf("wrong URL %q", url)
 	}
-	if _, ok := signed[keyHash+".example.org"]; !ok {
+	if _, ok := signed[entryName(keyHash, "example.org")]; !ok {
 		t.Fatal("no key entry in signed tree")
 	}
 	for name, text := range signed {
@@ -357,9 +363,14 @@ func TestMakeTree(t *testing.T) {
 			}
 			continue
 		}
-		// The entries are at the name which is their hash.
-		if want := testHash(text) + ".example.org"; name != want {
+		// The entries are at the name which is made from their hash.
+		if want := entryName(testHash(text), "example.org"); name != want {
 			t.Errorf("entry %q is at %q, want %q", text, name, want)
+		}
+		for _, label := range strings.Split(name, ".") {
+			if len(label) > 63 {
+				t.Errorf("name %q has a label of %d characters", name, len(label))
+			}
 		}
 		e, err := parseEntry(text)
 		if err != nil {
@@ -381,15 +392,43 @@ func TestMakeTree(t *testing.T) {
 			leafs++
 		}
 		// A DNS response with the entry fits into 512 bytes.
-		if len(text) > 370 {
+		if len(text) > 330 {
 			t.Errorf("entry at %q has %d characters", name, len(text))
 		}
 	}
 	if leafs != len(nodes) || branches < len(nodes)/maxChildren {
 		t.Errorf("tree has %d node entries and %d branch entries", leafs, branches)
 	}
-	if maxChildren != 6 {
-		t.Errorf("maxChildren is %d, want 6", maxChildren)
+	if maxChildren != 3 {
+		t.Errorf("maxChildren is %d, want 3", maxChildren)
+	}
+}
+
+// This test checks the DNS name of an entry. The hash of an entry is longer than a
+// label of a DNS name can be, so the name has two labels below the domain of the tree.
+func TestEntryName(t *testing.T) {
+	hash := testHash("1")
+	if len(hash) != hashStrSize {
+		t.Fatalf("hash has %d characters, want %d", len(hash), hashStrSize)
+	}
+	name := entryName(hash, "nodes.example.org")
+	if want := hash[:52] + "." + hash[52:] + ".nodes.example.org"; name != want {
+		t.Errorf("name is %q, want %q", name, want)
+	}
+	labels := strings.Split(name, ".")
+	if len(labels[0]) != 52 || len(labels[1]) != 51 {
+		t.Errorf("labels have %d and %d characters, want 52 and 51", len(labels[0]), len(labels[1]))
+	}
+	if got := strings.Join(labels[:2], ""); got != hash {
+		t.Errorf("labels give %q, want the hash %q", got, hash)
+	}
+	if name := entryName(hash, ""); name != hash[:52]+"."+hash[52:] {
+		t.Errorf("name without domain is %q", name)
+	}
+	// The largest DNS response for a branch entry, see the comment at maxChildren.
+	branch := &branchEntry{children: []string{hash, hash, hash}}
+	if size := 45 + len(entryName(hash, strings.Repeat("d", 36))) + len(branch.String()); size > 512 {
+		t.Errorf("response for a full branch entry has %d bytes", size)
 	}
 }
 

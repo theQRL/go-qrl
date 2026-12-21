@@ -137,7 +137,7 @@ func (c *Client) resolveKey(ctx context.Context, loc *linkEntry) (*nodekey.Publi
 	}
 	ke, ok := e.(*keyEntry)
 	if !ok {
-		return nil, nameError{loc.keyHash + "." + loc.domain, errNoKey}
+		return nil, nameError{entryName(loc.keyHash, loc.domain), errNoKey}
 	}
 	return ke.pubkey, nil
 }
@@ -204,8 +204,8 @@ func (c *Client) doResolveEntry(ctx context.Context, domain, hash string) (entry
 	if err != nil || len(wantHash) != hashSize {
 		return nil, fmt.Errorf("invalid base32 hash")
 	}
-	name := hash + "." + domain
-	txts, err := c.cfg.Resolver.LookupTXT(ctx, hash+"."+domain)
+	name := entryName(hash, domain)
+	txts, err := c.cfg.Resolver.LookupTXT(ctx, name)
 	c.cfg.Logger.Trace("DNS discovery lookup", "name", name, "err", err)
 	if err != nil {
 		return nil, err
@@ -215,7 +215,7 @@ func (c *Client) doResolveEntry(ctx context.Context, domain, hash string) (entry
 		if errors.Is(err, errUnknownEntry) {
 			continue
 		}
-		if !bytes.Equal(crypto.Keccak256([]byte(txt)), wantHash) {
+		if !bytes.Equal(crypto.Keccak512([]byte(txt)), wantHash) {
 			err = nameError{name, errHashMismatch}
 		} else if err != nil {
 			err = nameError{name, err}

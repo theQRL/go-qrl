@@ -55,7 +55,7 @@ func testPingReplace(t *testing.T, newNodeIsResponding, lastInBucketIsResponding
 	<-tab.initDone
 
 	// Fill up the sender's bucket.
-	pingID := qnode.HexID("45a915e4d060149eb4365960e6a7a45f334393093061116b197e3240065ff2d8")
+	pingID := qnode.HexID("45a915e4d060149eb4365960e6a7a45f334393093061116b197e3240065ff2d845a915e4d060149eb4365960e6a7a45f334393093061116b197e3240065ff2d8")
 	pingSender := wrapNode(qnode.NewUnsigned(pingID, net.IP{127, 0, 0, 1}, 99, 99))
 	last := fillBucket(tab, pingSender)
 
@@ -275,8 +275,8 @@ func TestTable_addVerifiedNode(t *testing.T) {
 	defer tab.close()
 
 	// Insert two nodes.
-	n1 := nodeAtDistance(tab.self().ID(), 256, net.IP{88, 77, 66, 1})
-	n2 := nodeAtDistance(tab.self().ID(), 256, net.IP{88, 77, 66, 2})
+	n1 := nodeAtDistance(tab.self().ID(), hashBits, net.IP{88, 77, 66, 1})
+	n2 := nodeAtDistance(tab.self().ID(), hashBits, net.IP{88, 77, 66, 2})
 	tab.addSeenNode(n1)
 	tab.addSeenNode(n2)
 
@@ -307,8 +307,8 @@ func TestTable_addSeenNode(t *testing.T) {
 	defer tab.close()
 
 	// Insert two nodes.
-	n1 := nodeAtDistance(tab.self().ID(), 256, net.IP{88, 77, 66, 1})
-	n2 := nodeAtDistance(tab.self().ID(), 256, net.IP{88, 77, 66, 2})
+	n1 := nodeAtDistance(tab.self().ID(), hashBits, net.IP{88, 77, 66, 1})
+	n2 := nodeAtDistance(tab.self().ID(), hashBits, net.IP{88, 77, 66, 2})
 	tab.addSeenNode(n1)
 	tab.addSeenNode(n2)
 
@@ -361,9 +361,9 @@ func TestTable_revalidateSyncRecord(t *testing.T) {
 
 func TestNodesPush(t *testing.T) {
 	var target qnode.ID
-	n1 := nodeAtDistance(target, 255, intIP(1))
-	n2 := nodeAtDistance(target, 254, intIP(2))
-	n3 := nodeAtDistance(target, 253, intIP(3))
+	n1 := nodeAtDistance(target, hashBits-1, intIP(1))
+	n2 := nodeAtDistance(target, hashBits-2, intIP(2))
+	n3 := nodeAtDistance(target, hashBits-3, intIP(3))
 	perm := [][]*node{
 		{n3, n2, n1},
 		{n3, n1, n2},

@@ -191,8 +191,9 @@ func (n *Node) UnmarshalText(text []byte) error {
 	return err
 }
 
-// ID is a unique identifier for each node.
-type ID [32]byte
+// ID is a unique identifier for each node. It is a 512-bit hash, which gives 256 bits
+// of security against two keys with the same ID.
+type ID [64]byte
 
 // Bytes returns a byte slice representation of the ID
 func (n ID) Bytes() []byte {

@@ -62,9 +62,9 @@ func TestDNSSignAndExport(t *testing.T) {
 	}
 	nodes.add(
 		signedNode(t, key, net.IP{203, 0, 113, 9}, 30303, 30301),
-		qnode.MustParseURL("qnode://0b6ff6e18624607120773c6548d2901271e1b8d01b365325589c6b2716c016f0@203.0.113.1:30303"),
-		qnode.MustParseURL("qnode://8eb5c8f132cd5d4d1ff1cb61a4033112c854c9094af803343d6db07eb9da70d2@203.0.113.2:30303?discport=30301"),
-		qnode.MustParseURL("qnode://ae26b01ca59d0d1936c5e664ace5c143475f3052c7638784359c1db9f9f54b5a@[2001:db8::3]:30303"),
+		qnode.MustParseURL("qnode://0b6ff6e18624607120773c6548d2901271e1b8d01b365325589c6b2716c016f00b6ff6e18624607120773c6548d2901271e1b8d01b365325589c6b2716c016f0@203.0.113.1:30303"),
+		qnode.MustParseURL("qnode://8eb5c8f132cd5d4d1ff1cb61a4033112c854c9094af803343d6db07eb9da70d28eb5c8f132cd5d4d1ff1cb61a4033112c854c9094af803343d6db07eb9da70d2@203.0.113.2:30303?discport=30301"),
+		qnode.MustParseURL("qnode://ae26b01ca59d0d1936c5e664ace5c143475f3052c7638784359c1db9f9f54b5aae26b01ca59d0d1936c5e664ace5c143475f3052c7638784359c1db9f9f54b5a@[2001:db8::3]:30303"),
 	)
 	if err := os.Mkdir(dir, 0755); err != nil {
 		t.Fatal(err)
@@ -114,9 +114,10 @@ func TestDNSSignAndExport(t *testing.T) {
 	if err := common.LoadJSON(txtfile, &txt); err != nil {
 		t.Fatal(err)
 	}
-	// The root, the key, the empty link subtree, a branch, and four nodes.
-	if len(txt) != 8 {
-		t.Fatalf("tree has %d TXT records, want 8", len(txt))
+	// The root, the key, the empty link subtree, two branches, and four nodes: a
+	// branch has up to three children.
+	if len(txt) != 9 {
+		t.Fatalf("tree has %d TXT records, want 9", len(txt))
 	}
 
 	// A client which knows the URL reads the same nodes.

@@ -115,10 +115,11 @@ const (
 
 // Protocol constants.
 const (
-	version         = 1
-	minVersion      = 1
-	sizeofMaskingIV = 16
-	sizeofIDNonce   = 32
+	version          = 1
+	minVersion       = 1
+	sizeofMaskingIV  = 16
+	sizeofMaskingKey = 32 // AES-256
+	sizeofIDNonce    = 32
 
 	// The smallest packet is WHOAREYOU with 79 bytes.
 	// Should reject packets smaller than minPacketSize.
@@ -130,10 +131,11 @@ const (
 
 	// MaxFragments is the largest number of fragments a packet can be split into.
 	// The largest packet is a handshake which includes the node record: a record of
-	// the maximum size, signature and ciphertext take up to 8.2 kB.
-	MaxFragments = 8
+	// the maximum size, signature and ciphertext take up to 8.3 kB, and the message
+	// which the handshake carries up to 1.2 kB.
+	MaxFragments = 9
 
-	minMessageSize      = 48 // this refers to data after static headers
+	minMessageSize      = 80 // this refers to data after static headers
 	randomPacketMsgSize = 20
 )
 
@@ -892,9 +894,9 @@ func (h *StaticHeader) checkValid(packetLen int, protocolID [6]byte) error {
 }
 
 // mask returns a cipher for 'masking' / 'unmasking' packet headers. This is AES-256 in
-// counter mode, keyed with the ID of the destination node.
+// counter mode, keyed with the first 32 bytes of the ID of the destination node.
 func createMask(destID qnode.ID, iv [16]byte) cipher.Stream {
-	block, err := aes.NewCipher(destID[:])
+	block, err := aes.NewCipher(destID[:sizeofMaskingKey])
 	if err != nil {
 		panic("can't create cipher")
 	}

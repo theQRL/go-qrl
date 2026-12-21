@@ -104,11 +104,7 @@ func (t *Tree) Signature() string {
 func (t *Tree) ToTXT(domain string) map[string]string {
 	records := map[string]string{domain: t.root.String()}
 	add := func(e entry) {
-		sd := subdomain(e)
-		if domain != "" {
-			sd = sd + "." + domain
-		}
-		records[sd] = e.String()
+		records[entryName(subdomain(e), domain)] = e.String()
 	}
 	for _, e := range t.entries {
 		add(e)
@@ -142,21 +138,26 @@ func (t *Tree) Nodes() []*qnode.Node {
 }
 
 /*
-The entries of the tree are addressed by their hash, which is 32 bytes and takes 52
-characters in base32. The root entry and the key entry are larger than a DNS response
-over UDP can be, and resolvers fetch them over TCP. A root entry is about 1900
-characters, a key entry is about 2400.
+The entries of the tree are addressed by their hash, which is 64 bytes and takes 103
+characters in base32. A label of a DNS name holds at most 63 characters, so the name of
+an entry consists of two labels below the domain of the tree, see entryName.
+
+The root entry and the key entry are larger than a DNS response over UDP can be, and
+resolvers fetch them over TCP. A root entry is about 1950 characters, a key entry is
+about 2400.
 
 The other entries are kept small. A DNS response with one of them fits into 512 bytes,
-the size which every resolver handles over UDP. The response is roughly a fixed overhead
-of 39 bytes, the query, which is the 52 characters of the hash and the domain name of
-the tree, and the entry itself. This leaves about 370 characters for a branch entry.
-A node entry has at most 140 characters.
+the size which every resolver handles over UDP. The response is a fixed overhead of
+about 45 bytes, the name, which is the 104 characters of the hash, a dot and the domain
+name of the tree, and the entry itself. A branch entry with three children has 326
+characters, which fits for a domain name of up to 36 characters. A node entry has at
+most 200 characters.
 */
 const (
-	hashSize    = 32                      // size of the hash of an entry
-	hashStrSize = (hashSize*8 + 4) / 5    // size of the hash in base32
-	maxChildren = 370 / (1 + hashStrSize) // 6 children, each with a comma
+	hashSize     = 64                   // size of the hash of an entry
+	hashStrSize  = (hashSize*8 + 4) / 5 // size of the hash in base32
+	hashLabelLen = 52                   // size of the first label of an entry's name
+	maxChildren  = 3
 )
 
 // MakeTree creates a tree containing the given nodes and links.
@@ -278,10 +279,27 @@ const (
 	rootSigDomain = "QRL node list root v2"
 )
 
+// subdomain returns the hash of an entry, by which other entries refer to it and from
+// which its DNS name is made. The hash has 512 bits, which gives 256 bits of security
+// against two entries with the same hash.
 func subdomain(e entry) string {
-	h := sha3.NewLegacyKeccak256()
+	h := sha3.NewLegacyKeccak512()
 	io.WriteString(h, e.String())
 	return b32format.EncodeToString(h.Sum(nil))
+}
+
+// entryName returns the DNS name of the entry with the given hash in the tree at
+// domain. The hash is longer than a label of a DNS name can be, and is split into two
+// labels.
+func entryName(hash, domain string) string {
+	name := hash
+	if len(hash) > hashLabelLen {
+		name = hash[:hashLabelLen] + "." + hash[hashLabelLen:]
+	}
+	if domain != "" {
+		name = name + "." + domain
+	}
+	return name
 }
 
 func (e *rootEntry) String() string {

@@ -51,7 +51,7 @@ func TestEmptyNodeID(t *testing.T) {
 	require.NoError(t, Sign(&r, privkey))
 	// The ID is pinned: it must not change with the Go version, the platform or a
 	// later version of the Falcon library, or every node would get a new identity.
-	expected := "50185f1e8f01c5a3fdaa171659237f20ae1e3cf54a64269a40be9d6432f713c2"
+	expected := "20b329e51f78e844a206a0b5f4aa70bd6f506425ef8cd056b166b043dbf678f012c5d755fb5d4d64dba099c742293d480aef01a3627e7925afb02d015c0b50b9"
 	assert.Equal(t, expected, hex.EncodeToString(ValidSchemes.NodeAddr(&r)))
 	assert.Equal(t, expected, PubkeyToID(pubkey).String())
 }

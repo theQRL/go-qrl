@@ -38,7 +38,7 @@ func init() {
 }
 
 // testID is the node ID used in the URL tests.
-const testIDHex = "1dd9d65c4552b5eb43d5ad55a2ee3f56c6cbc1c64a5c8d659f51fcd51bace243"
+const testIDHex = "1dd9d65c4552b5eb43d5ad55a2ee3f56c6cbc1c64a5c8d659f51fcd51bace2431dd9d65c4552b5eb43d5ad55a2ee3f56c6cbc1c64a5c8d659f51fcd51bace243"
 
 var testID = HexID(testIDHex)
 
@@ -142,16 +142,16 @@ var parseNodeTests = []struct {
 	},
 	{
 		input:     "qnode://01010101@123.124.125.126:3",
-		wantError: `invalid node ID (wrong length, want 64 hex chars)`,
+		wantError: `invalid node ID (wrong length, want 128 hex chars)`,
 	},
 	{
 		input:     "qnode://01010101",
-		wantError: `invalid node ID (wrong length, want 64 hex chars)`,
+		wantError: `invalid node ID (wrong length, want 128 hex chars)`,
 	},
 	{
 		// A secp256k1 public key, as node URLs carried before.
 		input:     "qnode://" + testIDHex + testIDHex + "@127.0.0.1:52150",
-		wantError: `invalid node ID (wrong length, want 64 hex chars)`,
+		wantError: `invalid node ID (wrong length, want 128 hex chars)`,
 	},
 	{
 		input:     "http://foobar",

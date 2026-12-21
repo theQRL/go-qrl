@@ -21,8 +21,10 @@
 //
 //	qnrtree://<key hash>@<domain>
 //
-// These are the entries of a tree. All entries but the root are stored at the subdomain
-// which is the hash of their text. The hash is Keccak-256, in base32 without padding.
+// These are the entries of a tree. All entries but the root are stored at a subdomain
+// which is the hash of their text. The hash is Keccak-512, in base32 without padding.
+// It has 103 characters, more than a label of a DNS name can hold, so the subdomain has
+// two labels: the first 52 characters of the hash, a dot, and the other 51.
 //
 //   - The root entry is stored at the domain itself. It contains the hashes of the node
 //     subtree and the link subtree, a sequence number, and the signature of the tree:
@@ -31,7 +33,7 @@
 //   - The key entry contains the public key of the signature in base64:
 //     "qnrtree-key:<public key>". The hash in the URL of the tree is the hash of this
 //     entry, so the URL tells the key of the tree without containing it.
-//   - A branch entry contains the hashes of up to six other entries:
+//   - A branch entry contains the hashes of up to three other entries:
 //     "qnrtree-branch:<hash>,<hash>,...".
 //   - A node entry is the URL of a node, "qnode://<node ID>@<IP>:<port>". It has the ID
 //     and the endpoint of the node, and not its record: the record with the keys of

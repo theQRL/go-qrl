@@ -97,9 +97,9 @@ func TestClientSyncTreeVector(t *testing.T) {
 	const file = "testdata/tree.json"
 	if *writeTestTreeFlag {
 		nodes := []*qnode.Node{
-			qnode.NewUnsigned(qnode.HexID("0b6ff6e18624607120773c6548d2901271e1b8d01b365325589c6b2716c016f0"), net.IP{203, 0, 113, 1}, 30303, 30303),
-			qnode.NewUnsigned(qnode.HexID("8eb5c8f132cd5d4d1ff1cb61a4033112c854c9094af803343d6db07eb9da70d2"), net.IP{203, 0, 113, 2}, 30303, 30301),
-			qnode.NewUnsigned(qnode.HexID("ae26b01ca59d0d1936c5e664ace5c143475f3052c7638784359c1db9f9f54b5a"), net.ParseIP("2001:db8::3"), 30303, 30303),
+			qnode.NewUnsigned(qnode.HexID("0b6ff6e18624607120773c6548d2901271e1b8d01b365325589c6b2716c016f00b6ff6e18624607120773c6548d2901271e1b8d01b365325589c6b2716c016f0"), net.IP{203, 0, 113, 1}, 30303, 30303),
+			qnode.NewUnsigned(qnode.HexID("8eb5c8f132cd5d4d1ff1cb61a4033112c854c9094af803343d6db07eb9da70d28eb5c8f132cd5d4d1ff1cb61a4033112c854c9094af803343d6db07eb9da70d2"), net.IP{203, 0, 113, 2}, 30303, 30301),
+			qnode.NewUnsigned(qnode.HexID("ae26b01ca59d0d1936c5e664ace5c143475f3052c7638784359c1db9f9f54b5aae26b01ca59d0d1936c5e664ace5c143475f3052c7638784359c1db9f9f54b5a"), net.ParseIP("2001:db8::3"), 30303, 30303),
 		}
 		link := URL("morenodes.example.org", otherKeyForTesting.Public())
 		tree, err := MakeTree(7, nodes, []string{link})
@@ -189,7 +189,7 @@ func TestClientSyncTreeBadNode(t *testing.T) {
 
 	c := NewClient(Config{Resolver: mapResolver(tree.ToTXT("n")), Logger: testlog.Logger(t, log.LvlTrace)})
 	_, err := c.SyncTree(url)
-	wantErr := nameError{name: badHash + ".n", err: entryError{typ: "node", err: errInvalidNode}}
+	wantErr := nameError{name: entryName(badHash, "n"), err: entryError{typ: "node", err: errInvalidNode}}
 	if err != wantErr {
 		t.Fatalf("expected sync error %q, got %q", wantErr, err)
 	}
@@ -237,14 +237,14 @@ func TestClientSyncTreeErrors(t *testing.T) {
 		{
 			name:    "no key entry",
 			url:     url,
-			modify:  func(txt map[string]string) { delete(txt, keyHash+".n") },
+			modify:  func(txt map[string]string) { delete(txt, entryName(keyHash, "n")) },
 			wantErr: errors.New("not found"),
 		},
 		{
 			name:    "key entry of another key",
 			url:     url,
-			modify:  func(txt map[string]string) { txt[keyHash+".n"] = otherTree.key.String() },
-			wantErr: nameError{keyHash + ".n", errHashMismatch},
+			modify:  func(txt map[string]string) { txt[entryName(keyHash, "n")] = otherTree.key.String() },
+			wantErr: nameError{entryName(keyHash, "n"), errHashMismatch},
 		},
 		{
 			name:    "root signed with another key",
@@ -269,20 +269,20 @@ func TestClientSyncTreeErrors(t *testing.T) {
 			modify: func(txt map[string]string) {
 				clear(txt)
 				maps.Copy(txt, otherTree.ToTXT("n"))
-				txt[keyHash+".n"] = txt[otherKeyHash+".n"]
+				txt[entryName(keyHash, "n")] = txt[entryName(otherKeyHash, "n")]
 			},
-			wantErr: nameError{keyHash + ".n", errHashMismatch},
+			wantErr: nameError{entryName(keyHash, "n"), errHashMismatch},
 		},
 		{
 			name:    "URL with the hash of an entry which is not a key",
 			url:     linkPrefix + nodeHash + "@n",
 			modify:  func(txt map[string]string) {},
-			wantErr: nameError{nodeHash + ".n", errNoKey},
+			wantErr: nameError{entryName(nodeHash, "n"), errNoKey},
 		},
 		{
 			name:    "URL of another key",
 			url:     otherURL,
-			modify:  func(txt map[string]string) { txt[otherKeyHash+".n"] = otherTree.key.String() },
+			modify:  func(txt map[string]string) { txt[entryName(otherKeyHash, "n")] = otherTree.key.String() },
 			wantErr: entryError{"root", errInvalidSig},
 		},
 		{
@@ -300,13 +300,13 @@ func TestClientSyncTreeErrors(t *testing.T) {
 		{
 			name:    "modified node entry",
 			url:     url,
-			modify:  func(txt map[string]string) { txt[nodeHash+".n"] = nodes[0].URL() + "0" },
-			wantErr: nameError{nodeHash + ".n", errHashMismatch},
+			modify:  func(txt map[string]string) { txt[entryName(nodeHash, "n")] = nodes[0].URL() + "0" },
+			wantErr: nameError{entryName(nodeHash, "n"), errHashMismatch},
 		},
 		{
 			name:    "missing node entry",
 			url:     url,
-			modify:  func(txt map[string]string) { delete(txt, nodeHash+".n") },
+			modify:  func(txt map[string]string) { delete(txt, entryName(nodeHash, "n")) },
 			wantErr: errors.New("not found"),
 		},
 	}

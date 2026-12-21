@@ -33,7 +33,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/metrics"
 	"github.com/theQRL/go-qrl/p2p/netutil"
@@ -45,10 +44,11 @@ const (
 	bucketSize      = 16 // Kademlia bucket size
 	maxReplacements = 10 // Size of per-bucket replacement list
 
-	// We keep buckets for the upper 1/15 of distances because
-	// it's very unlikely we'll ever encounter a node that's closer.
-	hashBits          = len(common.Hash{}) * 8
-	nBuckets          = hashBits / 15       // Number of buckets
+	// We keep buckets for the 17 largest distances because it's very unlikely
+	// we'll ever encounter a node that's closer: a node is closer with a chance
+	// of 1 in 2^17. The number does not depend on the size of the node ID.
+	hashBits          = len(qnode.ID{}) * 8
+	nBuckets          = 17                  // Number of buckets
 	bucketMinDistance = hashBits - nBuckets // Log distance of closest bucket
 
 	// IP address limits.
@@ -452,7 +452,7 @@ func (tab *Table) findnodeByID(target qnode.ID, nresults int, preferLive bool) *
 
 // appendBucketNodes adds nodes at the given distance to the result slice.
 func (tab *Table) appendBucketNodes(dist uint, result []*qnode.Node, checkLive bool) []*qnode.Node {
-	if dist > 256 {
+	if dist > uint(hashBits) {
 		return result
 	}
 	if dist == 0 {

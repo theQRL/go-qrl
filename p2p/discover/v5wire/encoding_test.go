@@ -441,7 +441,8 @@ func TestHandshake_tampering(t *testing.T) {
 	)
 	sigSize := func(e *env, packet []byte) (size int) {
 		remask(packet, e.net.nodeB.id(), e.net.nodeB.id(), func(plain []byte) {
-			size = int(plain[authOffset+32])<<8 | int(plain[authOffset+33])
+			sizeOffset := authOffset + len(qnode.ID{})
+			size = int(plain[sizeOffset])<<8 | int(plain[sizeOffset+1])
 		})
 		return size
 	}
@@ -719,7 +720,7 @@ func TestFragments_invalid(t *testing.T) {
 		auth := make([]byte, sizeofFragmentAuthData)
 		srcID := net.nodeA.id()
 		copy(auth, srcID[:])
-		auth[40], auth[41] = index, count
+		auth[len(srcID)+8], auth[len(srcID)+9] = index, count
 		head := Header{
 			StaticHeader: StaticHeader{ProtocolID: DefaultProtocolID, Version: version, Flag: flagFragment, AuthSize: uint16(len(auth))},
 			AuthData:     auth,
@@ -864,9 +865,9 @@ func TestDecodeErrorsV5(t *testing.T) {
 		net.nodeB.expectDecodeErr(t, errInvalidHeader, p)
 		p = encodeRaw(flagMessage, srcID[:], make([]byte, 20), func(h *Header) { h.Version = 0 })
 		net.nodeB.expectDecodeErr(t, errMinVersion, p)
-		p = encodeRaw(9, make([]byte, 60), nil, nil)
+		p = encodeRaw(9, make([]byte, 100), nil, nil)
 		net.nodeB.expectDecodeErr(t, errInvalidFlag, p)
-		p = encodeRaw(flagMessage, make([]byte, 60), nil, func(h *Header) { h.AuthSize = 61 })
+		p = encodeRaw(flagMessage, make([]byte, 100), nil, func(h *Header) { h.AuthSize = 101 })
 		net.nodeB.expectDecodeErr(t, errAuthSize, p)
 		// A packet for another node does not unmask to a valid header.
 		net.nodeA.expectDecodeErr(t, errInvalidHeader, encodeRaw(flagMessage, srcID[:], make([]byte, 20), nil))
@@ -891,11 +892,12 @@ func TestDecodeErrorsV5(t *testing.T) {
 		// The sizes of signature and ciphertext point beyond the auth data.
 		auth := make([]byte, sizeofHandshakeAuthData+10)
 		copy(auth, srcID[:])
-		auth[32], auth[33] = 0, 6 // signature size
-		auth[34], auth[35] = 0, 5 // ciphertext size
+		sizes := auth[len(srcID):]
+		sizes[0], sizes[1] = 0, 6 // signature size
+		sizes[2], sizes[3] = 0, 5 // ciphertext size
 		net.nodeB.expectDecodeErr(t, errTooShort, encodeRaw(flagHandshake, auth, make([]byte, 20), nil))
 		// With sizes that fit, the packet is a handshake nobody asked for.
-		auth[33] = 5
+		sizes[1] = 5
 		net.nodeB.expectDecodeErr(t, errUnexpectedHandshake, encodeRaw(flagHandshake, auth, make([]byte, 20), nil))
 	})
 

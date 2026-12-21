@@ -57,7 +57,7 @@ var (
 //
 // A record of this scheme carries the node's Falcon-1024 public key in the "falcon1024"
 // entry and its ML-KEM-1024 key in the "mlkem1024" entry. The signature is a Falcon-1024
-// signature of the record content. The node ID is the Keccak-256 hash of the public key,
+// signature of the record content. The node ID is the Keccak-512 hash of the public key,
 // taken under a domain prefix.
 type Falcon1024ID struct{}
 
@@ -117,12 +117,12 @@ func (Falcon1024ID) NodeAddr(r *qnr.Record) []byte {
 	if err := r.Load(&entry); err != nil || len(entry) != nodekey.PublicKeySize {
 		return nil
 	}
-	return crypto.Keccak256([]byte(nodeIDDomain), entry)
+	return crypto.Keccak512([]byte(nodeIDDomain), entry)
 }
 
 // PubkeyToID derives the node ID that belongs to the given public key.
 func PubkeyToID(key *nodekey.PublicKey) ID {
-	return ID(crypto.Keccak256Hash([]byte(nodeIDDomain), key.Bytes()))
+	return ID(crypto.Keccak512Hash([]byte(nodeIDDomain), key.Bytes()))
 }
 
 // Falcon1024 is the "falcon1024" key, which holds the public key of the node.
