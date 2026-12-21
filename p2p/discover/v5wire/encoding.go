@@ -839,6 +839,13 @@ func (c *Codec) decodeMessage(fromAddr string, head *Header, headerData, msgData
 	key := c.sc.readKey(auth.SrcID, fromAddr)
 	msg, err := c.decryptMessage(msgData, head.Nonce[:], headerData, key)
 	if errors.Is(err, errMessageDecrypt) {
+		// The node encrypts for the session which the current one replaced if both
+		// nodes started a handshake at the same time.
+		if key := c.sc.prevReadKey(auth.SrcID, fromAddr); key != nil {
+			msg, err = c.decryptMessage(msgData, head.Nonce[:], headerData, key)
+		}
+	}
+	if errors.Is(err, errMessageDecrypt) {
 		// It didn't work. Start the handshake since this is an ordinary message packet.
 		return &Unknown{Nonce: head.Nonce}, nil
 	}

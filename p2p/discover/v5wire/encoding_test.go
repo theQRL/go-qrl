@@ -220,6 +220,95 @@ func TestHandshake_rekey(t *testing.T) {
 	net.nodeA.expectDecode(t, NodesMsg, nodes)
 }
 
+// In this test A and B start a handshake with each other at the same time. Each of them
+// completes its own handshake before the handshake packet of the other arrives, so each
+// ends up with the session which the other started. They must still understand each other.
+func TestHandshake_crossed(t *testing.T) {
+	t.Parallel()
+	net := newHandshakeTest()
+	defer net.close()
+
+	// A -> B   RANDOM PACKET
+	// B -> A   RANDOM PACKET
+	packetA, _ := net.nodeA.encode(t, net.nodeB, &Findnode{})
+	packetB, _ := net.nodeB.encode(t, net.nodeA, &Findnode{})
+	unknownA := net.nodeB.expectDecode(t, UnknownPacket, packetA)
+	unknownB := net.nodeA.expectDecode(t, UnknownPacket, packetB)
+
+	// A <- B   WHOAREYOU
+	// B <- A   WHOAREYOU
+	challengeA := &Whoareyou{Nonce: unknownA.(*Unknown).Nonce, IDNonce: testIDnonce}
+	challengeB := &Whoareyou{Nonce: unknownB.(*Unknown).Nonce, IDNonce: testIDnonce}
+	whoareyouA, _ := net.nodeB.encode(t, net.nodeA, challengeA)
+	whoareyouB, _ := net.nodeA.encode(t, net.nodeB, challengeB)
+	net.nodeA.expectDecode(t, WhoareyouPacket, whoareyouA)
+	net.nodeB.expectDecode(t, WhoareyouPacket, whoareyouB)
+
+	// A -> B   PING (handshake packet)
+	// B -> A   FINDNODE (handshake packet)
+	ping, _ := net.nodeA.encodeWithChallenge(t, net.nodeB, challengeA, &Ping{})
+	findnode, _ := net.nodeB.encodeWithChallenge(t, net.nodeA, challengeB, &Findnode{})
+	net.nodeB.expectDecode(t, PingMsg, ping)
+	net.nodeA.expectDecode(t, FindnodeMsg, findnode)
+
+	// The two nodes hold different sessions now.
+	sa := net.nodeA.c.sc.session(net.nodeB.id(), net.nodeB.addr())
+	sb := net.nodeB.c.sc.session(net.nodeA.id(), net.nodeA.addr())
+	if sa == nil || sb == nil {
+		t.Fatal("no session after handshake")
+	}
+	if bytes.Equal(sa.writeKey, sb.readKey) || bytes.Equal(sa.readKey, sb.writeKey) {
+		t.Fatal("the two nodes have the same session, the handshakes did not cross")
+	}
+
+	// A <- B   PONG
+	// B <- A   NODES
+	pong, _ := net.nodeB.encode(t, net.nodeA, &Pong{})
+	nodes, _ := net.nodeA.encode(t, net.nodeB, &Nodes{RespCount: 1})
+	net.nodeA.expectDecode(t, PongMsg, pong)
+	net.nodeB.expectDecode(t, NodesMsg, nodes)
+
+	// Later requests work in both directions, too.
+	ping, _ = net.nodeA.encode(t, net.nodeB, &Ping{})
+	net.nodeB.expectDecode(t, PingMsg, ping)
+	ping, _ = net.nodeB.encode(t, net.nodeA, &Ping{})
+	net.nodeA.expectDecode(t, PingMsg, ping)
+}
+
+// This test checks that a node keeps the read key of one replaced session only: a message
+// which is encrypted for the session before that one starts a handshake.
+func TestHandshake_replacedSessionKeys(t *testing.T) {
+	t.Parallel()
+	net := newHandshakeTest()
+	defer net.close()
+
+	var (
+		idA, addrA = net.nodeA.id(), net.nodeA.addr()
+		idB, addrB = net.nodeB.id(), net.nodeB.addr()
+		sessions   = make([]*session, 3)
+	)
+	for i := range sessions {
+		sessions[i] = &session{
+			writeKey: bytes.Repeat([]byte{byte('a' + i)}, 32),
+			readKey:  bytes.Repeat([]byte{byte('A' + i)}, 32),
+		}
+	}
+	// B has the first session and uses it for all its messages.
+	net.nodeB.c.sc.storeNewSession(idA, addrA, sessions[0].keysFlipped())
+
+	net.nodeA.c.sc.storeNewSession(idB, addrB, sessions[0])
+	ping, _ := net.nodeB.encode(t, net.nodeA, &Ping{})
+	net.nodeA.expectDecode(t, PingMsg, ping)
+
+	net.nodeA.c.sc.storeNewSession(idB, addrB, sessions[1])
+	ping, _ = net.nodeB.encode(t, net.nodeA, &Ping{})
+	net.nodeA.expectDecode(t, PingMsg, ping)
+
+	net.nodeA.c.sc.storeNewSession(idB, addrB, sessions[2])
+	ping, _ = net.nodeB.encode(t, net.nodeA, &Ping{})
+	net.nodeA.expectDecode(t, UnknownPacket, ping)
+}
+
 // In this test A and B have different keys before the handshake.
 func TestHandshake_rekey2(t *testing.T) {
 	t.Parallel()
