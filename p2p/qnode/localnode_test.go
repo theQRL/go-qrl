@@ -20,6 +20,7 @@ import (
 	"crypto/rand"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/theQRL/go-qrl/crypto/nodekey"
@@ -51,7 +52,7 @@ func TestLocalNode(t *testing.T) {
 
 // This test checks that the sequence number is persisted between restarts.
 func TestLocalNodeSeqPersist(t *testing.T) {
-	timestamp := nowMilliseconds()
+	timestamp := uint64(time.Now().UnixMilli())
 
 	ln, db := newLocalNodeForTesting()
 	defer db.Close()
