@@ -56,7 +56,7 @@ This command allows to open a console on a running gqrl node.`,
 func localConsole(ctx *cli.Context) error {
 	// Create and start the node based on the CLI flags
 	prepare(ctx)
-	stack, _ := makeFullNode(ctx)
+	stack := makeFullNode(ctx)
 	startNode(ctx, stack, true)
 	defer stack.Close()
 

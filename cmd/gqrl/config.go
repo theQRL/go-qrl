@@ -34,7 +34,6 @@ import (
 	"github.com/theQRL/go-qrl/cmd/utils"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/internal/flags"
-	"github.com/theQRL/go-qrl/internal/qrlapi"
 	"github.com/theQRL/go-qrl/internal/version"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/metrics"
@@ -164,7 +163,7 @@ func makeConfigNode(ctx *cli.Context) (*node.Node, gqrlConfig) {
 }
 
 // makeFullNode loads gqrl configuration and creates the QRL backend.
-func makeFullNode(ctx *cli.Context) (*node.Node, qrlapi.Backend) {
+func makeFullNode(ctx *cli.Context) *node.Node {
 	stack, cfg := makeConfigNode(ctx)
 
 	// Start metrics export if enabled
@@ -223,7 +222,7 @@ func makeFullNode(ctx *cli.Context) (*node.Node, qrlapi.Backend) {
 			utils.Fatalf("failed to register catalyst service: %v", err)
 		}
 	}
-	return stack, backend
+	return stack
 }
 
 // dumpConfig is the dumpconfig command.
