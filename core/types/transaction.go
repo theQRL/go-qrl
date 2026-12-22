@@ -151,9 +151,9 @@ func (tx *Transaction) DecodeRLP(s *rlp.Stream) error {
 }
 
 // UnmarshalBinary decodes the canonical encoding of transactions.
-// It supports EIP2718 typed transactions.
+// It supports EIP-2718 typed transactions.
 func (tx *Transaction) UnmarshalBinary(b []byte) error {
-	// It's an EIP2718 typed transaction envelope.
+	// It's an EIP-2718 typed transaction envelope.
 	inner, err := tx.decodeTyped(b)
 	if err != nil {
 		return err
