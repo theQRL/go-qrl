@@ -76,7 +76,6 @@ var (
 		utils.StateHistoryFlag,
 		utils.LightKDFFlag,
 		utils.QRLRequiredBlocksFlag,
-		utils.BloomFilterSizeFlag,
 		utils.CacheFlag,
 		utils.CacheDatabaseFlag,
 		utils.CacheTrieFlag,
