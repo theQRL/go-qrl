@@ -147,7 +147,7 @@ func (ks keyStorePassphrase) JoinPath(filename string) string {
 	return filepath.Join(ks.keysDirPath, filename)
 }
 
-// Encryptdata encrypts the data given as 'data' with the password 'auth'.
+// EncryptDataV1 encrypts the data given as 'data' with the password 'auth'.
 func EncryptDataV1(data, auth []byte, argon2idT, argon2idM uint32, argon2idP uint8) (CryptoJSON, error) {
 	salt := make([]byte, 32)
 	if _, err := io.ReadFull(rand.Reader, salt); err != nil {
