@@ -17,7 +17,7 @@
 package snap
 
 import (
-	metrics "github.com/theQRL/go-qrl/metrics"
+	"github.com/theQRL/go-qrl/metrics"
 )
 
 var (
