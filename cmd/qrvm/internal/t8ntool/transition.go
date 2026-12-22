@@ -360,7 +360,7 @@ func (g Alloc) OnAccount(addr *common.Address, dumpAccount state.DumpAccount) {
 	balance, _ := new(big.Int).SetString(dumpAccount.Balance, 10)
 	var storage map[common.StorageKey]common.StorageValue64
 	if dumpAccount.Storage != nil {
-		storage = make(map[common.StorageKey]common.StorageValue64)
+		storage = make(map[common.StorageKey]common.StorageValue64, len(dumpAccount.Storage))
 		for k, v := range dumpAccount.Storage {
 			storage[k] = common.HexToStorageValue64(v)
 		}
