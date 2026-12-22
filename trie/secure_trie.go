@@ -35,11 +35,10 @@ import (
 //
 // StateTrie is not safe for concurrent use.
 type StateTrie struct {
-	trie             Trie
-	db               database.Database
-	hashKeyBuf       [common.Hash512Length]byte
-	secKeyCache      map[string][]byte
-	secKeyCacheOwner *StateTrie // Pointer to self, replace the key cache on mismatch
+	trie        Trie
+	db          database.Database
+	hashKeyBuf  [common.Hash512Length]byte
+	secKeyCache map[string][]byte
 }
 
 // NewStateTrie creates a trie with an existing root node from a backing database.
@@ -55,7 +54,11 @@ func NewStateTrie(id *ID, db database.Database) (*StateTrie, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &StateTrie{trie: *trie, db: db}, nil
+	return &StateTrie{
+		trie:        *trie,
+		db:          db,
+		secKeyCache: make(map[string][]byte),
+	}, nil
 }
 
 // MustGet returns the value for key stored in the trie.
@@ -126,7 +129,7 @@ func (t *StateTrie) GetNode(path []byte) ([]byte, int, error) {
 func (t *StateTrie) MustUpdate(key, value []byte) {
 	hk := t.hashKey(key)
 	t.trie.MustUpdate(hk, value)
-	t.getSecKeyCache()[string(hk)] = common.CopyBytes(key)
+	t.secKeyCache[string(hk)] = common.CopyBytes(key)
 }
 
 // UpdateStorage associates key with value in the trie. Subsequent calls to
@@ -144,7 +147,7 @@ func (t *StateTrie) UpdateStorage(_ common.Address, key, value []byte) error {
 	if err != nil {
 		return err
 	}
-	t.getSecKeyCache()[string(hk)] = common.CopyBytes(key)
+	t.secKeyCache[string(hk)] = common.CopyBytes(key)
 	return nil
 }
 
@@ -158,7 +161,7 @@ func (t *StateTrie) UpdateAccount(address common.Address, acc *types.StateAccoun
 	if err := t.trie.Update(hk, data); err != nil {
 		return err
 	}
-	t.getSecKeyCache()[string(hk)] = address.Bytes()
+	t.secKeyCache[string(hk)] = address.Bytes()
 	return nil
 }
 
@@ -170,7 +173,7 @@ func (t *StateTrie) UpdateContractCode(_ common.Address, _ common.Hash512, _ []b
 // will omit any encountered error but just print out an error message.
 func (t *StateTrie) MustDelete(key []byte) {
 	hk := t.hashKey(key)
-	delete(t.getSecKeyCache(), string(hk))
+	delete(t.secKeyCache, string(hk))
 	t.trie.MustDelete(hk)
 }
 
@@ -179,21 +182,21 @@ func (t *StateTrie) MustDelete(key []byte) {
 // If a node is not found in the database, a MissingNodeError is returned.
 func (t *StateTrie) DeleteStorage(_ common.Address, key []byte) error {
 	hk := t.hashKey(key)
-	delete(t.getSecKeyCache(), string(hk))
+	delete(t.secKeyCache, string(hk))
 	return t.trie.Delete(hk)
 }
 
 // DeleteAccount abstracts an account deletion from the trie.
 func (t *StateTrie) DeleteAccount(address common.Address) error {
 	hk := t.hashKey(address.Bytes())
-	delete(t.getSecKeyCache(), string(hk))
+	delete(t.secKeyCache, string(hk))
 	return t.trie.Delete(hk)
 }
 
 // GetKey returns the sha3 preimage of a hashed key that was
 // previously used to store a value.
 func (t *StateTrie) GetKey(shaKey []byte) []byte {
-	if key, ok := t.getSecKeyCache()[string(shaKey)]; ok {
+	if key, ok := t.secKeyCache[string(shaKey)]; ok {
 		return key
 	}
 	return t.db.Preimage(common.BytesToHash512(shaKey))
@@ -208,13 +211,13 @@ func (t *StateTrie) GetKey(shaKey []byte) []byte {
 // be created with new root and updated trie database for following usage
 func (t *StateTrie) Commit(collectLeaf bool) (common.Hash512, *trienode.NodeSet, error) {
 	// Write all the pre-images to the actual disk database
-	if len(t.getSecKeyCache()) > 0 {
+	if len(t.secKeyCache) > 0 {
 		preimages := make(map[common.Hash512][]byte)
 		for hk, key := range t.secKeyCache {
 			preimages[common.BytesToHash512([]byte(hk))] = key
 		}
 		t.db.InsertPreimage(preimages)
-		t.secKeyCache = make(map[string][]byte)
+		clear(t.secKeyCache)
 	}
 	// Commit the trie and return its modified nodeset.
 	return t.trie.Commit(collectLeaf)
@@ -231,7 +234,7 @@ func (t *StateTrie) Copy() *StateTrie {
 	return &StateTrie{
 		trie:        *t.trie.Copy(),
 		db:          t.db,
-		secKeyCache: t.secKeyCache,
+		secKeyCache: make(map[string][]byte),
 	}
 }
 
@@ -257,15 +260,4 @@ func (t *StateTrie) hashKey(key []byte) []byte {
 	h.sha.Read(t.hashKeyBuf[:])
 	returnHasherToPool(h)
 	return t.hashKeyBuf[:]
-}
-
-// getSecKeyCache returns the current secure key cache, creating a new one if
-// ownership changed (i.e. the current secure trie is a copy of another owning
-// the actual cache).
-func (t *StateTrie) getSecKeyCache() map[string][]byte {
-	if t != t.secKeyCacheOwner {
-		t.secKeyCacheOwner = t
-		t.secKeyCache = make(map[string][]byte)
-	}
-	return t.secKeyCache
 }
