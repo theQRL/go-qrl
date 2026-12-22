@@ -258,8 +258,8 @@ func TestZondSigner_Sender(t *testing.T) {
 		if got, err := Sender(signer, signed); err != nil || got != want {
 			t.Fatalf("first Sender: got %x err %v", got.Bytes(), err)
 		}
-		cached, ok := signed.from.Load().(sigCache)
-		if !ok || cached.from != want || !cached.signer.Equal(signer) {
+		cached := signed.from.Load()
+		if cached == nil || cached.from != want || !cached.signer.Equal(signer) {
 			t.Fatalf("sender was not cached for the signer: %+v", cached)
 		}
 		if got, err := Sender(signer, signed); err != nil || got != want {
@@ -271,8 +271,8 @@ func TestZondSigner_Sender(t *testing.T) {
 		if _, err := Sender(NewZondSigner(big.NewInt(8)), signed); !errors.Is(err, ErrInvalidChainId) {
 			t.Fatalf("other-chain Sender: expected chain id error; got %v", err)
 		}
-		cached, ok = signed.from.Load().(sigCache)
-		if !ok || cached.from != want || !cached.signer.Equal(signer) {
+		cached = signed.from.Load()
+		if cached == nil || cached.from != want || !cached.signer.Equal(signer) {
 			t.Fatalf("cache changed after a failed lookup: %+v", cached)
 		}
 	})

@@ -47,7 +47,7 @@ func TestTransactionMemorySizeIncludesBackingStorage(t *testing.T) {
 			if size := tx.MemorySize(); size < 65536 {
 				t.Fatalf("retained backing storage omitted: %d bytes", size)
 			}
-			if tx.size.Load() != nil {
+			if tx.size.Load() != 0 {
 				t.Fatal("estimating memory unexpectedly encoded the transaction")
 			}
 		})
