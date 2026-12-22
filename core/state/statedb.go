@@ -154,7 +154,7 @@ func New(root common.Hash512, db Database, snaps *snapshot.Tree) (*StateDB, erro
 		logs:                 make(map[common.Hash512][]*types.Log),
 		preimages:            make(map[common.Hash512][]byte),
 		journal:              newJournal(),
-		accessList:           newAccessList(),
+		accessList:           newAccessList(0),
 		transientStorage:     newTransientStorage(),
 		hasher:               crypto.NewKeccak512State(),
 	}
@@ -1223,7 +1223,9 @@ func (s *StateDB) Commit(block uint64, deleteEmptyObjects bool) (common.Hash512,
 // This method must be invoked before state transition.
 func (s *StateDB) Prepare(sender, coinbase common.Address, dst *common.Address, precompiles []common.Address, list types.AccessList) {
 	// Clear out any leftover from previous executions
-	al := newAccessList()
+	// Sized for the addresses added below: the precompiles alone grow an
+	// empty map several times over.
+	al := newAccessList(3 + len(precompiles) + len(list))
 	s.accessList = al
 
 	al.AddAddress(sender)
