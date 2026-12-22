@@ -228,11 +228,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 
 	qrl.APIBackend = &QRLAPIBackend{qrl, nil}
 
-	gpoParams := config.GPO
-	if gpoParams.Default == nil {
-		gpoParams.Default = config.Miner.GasPrice
-	}
-	qrl.APIBackend.gpo = gasprice.NewOracle(qrl.APIBackend, gpoParams)
+	qrl.APIBackend.gpo = gasprice.NewOracle(qrl.APIBackend, config.GPO, config.Miner.GasPrice)
 
 	// Setup DNS discovery iterators.
 	dnsclient := dnsdisc.NewClient(dnsdisc.Config{})

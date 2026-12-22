@@ -59,7 +59,7 @@ func TestFeeHistory(t *testing.T) {
 			MaxBlockHistory:  c.maxBlock,
 		}
 		backend := newTestBackend(t, c.pending)
-		oracle := NewOracle(backend, config)
+		oracle := NewOracle(backend, config, nil)
 
 		first, reward, baseFee, ratio, err := oracle.FeeHistory(t.Context(), c.count, c.last, c.percent)
 		backend.teardown()
@@ -102,7 +102,7 @@ func TestFeeHistoryContextAndConcurrencyBounds(t *testing.T) {
 	oracle := NewOracle(backend, Config{
 		MaxHeaderHistory: 100,
 		MaxBlockHistory:  100,
-	})
+	}, nil)
 
 	// Cancelled context returns immediately.
 	cancelledCtx, cancel := context.WithCancel(t.Context())
