@@ -46,7 +46,7 @@ import (
 var runCommand = &cli.Command{
 	Action:      runCmd,
 	Name:        "run",
-	Usage:       "run arbitrary qrvm binary",
+	Usage:       "Run arbitrary qrvm binary",
 	ArgsUsage:   "<code>",
 	Description: `The run command runs arbitrary QRVM code.`,
 	Flags:       slices.Concat(vmFlags, traceFlags),
