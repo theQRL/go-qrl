@@ -33,7 +33,6 @@ import (
 	"github.com/theQRL/go-qrl/accounts/keystore"
 	"github.com/theQRL/go-qrl/cmd/utils"
 	"github.com/theQRL/go-qrl/common"
-	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/internal/flags"
 	"github.com/theQRL/go-qrl/internal/qrlapi"
 	"github.com/theQRL/go-qrl/internal/version"
@@ -202,11 +201,11 @@ func makeFullNode(ctx *cli.Context) (*node.Node, qrlapi.Backend) {
 
 	// Configure full-sync tester service if requested
 	if ctx.IsSet(utils.SyncTargetFlag.Name) {
-		hex := hexutil.MustDecode(ctx.String(utils.SyncTargetFlag.Name))
-		if len(hex) != common.Hash512Length {
-			utils.Fatalf("invalid sync target length: have %d, want %d", len(hex), common.Hash512Length)
+		target := ctx.String(utils.SyncTargetFlag.Name)
+		if !common.IsHexEncodedHash512(target) {
+			utils.Fatalf("sync target hash is not a valid hex hash: %s", target)
 		}
-		utils.RegisterFullSyncTester(stack, qrl, common.BytesToHash512(hex))
+		utils.RegisterFullSyncTester(stack, qrl, common.HexToHash512(target))
 	}
 
 	// Start the dev mode if requested, or launch the engine API for
