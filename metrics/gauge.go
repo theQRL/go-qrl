@@ -45,7 +45,7 @@ func (g *Gauge) Update(v int64) {
 	(*atomic.Int64)(g).Store(v)
 }
 
-// Update updates the gauge's value if v is larger then the current valie.
+// Update updates the gauge's value if v is larger then the current value.
 func (g *Gauge) UpdateIfGt(v int64) {
 	value := (*atomic.Int64)(g)
 	for {
