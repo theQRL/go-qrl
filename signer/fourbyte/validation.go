@@ -20,7 +20,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"math/big"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/signer/core/apitypes"
@@ -51,7 +50,7 @@ func (db *Database) ValidateTransaction(selector *string, tx *apitypes.SendTxArg
 		// typical error is omitting sender due to some quirk in the javascript call.
 		if len(data) == 0 {
 			// Prevent sending quanta into black hole (show stopper)
-			if tx.Value.ToInt().Cmp(big.NewInt(0)) > 0 {
+			if tx.Value.ToInt().Sign() > 0 {
 				return nil, errors.New("transaction will create a contract with value but empty code")
 			}
 			// No value submitted at least, critically Warn, but don't blow up
