@@ -172,9 +172,9 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 		if !contract.UseGas(cost) {
 			return nil, ErrOutOfGas
 		}
+		// All ops with a dynamic memory usage also has a dynamic gas cost.
+		var memorySize uint64
 		if operation.dynamicGas != nil {
-			// All ops with a dynamic memory usage also has a dynamic gas cost.
-			var memorySize uint64
 			// calculate the new memory size and expand the memory to fit
 			// the operation
 			// Memory check needs to be done prior to evaluating the dynamic gas portion,
@@ -198,17 +198,14 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 			if err != nil || !contract.UseGas(dynamicCost) {
 				return nil, ErrOutOfGas
 			}
-			// Do tracing before memory expansion
-			if debug {
-				in.qrvm.Config.Tracer.CaptureState(pc, op, gasCopy, cost, callContext, in.returnData, in.qrvm.depth, err)
-				logged = true
-			}
-			if memorySize > 0 {
-				mem.Resize(memorySize)
-			}
-		} else if debug {
+		}
+		// Do tracing before potential memory expansion
+		if debug {
 			in.qrvm.Config.Tracer.CaptureState(pc, op, gasCopy, cost, callContext, in.returnData, in.qrvm.depth, err)
 			logged = true
+		}
+		if memorySize > 0 {
+			mem.Resize(memorySize)
 		}
 		// execute the operation
 		res, err = operation.execute(&pc, in, callContext)
