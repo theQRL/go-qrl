@@ -96,12 +96,12 @@ func (dl *diskLayer) markStale() {
 
 // node implements the layer interface, retrieving the trie node with the
 // provided node info. No error will be returned if the node is not found.
-func (dl *diskLayer) node(owner common.Hash512, path []byte, depth int) ([]byte, common.Hash512, *nodeLoc, error) {
+func (dl *diskLayer) node(owner common.Hash512, path []byte, depth int) ([]byte, common.Hash512, nodeLoc, error) {
 	dl.lock.RLock()
 	defer dl.lock.RUnlock()
 
 	if dl.stale {
-		return nil, common.Hash512{}, nil, errSnapshotStale
+		return nil, common.Hash512{}, nodeLoc{}, errSnapshotStale
 	}
 	// Try to retrieve the trie node from the not-yet-written
 	// node buffer first. Note the buffer is lock free since
@@ -112,7 +112,7 @@ func (dl *diskLayer) node(owner common.Hash512, path []byte, depth int) ([]byte,
 		dirtyHitMeter.Mark(1)
 		dirtyReadMeter.Mark(int64(len(n.Blob)))
 		dirtyNodeHitDepthHist.Update(int64(depth))
-		return n.Blob, n.Hash, &nodeLoc{loc: locDirtyCache, depth: depth}, nil
+		return n.Blob, n.Hash, nodeLoc{loc: locDirtyCache, depth: depth}, nil
 	}
 	dirtyMissMeter.Mark(1)
 
@@ -125,7 +125,7 @@ func (dl *diskLayer) node(owner common.Hash512, path []byte, depth int) ([]byte,
 
 			cleanHitMeter.Mark(1)
 			cleanReadMeter.Mark(int64(len(blob)))
-			return blob, h.hash(blob), &nodeLoc{loc: locCleanCache, depth: depth}, nil
+			return blob, h.hash(blob), nodeLoc{loc: locCleanCache, depth: depth}, nil
 		}
 		cleanMissMeter.Mark(1)
 	}
@@ -143,7 +143,7 @@ func (dl *diskLayer) node(owner common.Hash512, path []byte, depth int) ([]byte,
 		dl.cleans.Set(key, nBlob)
 		cleanWriteMeter.Mark(int64(len(nBlob)))
 	}
-	return nBlob, nHash, &nodeLoc{loc: locDiskLayer, depth: depth}, nil
+	return nBlob, nHash, nodeLoc{loc: locDiskLayer, depth: depth}, nil
 }
 
 // update implements the layer interface, returning a new diff layer on top
