@@ -60,7 +60,7 @@ var (
 	}
 
 	// TestChainConfig contains every protocol change (QIPs) introduced
-	// and accepted by the QRL core developers for testing proposes.
+	// and accepted by the QRL core developers for testing purposes.
 	TestChainConfig = &ChainConfig{
 		ChainID: big.NewInt(1),
 	}
