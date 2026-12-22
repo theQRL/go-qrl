@@ -513,7 +513,6 @@ func opMload(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]b
 }
 
 func opMstore(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	// pop value of the stack
 	mStart, val := scope.Stack.pop(), scope.Stack.pop()
 	scope.Memory.Set64(mStart.Uint64(), &val)
 	return nil, nil
