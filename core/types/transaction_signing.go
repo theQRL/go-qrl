@@ -59,16 +59,7 @@ func SignTx(tx *Transaction, s Signer, w wallet.Wallet) (*Transaction, error) {
 
 // SignNewTx creates a transaction and signs it.
 func SignNewTx(w wallet.Wallet, s Signer, txdata TxData) (*Transaction, error) {
-	tx := NewTx(txdata)
-	descBytes := w.GetDescriptor().ToBytes()
-	extraParams := []byte{}
-	h := s.Hash(tx, descBytes, extraParams)
-	sig, err := pqcrypto.Sign(h[:], w)
-	if err != nil {
-		return nil, err
-	}
-	pk := w.GetPK()
-	return tx.WithAuthValues(s, sig, pk[:], descBytes, extraParams)
+	return SignTx(NewTx(txdata), s, w)
 }
 
 // MustSignNewTx creates a transaction and signs it.
