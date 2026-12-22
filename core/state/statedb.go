@@ -325,10 +325,10 @@ func (s *StateDB) GetCodeSize(addr common.Address) int {
 
 func (s *StateDB) GetCodeHash(addr common.Address) common.Hash512 {
 	stateObject := s.getStateObject(addr)
-	if stateObject == nil {
-		return common.Hash512{}
+	if stateObject != nil {
+		return common.BytesToHash512(stateObject.CodeHash())
 	}
-	return common.BytesToHash512(stateObject.CodeHash())
+	return common.Hash512{}
 }
 
 // GetState retrieves a value from the given account's storage trie.
