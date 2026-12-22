@@ -57,7 +57,7 @@ const (
 	CallCreateDepth uint64 = 1024  // Maximum depth of call/create stack.
 	ExpGas          uint64 = 10    // Once per EXP instruction
 	LogGas          uint64 = 375   // Per LOG* operation.
-	CopyGas         uint64 = 3     //
+	CopyGas         uint64 = 3     // Multiplied by the number of 64-byte words that are copied (round up) for any *COPY operation and added.
 	StackLimit      uint64 = 1024  // Maximum size of VM stack allowed.
 	LogTopicGas     uint64 = 375   // Multiplied by the * of the LOG*, per LOG transaction. e.g. LOG0 incurs 0 * c_txLogTopicGas, LOG4 incurs 4 * c_txLogTopicGas.
 	CreateGas       uint64 = 32000 // Once per CREATE operation & contract-creation transaction.
