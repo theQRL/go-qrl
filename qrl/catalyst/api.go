@@ -20,8 +20,10 @@ package catalyst
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/theQRL/go-qrl/beacon/engine"
 	"github.com/theQRL/go-qrl/common"
@@ -71,15 +73,6 @@ const (
 	// the beacon client is offline.
 	beaconUpdateWarnFrequency = 5 * time.Minute
 )
-
-// All methods provided over the engine endpoint.
-var caps = []string{
-	"engine_forkchoiceUpdatedV2",
-	"engine_getPayloadV2",
-	"engine_newPayloadV2",
-	"engine_getPayloadBodiesByHashV1",
-	"engine_getPayloadBodiesByRangeV1",
-}
 
 type ConsensusAPI struct {
 	qrl *qrl.QRL
@@ -644,6 +637,15 @@ func (api *ConsensusAPI) heartbeat() {
 
 // ExchangeCapabilities returns the current methods provided by this node.
 func (api *ConsensusAPI) ExchangeCapabilities([]string) []string {
+	valueT := reflect.TypeOf(api)
+	caps := make([]string, 0, valueT.NumMethod())
+	for i := 0; i < valueT.NumMethod(); i++ {
+		name := []rune(valueT.Method(i).Name)
+		if string(name) == "ExchangeCapabilities" {
+			continue
+		}
+		caps = append(caps, "engine_"+string(unicode.ToLower(name[0]))+string(name[1:]))
+	}
 	return caps
 }
 
