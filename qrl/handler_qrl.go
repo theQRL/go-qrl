@@ -88,7 +88,7 @@ func (h *qrlHandler) Handle(peer *qrl.Peer, packet qrl.Packet) error {
 // handleTransactions marks all given transactions as known to the peer
 // and performs basic validations.
 func handleTransactions(peer *qrl.Peer, list []*types.Transaction) error {
-	seen := make(map[common.Hash512]struct{})
+	seen := make(map[common.Hash512]struct{}, len(list))
 	for _, tx := range list {
 		// Check for duplicates.
 		hash := tx.Hash()
