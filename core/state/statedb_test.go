@@ -818,13 +818,8 @@ func testMissingTrieNodes(t *testing.T, scheme string) {
 
 func TestStateDBAccessList(t *testing.T) {
 	// Some helpers
-	addr := func(a string) common.Address {
-		addr := common.MustParseAddress(a)
-		return addr
-	}
-	slot := func(a string) common.Hash512 {
-		return common.HexToHash512(a)
-	}
+	addr := common.MustParseAddress
+	slot := common.HexToHash512
 
 	memDb := rawdb.NewMemoryDatabase()
 	db := NewDatabase(memDb)
