@@ -128,13 +128,6 @@ func LogsBloom(logs []*Log) []byte {
 	return bin[:]
 }
 
-// Bloom9 returns the bloom filter for the given data
-func Bloom9(data []byte) []byte {
-	var b Bloom
-	b.SetBytes(data)
-	return b.Bytes()
-}
-
 // bloomValues returns the bytes (index-value pairs) to set for the given data.
 // The bit positions are taken from the first six bytes of the Keccak-512 hash
 // of the data.
