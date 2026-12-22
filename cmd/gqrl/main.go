@@ -178,7 +178,6 @@ var app = flags.NewApp("the go-qrl command line interface")
 func init() {
 	// Initialize the CLI app and start Gqrl
 	app.Action = gqrl
-	app.Copyright = "Copyright 2013-2023 The go-qrl Authors"
 	app.Commands = []*cli.Command{
 		// See chaincmd.go:
 		initCommand,
