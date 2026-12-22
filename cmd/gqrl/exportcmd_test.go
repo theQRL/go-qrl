@@ -37,7 +37,6 @@ func initGqrl(t *testing.T) string {
 // TestExport does a basic test of "gqrl export", exporting the test-genesis.
 func TestExport(t *testing.T) {
 	outfile := fmt.Sprintf("%v/testExport.out", t.TempDir())
-	defer os.Remove(outfile)
 	gqrl := runGqrl(t, "--datadir", initGqrl(t), "export", outfile)
 	gqrl.WaitExit()
 	if have, want := gqrl.ExitStatus(), 0; have != want {
