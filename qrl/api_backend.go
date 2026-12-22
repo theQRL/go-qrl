@@ -370,10 +370,6 @@ func (b *QRLAPIBackend) ChainDb() qrldb.Database {
 	return b.qrl.ChainDb()
 }
 
-func (b *QRLAPIBackend) EventMux() *event.TypeMux {
-	return b.qrl.EventMux()
-}
-
 func (b *QRLAPIBackend) AccountManager() *accounts.Manager {
 	return b.qrl.AccountManager()
 }

@@ -314,7 +314,6 @@ func (s *QRL) Miner() *miner.Miner { return s.miner }
 func (s *QRL) AccountManager() *accounts.Manager  { return s.accountManager }
 func (s *QRL) BlockChain() *core.BlockChain       { return s.blockchain }
 func (s *QRL) TxPool() *txpool.TxPool             { return s.txPool }
-func (s *QRL) EventMux() *event.TypeMux           { return s.eventMux }
 func (s *QRL) Engine() consensus.Engine           { return s.engine }
 func (s *QRL) ChainDb() qrldb.Database            { return s.chainDb }
 func (s *QRL) IsListening() bool                  { return true } // Always listening
