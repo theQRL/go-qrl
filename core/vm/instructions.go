@@ -369,9 +369,7 @@ func opExtCodeSize(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext
 }
 
 func opCodeSize(pc *uint64, interpreter *QRVMInterpreter, scope *ScopeContext) ([]byte, error) {
-	l := new(uint512.Int)
-	l.SetUint64(uint64(len(scope.Contract.Code)))
-	scope.Stack.push(l)
+	scope.Stack.push(new(uint512.Int).SetUint64(uint64(len(scope.Contract.Code))))
 	return nil, nil
 }
 
