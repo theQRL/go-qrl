@@ -315,7 +315,7 @@ func (t *tester) generate(parent common.Hash512) (common.Hash512, *trienode.Merg
 	return root, ctx.nodes, triestate.New(ctx.accountOrigin, ctx.storageOrigin)
 }
 
-// lastRoot returns the latest root hash, or empty if nothing is cached.
+// lastHash returns the latest root hash, or empty if nothing is cached.
 func (t *tester) lastHash() common.Hash512 {
 	if len(t.roots) == 0 {
 		return common.Hash512{}
