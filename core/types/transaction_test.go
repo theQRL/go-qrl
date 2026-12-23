@@ -504,3 +504,49 @@ func TestTransactionSizes(t *testing.T) {
 		}
 	}
 }
+
+func TestTransactionUnmarshalJSONInvalidDescriptorLength(t *testing.T) {
+	w, err := wallet.Generate(wallet.ML_DSA_87)
+	if err != nil {
+		t.Fatalf("failed to generate wallet: %v", err)
+	}
+	signer := NewZondSigner(big.NewInt(1))
+	to := common.Address{0x01}
+	tx, err := SignNewTx(w, signer, &DynamicFeeTx{
+		Nonce:     0,
+		To:        &to,
+		Value:     big.NewInt(1),
+		Gas:       21000,
+		GasTipCap: big.NewInt(500),
+		GasFeeCap: big.NewInt(500),
+	})
+	if err != nil {
+		t.Fatalf("failed to sign tx: %v", err)
+	}
+
+	raw, err := tx.MarshalJSON()
+	if err != nil {
+		t.Fatalf("failed to marshal tx: %v", err)
+	}
+
+	var roundTrip Transaction
+	if err := roundTrip.UnmarshalJSON(raw); err != nil {
+		t.Fatalf("valid tx JSON unmarshal failed: %v", err)
+	}
+
+	for _, badDesc := range []string{"0x", "0x01", "0x010000ff"} {
+		var fields map[string]any
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			t.Fatalf("failed to decode tx JSON map: %v", err)
+		}
+		fields["descriptor"] = badDesc
+		mutated, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatalf("failed to re-encode mutated tx JSON: %v", err)
+		}
+		var utx Transaction
+		if err := utx.UnmarshalJSON(mutated); err == nil {
+			t.Errorf("expected error for descriptor %s, got nil", badDesc)
+		}
+	}
+}
