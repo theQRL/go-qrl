@@ -65,6 +65,10 @@ type txPool interface {
 	// cached with the given hash.
 	Has(hash common.Hash512) bool
 
+	// GetRLP retrieves the RLP-encoded transaction from local txpool
+	// with given tx hash.
+	GetRLP(hash common.Hash512) []byte
+
 	// Get retrieves the transaction from local txpool with given
 	// tx hash.
 	Get(hash common.Hash512) *types.Transaction

@@ -33,6 +33,7 @@ import (
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrl/downloader"
 	"github.com/theQRL/go-qrl/qrldb"
+	"github.com/theQRL/go-qrl/rlp"
 )
 
 var (
@@ -64,6 +65,19 @@ func (p *testTxPool) Has(hash common.Hash512) bool {
 	defer p.lock.Unlock()
 
 	return p.pool[hash] != nil
+}
+
+// GetRLP retrieves the RLP-encoded transaction with the given hash.
+func (p *testTxPool) GetRLP(hash common.Hash512) []byte {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+
+	tx := p.pool[hash]
+	if tx != nil {
+		blob, _ := rlp.EncodeToBytes(tx)
+		return blob
+	}
+	return nil
 }
 
 // Get retrieves the transaction from local txpool with given

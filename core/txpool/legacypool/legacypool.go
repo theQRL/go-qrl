@@ -37,6 +37,7 @@ import (
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/metrics"
 	"github.com/theQRL/go-qrl/params"
+	"github.com/theQRL/go-qrl/rlp"
 	"golang.org/x/exp/maps"
 )
 
@@ -1067,6 +1068,20 @@ func (pool *LegacyPool) Status(hash common.Hash512) txpool.TxStatus {
 		return txpool.TxStatusQueued
 	}
 	return txpool.TxStatusUnknown
+}
+
+// GetRLP returns an RLP-encoded transaction if it is contained in the pool.
+func (pool *LegacyPool) GetRLP(hash common.Hash512) []byte {
+	tx := pool.all.Get(hash)
+	if tx == nil {
+		return nil
+	}
+	encoded, err := rlp.EncodeToBytes(tx)
+	if err != nil {
+		log.Error("Failed to encode transaction in legacy pool", "hash", hash, "err", err)
+		return nil
+	}
+	return encoded
 }
 
 // Get returns a transaction if it is contained in the pool and nil otherwise.

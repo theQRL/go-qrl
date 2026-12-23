@@ -298,6 +298,17 @@ func (p *TxPool) Has(hash common.Hash512) bool {
 	return false
 }
 
+// GetRLP returns an RLP-encoded transaction if it is contained in the pool.
+func (p *TxPool) GetRLP(hash common.Hash512) []byte {
+	for _, subpool := range p.subpools {
+		encoded := subpool.GetRLP(hash)
+		if len(encoded) != 0 {
+			return encoded
+		}
+	}
+	return nil
+}
+
 // Get returns a transaction if it is contained in the pool, or nil otherwise.
 func (p *TxPool) Get(hash common.Hash512) *types.Transaction {
 	for _, subpool := range p.subpools {

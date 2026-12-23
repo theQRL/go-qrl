@@ -117,6 +117,9 @@ type SubPool interface {
 	// given hash.
 	Has(hash common.Hash512) bool
 
+	// GetRLP returns an RLP-encoded transaction if it is contained in the pool.
+	GetRLP(hash common.Hash512) []byte
+
 	// Get returns a transaction if it is contained in the pool, or nil otherwise.
 	Get(hash common.Hash512) *types.Transaction
 
