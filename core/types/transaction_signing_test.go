@@ -28,6 +28,17 @@ import (
 	"github.com/theQRL/go-qrllib/wallet/common/wallettype"
 )
 
+func Benchmark_ZondSigner_Equal(b *testing.B) {
+	signer1 := NewZondSigner(big.NewInt(1))
+	signer2 := NewZondSigner(big.NewInt(1))
+
+	for b.Loop() {
+		if !signer1.Equal(signer2) {
+			b.Fatal("expected signers to be equal")
+		}
+	}
+}
+
 func TestSignerChainID(t *testing.T) {
 	wallet, _ := wallet.Generate(wallet.ML_DSA_87)
 	addr := common.Address(wallet.GetAddress())
