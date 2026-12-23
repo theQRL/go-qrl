@@ -19,6 +19,7 @@ package types
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 
 	"github.com/theQRL/go-qrl/common"
@@ -126,6 +127,9 @@ func (tx *Transaction) UnmarshalJSON(input []byte) error {
 		}
 		if dec.Descriptor == nil {
 			return errors.New("missing required field 'descriptor' in transaction")
+		}
+		if len(*dec.Descriptor) != len(itx.Descriptor) {
+			return fmt.Errorf("invalid descriptor length: got %d, want %d", len(*dec.Descriptor), len(itx.Descriptor))
 		}
 		copy(itx.Descriptor[:], *dec.Descriptor)
 		if dec.ExtraParams == nil {
