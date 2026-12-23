@@ -131,8 +131,6 @@ func StartClefAccountManager(ksLocation string, lightKDF bool) *accounts.Manager
 	if len(ksLocation) > 0 {
 		backends = append(backends, keystore.NewKeyStore(ksLocation, t, m, p))
 	}
-
-	// Clef doesn't allow insecure http account unlock.
 	return accounts.NewManager(backends...)
 }
 
