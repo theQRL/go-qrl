@@ -789,6 +789,9 @@ func TestDropping(t *testing.T) {
 	if pool.all.Count() != 2 {
 		t.Errorf("total transaction mismatch: have %d, want %d", pool.all.Count(), 2)
 	}
+	if err := validatePoolInternals(pool); err != nil {
+		t.Fatalf("pool internal state corrupted: %v", err)
+	}
 }
 
 // Tests that if a transaction is dropped from the current pending pool (e.g. out
@@ -902,6 +905,9 @@ func TestPostponing(t *testing.T) {
 	}
 	if pool.all.Count() != len(txs)/2 {
 		t.Errorf("total transaction mismatch: have %d, want %d", pool.all.Count(), len(txs)/2)
+	}
+	if err := validatePoolInternals(pool); err != nil {
+		t.Fatalf("pool internal state corrupted: %v", err)
 	}
 }
 
