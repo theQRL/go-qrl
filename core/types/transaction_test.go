@@ -506,6 +506,29 @@ func assertEqual(orig *Transaction, cpy *Transaction) error {
 	return nil
 }
 
+func BenchmarkEffectiveGasTipCmp(b *testing.B) {
+	txdata := &DynamicFeeTx{
+		ChainID:   big.NewInt(1),
+		Nonce:     0,
+		GasTipCap: big.NewInt(2000000000),
+		GasFeeCap: big.NewInt(3000000000),
+		Gas:       21000,
+		To:        &common.Address{},
+		Value:     big.NewInt(0),
+		Data:      nil,
+	}
+	tx := NewTx(txdata)
+	other := NewTx(txdata)
+	baseFee := big.NewInt(1000000000)
+
+	b.Run("Original", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			tx.EffectiveGasTipCmp(other, baseFee)
+		}
+	})
+}
+
 func TestTransactionSizes(t *testing.T) {
 	signer := NewZondSigner(big.NewInt(123))
 	wallet := testutil.LoadAccount(t, "alice").Wallet(t)
