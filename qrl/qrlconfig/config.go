@@ -81,7 +81,7 @@ type Config struct {
 	SyncMode  downloader.SyncMode
 
 	// This can be set to list of qnrtree:// URLs which will be queried for
-	// for nodes to connect to.
+	// nodes to connect to.
 	QRLDiscoveryURLs  []string
 	SnapDiscoveryURLs []string
 
