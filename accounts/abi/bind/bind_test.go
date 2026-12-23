@@ -1662,11 +1662,14 @@ var bindTests = []struct {
 		[]string{"608060405234801561000f575f80fd5b5061012b8061001d5f395ff3fe6080604052348015600e575f80fd5b50600436106026575f3560e01c806324ec1d3f14602a575b5f80fd5b60306032565b005b7fb4b2ff75e30cb4317eaae16dd8a187dd89978df17565104caa6c2797caae27d460405180604001604052806001815260200160028152506040516075919060be565b60405180910390a1565b5f819050919050565b608f81607f565b82525050565b604082015f82015160a75f8501826088565b50602082015160b860208501826088565b50505050565b5f60408201905060cf5f8301846095565b9291505056fea264697066735822122019428c09e3c97b5253e0fac09985e19692549fdb37203476888863a598c2079164687970637822302e312e302d63692e323032352e322e31372b636f6d6d69742e32333263333034320053"},
 		[]string{`[{"anonymous":false,"inputs":[{"components":[{"internalType":"uint256","name":"a","type":"uint256"},{"internalType":"uint256","name":"b","type":"uint256"}],"indexed":false,"internalType":"struct NewSingleStructArgument.MyStruct","name":"s","type":"tuple"}],"name":"StructEvent","type":"event"},{"inputs":[],"name":"TestEvent","outputs":[],"stateMutability":"nonpayable","type":"function"}]`},
 		`
+			"context"
 			"math/big"
+			"time"
 
 			"github.com/theQRL/go-qrl/accounts/abi/bind"
 			"github.com/theQRL/go-qrl/qrlclient/simulated"
 			"github.com/theQRL/go-qrl/core"
+			"github.com/theQRL/go-qrl/core/types"
 			"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 			"github.com/theQRL/go-qrl/qrl/qrlconfig"
 		`,
@@ -1684,11 +1687,22 @@ var bindTests = []struct {
 			}
 			sim.Commit()
 
-			_, err = d.TestEvent(user)
+			tx, err := d.TestEvent(user)
 			if err != nil {
 				t.Fatalf("Failed to call contract %v", err)
 			}
 			sim.Commit()
+
+			// Wait for the transaction to be mined
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			receipt, err := bind.WaitMined(ctx, sim.Client(), tx)
+			if err != nil {
+				t.Fatalf("Failed to wait for tx to be mined: %v", err)
+			}
+			if receipt.Status != types.ReceiptStatusSuccessful {
+				t.Fatal("Transaction failed")
+			}
 
 			it, err := d.FilterStructEvent(nil)
 			if err != nil {
