@@ -104,9 +104,10 @@ func BenchmarkFilters(b *testing.B) {
 		rawdb.WriteReceipts(db, block.Hash(), block.NumberU64(), receipts[i])
 	}
 
-	filter := sys.NewRangeFilter(0, -1, []common.Address{addr1, addr2, addr3, addr4}, nil, 0)
+	filter := sys.NewRangeFilter(0, int64(rpc.LatestBlockNumber), []common.Address{addr1, addr2, addr3, addr4}, nil, 0)
 
 	for b.Loop() {
+		filter.begin = 0
 		logs, _ := filter.Logs(b.Context())
 		if len(logs) != 4 {
 			b.Fatal("expected 4 logs, got", len(logs))
