@@ -59,6 +59,11 @@ func (env *environment) txFitsSize(tx *types.Transaction) bool {
 	return env.size+tx.Size() < maxBuildBlockSize
 }
 
+// discard terminates the background threads before discarding it.
+func (env *environment) discard() {
+	env.state.StopPrefetcher()
+}
+
 const (
 	commitInterruptNone int32 = iota
 	commitInterruptTimeout
@@ -98,6 +103,7 @@ func (miner *Miner) generateWork(params *generateParams) *newPayloadResult {
 	if err != nil {
 		return &newPayloadResult{err: err}
 	}
+	defer work.discard()
 
 	// Check withdrawals fit max block size.
 	// The consensus layer caps the withdrawal count, so this can never happen, but we
@@ -206,6 +212,7 @@ func (miner *Miner) makeEnv(parent *types.Header, header *types.Header, coinbase
 	if err != nil {
 		return nil, err
 	}
+	state.StartPrefetcher("miner")
 	// Note the passed coinbase may be different with header.Coinbase.
 	return &environment{
 		signer:   types.NewZondSigner(miner.chainConfig.ChainID),
