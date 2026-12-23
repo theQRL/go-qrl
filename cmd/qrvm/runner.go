@@ -81,6 +81,7 @@ type execStats struct {
 
 func timedExec(bench bool, execFunc func() ([]byte, uint64, error)) (output []byte, gasLeft uint64, stats execStats, err error) {
 	if bench {
+		testing.Init()
 		result := testing.Benchmark(func(b *testing.B) {
 			for b.Loop() {
 				output, gasLeft, err = execFunc()
