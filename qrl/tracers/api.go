@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"runtime"
 	"sync"
@@ -80,7 +81,7 @@ type Backend interface {
 	HeaderByNumber(ctx context.Context, number rpc.BlockNumber) (*types.Header, error)
 	BlockByHash(ctx context.Context, hash common.Hash512) (*types.Block, error)
 	BlockByNumber(ctx context.Context, number rpc.BlockNumber) (*types.Block, error)
-	GetTransaction(ctx context.Context, txHash common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error)
+	GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error)
 	RPCGasCap() uint64
 	ChainConfig() *params.ChainConfig
 	Engine() consensus.Engine
@@ -811,12 +812,12 @@ func containsTx(block *types.Block, hash common.Hash512) bool {
 // TraceTransaction returns the structured logs created during the execution of QRVM
 // and returns them as a JSON object.
 func (api *API) TraceTransaction(ctx context.Context, hash common.Hash512, config *TraceConfig) (any, error) {
-	tx, blockHash, blockNumber, index, err := api.backend.GetTransaction(ctx, hash)
+	found, _, blockHash, blockNumber, index, err := api.backend.GetTransaction(ctx, hash)
 	if err != nil {
-		return nil, err
+		return nil, qrlapi.NewTxIndexingError()
 	}
 	// Only mined txes are supported
-	if tx == nil {
+	if !found {
 		return nil, errTxNotFound
 	}
 	// It shouldn't happen in practice.
@@ -889,11 +890,23 @@ func (api *API) TraceCall(ctx context.Context, args qrlapi.TransactionArgs, bloc
 	}
 	defer release()
 
-	vmctx := core.NewQRVMBlockContext(block.Header(), api.chainContext(ctx), nil)
+	h := block.Header()
+	vmctx := core.NewQRVMBlockContext(h, api.chainContext(ctx), nil)
 	// Apply the customization rules if required.
 	if config != nil {
 		if err := config.StateOverrides.Apply(statedb); err != nil {
 			return nil, err
+		}
+		if config.BlockOverrides != nil && config.BlockOverrides.Number != nil && config.BlockOverrides.Number.ToInt().Uint64() == h.Number.Uint64()+1 {
+			// Overriding the block number to n+1 is a common way for wallets to
+			// simulate transactions, however without the following fix, a contract
+			// can assert it is being simulated by checking if blockhash(n) == 0x0 and
+			// can behave differently during the simulation.
+			// --
+			// Modify the parent hash and number so that downstream, the block
+			// context's GetHash function can correctly return n.
+			h.ParentHash = h.Hash()
+			h.Number.Add(h.Number, big.NewInt(1))
 		}
 		config.BlockOverrides.Apply(&vmctx)
 	}

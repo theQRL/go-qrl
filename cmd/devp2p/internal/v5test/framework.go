@@ -18,17 +18,16 @@ package v5test
 
 import (
 	"bytes"
-	"crypto/ecdsa"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"net"
 	"time"
 
 	"github.com/theQRL/go-qrl/common/mclock"
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/discover/v5wire"
 	"github.com/theQRL/go-qrl/p2p/qnode"
-	"github.com/theQRL/go-qrl/p2p/qnr"
 )
 
 // readError represents an error during packet reading.
@@ -54,17 +53,25 @@ func readErrorf(format string, args ...any) *readError {
 // This is the response timeout used in tests.
 const waitTime = 300 * time.Millisecond
 
+// maxPacketSize is the largest size of a datagram of the protocol. A packet which is
+// larger is sent in fragments.
+const maxPacketSize = 1280
+
 // conn is a connection to the node under test.
 type conn struct {
 	localNode  *qnode.LocalNode
-	localKey   *ecdsa.PrivateKey
-	remote     *qnode.Node
+	localKey   *nodekey.PrivateKey
+	remote     *qnode.Node // has the record of the node once it was received
 	remoteAddr *net.UDPAddr
 	listeners  []net.PacketConn
 
 	log       logger
 	codec     *v5wire.Codec
 	idCounter uint32
+
+	// lastFragmentID is the ID of the fragments which the last packet read was put
+	// together from. It is nil if that packet came in a single datagram.
+	lastFragmentID *v5wire.FragmentID
 }
 
 type logger interface {
@@ -73,7 +80,7 @@ type logger interface {
 
 // newConn sets up a connection to the given node.
 func newConn(dest *qnode.Node, log logger) *conn {
-	key, err := crypto.GenerateKey()
+	key, err := nodekey.GenerateKey()
 	if err != nil {
 		panic(err)
 	}
@@ -133,13 +140,61 @@ func (tc *conn) reqresp(c net.PacketConn, req v5wire.Packet) v5wire.Packet {
 		if resp.Nonce != reqnonce {
 			return readErrorf("wrong nonce %x in WHOAREYOU (want %x)", resp.Nonce[:], reqnonce[:])
 		}
-		resp.Node = tc.remote
-		tc.writeTo(c, req, resp, from)
+		if err := tc.handshake(c, req, resp, from); err != nil {
+			return &readError{err}
+		}
 		resp2, _ := tc.readFrom(c)
 		return resp2
 	default:
 		return resp
 	}
+}
+
+// handshake answers a WHOAREYOU challenge of the remote node: it sends req again, as
+// a handshake packet. The handshake is performed with the key in the record of the
+// remote node. If the record is not known, which is the case when the node was given
+// as a URL, it is requested from the node first.
+func (tc *conn) handshake(c net.PacketConn, req v5wire.Packet, challenge *v5wire.Whoareyou, to *net.UDPAddr) error {
+	if !tc.remote.HasRecord() {
+		n, err := tc.requestRecord(c, challenge, to)
+		if err != nil {
+			return err
+		}
+		tc.remote = n
+	}
+	challenge.Node = tc.remote
+	tc.writeTo(c, req, challenge, to)
+	return nil
+}
+
+// requestRecord answers a WHOAREYOU challenge with a request for the record of the
+// remote node, and checks the response.
+func (tc *conn) requestRecord(c net.PacketConn, challenge *v5wire.Whoareyou, to *net.UDPAddr) (*qnode.Node, error) {
+	nonce := tc.writeTo(c, &v5wire.RecordRequest{}, challenge, to)
+	resp, _ := tc.readFrom(c)
+	record, ok := resp.(*v5wire.Record)
+	if !ok {
+		return nil, fmt.Errorf("expected RECORD, got %v", resp.Name())
+	}
+	if record.Nonce != nonce {
+		return nil, fmt.Errorf("wrong nonce %x in RECORD (want %x)", record.Nonce[:], nonce[:])
+	}
+	// The record is larger than a datagram. Its fragments carry the ID of the
+	// challenge.
+	if tc.lastFragmentID == nil {
+		return nil, errors.New("RECORD was not sent in fragments")
+	}
+	if want := challenge.FragmentID(); *tc.lastFragmentID != want {
+		return nil, fmt.Errorf("wrong ID %x in fragments of RECORD (want %x)", tc.lastFragmentID[:], want[:])
+	}
+	n, err := qnode.New(qnode.ValidSchemes, record.Record)
+	if err != nil {
+		return nil, fmt.Errorf("invalid record in RECORD: %v", err)
+	}
+	if n.ID() != tc.remote.ID() {
+		return nil, fmt.Errorf("RECORD has record of node %v (want %v)", n.ID(), tc.remote.ID())
+	}
+	return n, nil
 }
 
 // findnode sends a FINDNODE request and waits for its responses.
@@ -157,8 +212,9 @@ func (tc *conn) findnode(c net.PacketConn, dists []uint) ([]*qnode.Node, error) 
 		case *v5wire.Whoareyou:
 			// Handle handshake.
 			if resp.Nonce == reqnonce {
-				resp.Node = tc.remote
-				tc.writeTo(c, findnode, resp, from)
+				if err := tc.handshake(c, findnode, resp, from); err != nil {
+					return nil, err
+				}
 			} else {
 				return nil, fmt.Errorf("unexpected WHOAREYOU (nonce %x), waiting for NODES", resp.Nonce[:])
 			}
@@ -191,7 +247,7 @@ func (tc *conn) findnode(c net.PacketConn, dists []uint) ([]*qnode.Node, error) 
 				}
 			}
 			// Check nodes.
-			nodes, err := checkRecords(resp.Nodes)
+			nodes, err := tc.checkEntries(resp.Nodes)
 			if err != nil {
 				return nil, fmt.Errorf("invalid node in NODES response: %v", err)
 			}
@@ -209,13 +265,33 @@ func (tc *conn) write(c net.PacketConn, p v5wire.Packet, challenge *v5wire.Whoar
 }
 
 // writeTo sends a packet on the given connection to the given UDP address.
+//
+// A packet which is larger than a datagram is sent in fragments. This is the case
+// for a handshake packet which contains the local node record. The fragments carry
+// the ID of the challenge which the packet answers.
 func (tc *conn) writeTo(c net.PacketConn, p v5wire.Packet, challenge *v5wire.Whoareyou, to *net.UDPAddr) v5wire.Nonce {
 	packet, nonce, err := tc.codec.Encode(tc.remote.ID(), tc.remoteAddr.String(), p, challenge)
 	if err != nil {
 		panic(fmt.Errorf("can't encode %v packet: %v", p.Name(), err))
 	}
-	if _, err := c.WriteTo(packet, to); err != nil {
-		tc.logf("Can't send %s: %v", p.Name(), err)
+	datagrams := [][]byte{packet}
+	if len(packet) > maxPacketSize {
+		if challenge == nil {
+			panic(fmt.Errorf("%v packet of %d bytes is too large for a datagram and is not part of a handshake", p.Name(), len(packet)))
+		}
+		datagrams, err = tc.codec.EncodeFragments(tc.remote.ID(), challenge.FragmentID(), packet)
+		if err != nil {
+			panic(fmt.Errorf("can't split %v packet: %v", p.Name(), err))
+		}
+	}
+	for _, d := range datagrams {
+		if _, err := c.WriteTo(d, to); err != nil {
+			tc.logf("Can't send %s: %v", p.Name(), err)
+			return nonce
+		}
+	}
+	if len(datagrams) > 1 {
+		tc.logf(">> %s (%d fragments)", p.Name(), len(datagrams))
 	} else {
 		tc.logf(">> %s", p.Name())
 	}
@@ -229,25 +305,66 @@ func (tc *conn) read(c net.PacketConn) v5wire.Packet {
 }
 
 // readFrom waits for an incoming packet and returns its source address.
+//
+// A packet which arrives in fragments is put together, and is returned as if it had
+// arrived in one datagram. The ID of its fragments is kept in tc.lastFragmentID.
 func (tc *conn) readFrom(c net.PacketConn) (v5wire.Packet, *net.UDPAddr) {
-	buf := make([]byte, 1280)
+	tc.lastFragmentID = nil
 	if err := c.SetReadDeadline(time.Now().Add(waitTime)); err != nil {
 		return &readError{err}, nil
 	}
-	n, from, err := c.ReadFrom(buf)
-	if err != nil {
-		return &readError{err}, nil
+	var (
+		buf      = make([]byte, maxPacketSize)
+		parts    [][]byte
+		received int
+	)
+	for {
+		n, from, err := c.ReadFrom(buf)
+		if err != nil {
+			return &readError{err}, nil
+		}
+		udpFrom, _ := from.(*net.UDPAddr)
+		// Use tc.remoteAddr for codec/session lookup because the fixture keys sessions
+		// by the advertised endpoint, but return the actual UDP source so responses can
+		// comply with the spec and go back to the request envelope address.
+		_, _, p, err := tc.codec.Decode(buf[:n], tc.remoteAddr.String())
+		if err != nil {
+			return &readError{err}, udpFrom
+		}
+		f, ok := p.(*v5wire.Fragment)
+		if !ok {
+			if parts != nil {
+				return readErrorf("%s received while %d of %d fragments are missing", p.Name(), len(parts)-received, len(parts)), udpFrom
+			}
+			tc.logf("<< %s", p.Name())
+			return p, udpFrom
+		}
+		// Collect the fragments of the packet.
+		switch {
+		case parts == nil:
+			parts = make([][]byte, f.Count)
+			tc.lastFragmentID = &f.ID
+		case f.ID != *tc.lastFragmentID:
+			return readErrorf("fragment with ID %x among fragments with ID %x", f.ID[:], tc.lastFragmentID[:]), udpFrom
+		case int(f.Count) != len(parts):
+			return readErrorf("fragment says the packet has %d fragments, earlier ones said %d", f.Count, len(parts)), udpFrom
+		case parts[f.Index] != nil:
+			return readErrorf("fragment %d received twice", f.Index), udpFrom
+		}
+		parts[f.Index] = f.Data
+		if received++; received < len(parts) {
+			continue
+		}
+		_, _, p, err = tc.codec.Decode(bytes.Join(parts, nil), tc.remoteAddr.String())
+		if err != nil {
+			return &readError{err}, udpFrom
+		}
+		if p.Kind() == v5wire.FragmentPacket {
+			return readErrorf("fragment in fragments"), udpFrom
+		}
+		tc.logf("<< %s (%d fragments)", p.Name(), len(parts))
+		return p, udpFrom
 	}
-	udpFrom, _ := from.(*net.UDPAddr)
-	// Use tc.remoteAddr for codec/session lookup because the fixture keys sessions
-	// by the advertised endpoint, but return the actual UDP source so responses can
-	// comply with the spec and go back to the request envelope address.
-	_, _, p, err := tc.codec.Decode(buf[:n], tc.remoteAddr.String())
-	if err != nil {
-		return &readError{err}, udpFrom
-	}
-	tc.logf("<< %s", p.Name())
-	return p, udpFrom
 }
 
 // logf prints to the test log.
@@ -261,14 +378,27 @@ func laddr(c net.PacketConn) *net.UDPAddr {
 	return c.LocalAddr().(*net.UDPAddr)
 }
 
-func checkRecords(records []*qnr.Record) ([]*qnode.Node, error) {
-	nodes := make([]*qnode.Node, len(records))
-	for i := range records {
-		n, err := qnode.New(qnode.ValidSchemes, records[i])
-		if err != nil {
-			return nil, err
+// checkEntries checks the nodes of a NODES response. The response gives the ID and
+// the endpoint of each node. Only the entry of the remote node itself may come without
+// an endpoint.
+func (tc *conn) checkEntries(entries []*v5wire.NodeEntry) ([]*qnode.Node, error) {
+	nodes := make([]*qnode.Node, len(entries))
+	for i, e := range entries {
+		if e == nil {
+			return nil, errors.New("empty entry")
 		}
-		nodes[i] = n
+		validIP := len(e.IP) == net.IPv4len || len(e.IP) == net.IPv6len
+		switch {
+		case len(e.IP) == 0 && e.ID == tc.remote.ID():
+			// The node does not know its own address.
+			nodes[i] = qnode.NewUnsigned(e.ID, nil, int(e.TCP), int(e.UDP))
+			continue
+		case !validIP:
+			return nil, fmt.Errorf("node %v has invalid IP address %x", e.ID, []byte(e.IP))
+		case e.UDP == 0:
+			return nil, fmt.Errorf("node %v has no UDP port", e.ID)
+		}
+		nodes[i] = qnode.NewUnsigned(e.ID, e.IP, int(e.TCP), int(e.UDP))
 	}
 	return nodes, nil
 }

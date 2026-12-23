@@ -71,7 +71,7 @@ type Backend interface {
 
 	// Transaction pool API
 	SendTx(ctx context.Context, signedTx *types.Transaction) error
-	GetTransaction(ctx context.Context, txHash common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error)
+	GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error)
 	GetPoolTransactions() (types.Transactions, error)
 	GetPoolTransaction(txHash common.Hash512) *types.Transaction
 	GetPoolNonce(ctx context.Context, addr common.Address) (uint64, error)

@@ -30,7 +30,8 @@
 // When creating a record, set the entries you want and use a signing function provided by
 // the identity scheme to add the signature. Modifying a record invalidates the signature.
 //
-// Package qnr supports the "secp256k1-keccak" identity scheme.
+// Package qnr defines no identity scheme of its own. Package qnode implements the
+// "falcon1024" scheme, in which a record is signed with a Falcon-1024 key.
 package qnr
 
 import (
@@ -43,7 +44,12 @@ import (
 	"github.com/theQRL/go-qrl/rlp"
 )
 
-const SizeLimit = 300 // maximum encoded size of a node record in bytes
+// SizeLimit is the maximum encoded size of a node record in bytes.
+//
+// A record of the "falcon1024" identity scheme carries a signature of at most 1462 bytes,
+// a 1793-byte signing key and a 1568-byte ML-KEM-1024 key, which together with their
+// encoding take about 4880 bytes. The limit leaves about 240 bytes for all other entries.
+const SizeLimit = 5120
 
 var (
 	ErrInvalidSig     = errors.New("invalid signature on node record")

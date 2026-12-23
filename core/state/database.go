@@ -28,6 +28,7 @@ import (
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/trie"
 	"github.com/theQRL/go-qrl/trie/trienode"
+	"github.com/theQRL/go-qrl/triedb"
 )
 
 const (
@@ -59,7 +60,7 @@ type Database interface {
 	DiskDB() qrldb.KeyValueStore
 
 	// TrieDB returns the underlying trie database for managing trie nodes.
-	TrieDB() *trie.Database
+	TrieDB() *triedb.Database
 }
 
 // Trie is a QRL Merkle Patricia trie.
@@ -142,17 +143,17 @@ func NewDatabase(db qrldb.Database) Database {
 // NewDatabaseWithConfig creates a backing store for state. The returned database
 // is safe for concurrent use and retains a lot of collapsed RLP trie nodes in a
 // large memory cache.
-func NewDatabaseWithConfig(db qrldb.Database, config *trie.Config) Database {
+func NewDatabaseWithConfig(db qrldb.Database, config *triedb.Config) Database {
 	return &cachingDB{
 		disk:          db,
 		codeSizeCache: lru.NewCache[common.Hash512, int](codeSizeCacheSize),
 		codeCache:     lru.NewSizeConstrainedCache[common.Hash512, []byte](codeCacheSize),
-		triedb:        trie.NewDatabase(db, config),
+		triedb:        triedb.NewDatabase(db, config),
 	}
 }
 
 // NewDatabaseWithNodeDB creates a state database with an already initialized node database.
-func NewDatabaseWithNodeDB(db qrldb.Database, triedb *trie.Database) Database {
+func NewDatabaseWithNodeDB(db qrldb.Database, triedb *triedb.Database) Database {
 	return &cachingDB{
 		disk:          db,
 		codeSizeCache: lru.NewCache[common.Hash512, int](codeSizeCacheSize),
@@ -165,7 +166,7 @@ type cachingDB struct {
 	disk          qrldb.KeyValueStore
 	codeSizeCache *lru.Cache[common.Hash512, int]
 	codeCache     *lru.SizeConstrainedCache[common.Hash512, []byte]
-	triedb        *trie.Database
+	triedb        *triedb.Database
 }
 
 // OpenTrie opens the main account trie at a specific root hash.
@@ -243,6 +244,6 @@ func (db *cachingDB) DiskDB() qrldb.KeyValueStore {
 }
 
 // TrieDB retrieves any intermediate trie-node caching layer.
-func (db *cachingDB) TrieDB() *trie.Database {
+func (db *cachingDB) TrieDB() *triedb.Database {
 	return db.triedb
 }

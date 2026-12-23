@@ -17,90 +17,58 @@
 package v5wire
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/sha512"
 	"errors"
 	"fmt"
-	"hash"
+	"io"
 
-	"github.com/theQRL/go-qrl/common/math"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/crypto/cipher"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/qnode"
+	"github.com/theQRL/go-qrllib/crypto/mlkem1024"
 	"golang.org/x/crypto/hkdf"
 )
 
 const (
 	// Encryption/authentication parameters.
-	aesKeySize = 16
+	aesKeySize = 32
+
+	// idSigDomain is the domain tag of the identity proof signature.
+	idSigDomain = "QRL discovery identity proof v1"
+
+	idSigText = "QRL discovery identity proof"
+	kdfText   = "QRL discovery key agreement"
 )
 
 // Nonce represents a nonce used for AES/GCM.
 type Nonce [cipher.GCMNonceSize]byte
 
-// EncodePubkey encodes a public key.
-func EncodePubkey(key *ecdsa.PublicKey) []byte {
-	switch key.Curve {
-	case crypto.S256():
-		return crypto.CompressPubkey(key)
-	default:
-		panic("unsupported curve " + key.Curve.Params().Name + " in EncodePubkey")
-	}
-}
-
-// DecodePubkey decodes a public key in compressed format.
-func DecodePubkey(curve elliptic.Curve, e []byte) (*ecdsa.PublicKey, error) {
-	switch curve {
-	case crypto.S256():
-		if len(e) != 33 {
-			return nil, errors.New("wrong size public key data")
-		}
-		return crypto.DecompressPubkey(e)
-	default:
-		return nil, fmt.Errorf("unsupported curve %s in DecodePubkey", curve.Params().Name)
-	}
-}
-
-// idNonceHash computes the ID signature hash used in the handshake.
-func idNonceHash(h hash.Hash, challenge, ephkey []byte, destID qnode.ID) []byte {
-	h.Reset()
-	h.Write([]byte("discovery v5 identity proof"))
+// idNonceHash computes the ID signature hash used in the handshake. All three inputs
+// have a fixed length, so they are hashed one after the other.
+func idNonceHash(challenge, ciphertext []byte, destID qnode.ID) []byte {
+	h := sha512.New()
+	h.Write([]byte(idSigText))
 	h.Write(challenge)
-	h.Write(ephkey)
+	h.Write(ciphertext)
 	h.Write(destID[:])
 	return h.Sum(nil)
 }
 
-// makeIDSignature creates the ID nonce signature.
-func makeIDSignature(hash hash.Hash, key *ecdsa.PrivateKey, challenge, ephkey []byte, destID qnode.ID) ([]byte, error) {
-	input := idNonceHash(hash, challenge, ephkey, destID)
-	switch key.Curve {
-	case crypto.S256():
-		idsig, err := crypto.Sign(input, key)
-		if err != nil {
-			return nil, err
-		}
-		return idsig[:len(idsig)-1], nil // remove recovery ID
-	default:
-		return nil, fmt.Errorf("unsupported curve %s", key.Curve.Params().Name)
-	}
+// makeIDSignature creates the ID nonce signature. The signature covers the challenge
+// of the recipient, the ciphertext of the key agreement and the ID of the recipient.
+func makeIDSignature(key *nodekey.PrivateKey, challenge, ciphertext []byte, destID qnode.ID) ([]byte, error) {
+	return key.Sign(idSigDomain, idNonceHash(challenge, ciphertext, destID))
 }
 
-// s256raw is an unparsed secp256k1 public key QNR entry.
-type s256raw []byte
-
-func (s256raw) QNRKey() string { return "secp256k1" }
-
 // verifyIDSignature checks that signature over idnonce was made by the given node.
-func verifyIDSignature(hash hash.Hash, sig []byte, n *qnode.Node, challenge, ephkey []byte, destID qnode.ID) error {
+func verifyIDSignature(sig []byte, n *qnode.Node, challenge, ciphertext []byte, destID qnode.ID) error {
 	switch idscheme := n.Record().IdentityScheme(); idscheme {
-	case "v4":
-		var pubkey s256raw
-		if n.Load(&pubkey) != nil {
-			return errors.New("no secp256k1 public key in record")
+	case "falcon1024":
+		pubkey := n.Pubkey()
+		if pubkey == nil {
+			return errors.New("no falcon1024 public key in record")
 		}
-		input := idNonceHash(hash, challenge, ephkey, destID)
-		if !crypto.VerifySignature(pubkey, input, sig) {
+		if !pubkey.Verify(idSigDomain, idNonceHash(challenge, ciphertext, destID), sig) {
 			return errInvalidNonceSig
 		}
 		return nil
@@ -109,36 +77,38 @@ func verifyIDSignature(hash hash.Hash, sig []byte, n *qnode.Node, challenge, eph
 	}
 }
 
-type hashFn func() hash.Hash
-
-// deriveKeys creates the session keys.
-func deriveKeys(hash hashFn, priv *ecdsa.PrivateKey, pub *ecdsa.PublicKey, n1, n2 qnode.ID, challenge []byte) *session {
-	const text = "discovery v5 key agreement"
-	var info = make([]byte, 0, len(text)+len(n1)+len(n2))
-	info = append(info, text...)
-	info = append(info, n1[:]...)
-	info = append(info, n2[:]...)
-
-	eph := ecdh(priv, pub)
-	if eph == nil {
-		return nil
+// encapsulate creates a shared secret for the given node, and the ciphertext from
+// which the node recovers the secret. It uses the ML-KEM-1024 key in the node record.
+func encapsulate(n *qnode.Node) (secret, ciphertext []byte, err error) {
+	var key qnode.MLKEM1024
+	if err := n.Load(&key); err != nil {
+		return nil, nil, errors.New("can't find ML-KEM-1024 key for recipient")
 	}
-	kdf := hkdf.New(hash, eph, challenge, info)
-	sec := session{writeKey: make([]byte, aesKeySize), readKey: make([]byte, aesKeySize)}
-	kdf.Read(sec.writeKey)
-	kdf.Read(sec.readKey)
-	clear(eph)
-	return &sec
+	ek, err := mlkem1024.NewEncapsulationKey(key)
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid ML-KEM-1024 key for recipient: %v", err)
+	}
+	return ek.Encapsulate()
 }
 
-// ecdh creates a shared secret.
-func ecdh(privkey *ecdsa.PrivateKey, pubkey *ecdsa.PublicKey) []byte {
-	secX, secY := pubkey.ScalarMult(pubkey.X, pubkey.Y, privkey.D.Bytes())
-	if secX == nil {
+// deriveKeys creates the session keys. n1 is the ID of the node that initiated the
+// handshake, n2 the ID of the recipient. The returned session has the keys of n1: its
+// write key encrypts what n1 sends.
+func deriveKeys(secret []byte, n1, n2 qnode.ID, challenge, ciphertext []byte) *session {
+	cthash := sha512.Sum512(ciphertext)
+	var info = make([]byte, 0, len(kdfText)+len(n1)+len(n2)+len(cthash))
+	info = append(info, kdfText...)
+	info = append(info, n1[:]...)
+	info = append(info, n2[:]...)
+	info = append(info, cthash[:]...)
+
+	kdf := hkdf.New(sha512.New, secret, challenge, info)
+	sec := session{writeKey: make([]byte, aesKeySize), readKey: make([]byte, aesKeySize)}
+	if _, err := io.ReadFull(kdf, sec.writeKey); err != nil {
 		return nil
 	}
-	sec := make([]byte, 33)
-	sec[0] = 0x02 | byte(secY.Bit(0))
-	math.ReadBits(secX, sec[1:])
-	return sec
+	if _, err := io.ReadFull(kdf, sec.readKey); err != nil {
+		return nil
+	}
+	return &sec
 }

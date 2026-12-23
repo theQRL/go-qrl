@@ -33,7 +33,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/metrics"
 	"github.com/theQRL/go-qrl/p2p/netutil"
@@ -45,10 +44,11 @@ const (
 	bucketSize      = 16 // Kademlia bucket size
 	maxReplacements = 10 // Size of per-bucket replacement list
 
-	// We keep buckets for the upper 1/15 of distances because
-	// it's very unlikely we'll ever encounter a node that's closer.
-	hashBits          = len(common.Hash{}) * 8
-	nBuckets          = hashBits / 15       // Number of buckets
+	// We keep buckets for the 17 largest distances because it's very unlikely
+	// we'll ever encounter a node that's closer: a node is closer with a chance
+	// of 1 in 2^17. The number does not depend on the size of the node ID.
+	hashBits          = len(qnode.ID{}) * 8
+	nBuckets          = 17                  // Number of buckets
 	bucketMinDistance = hashBits - nBuckets // Log distance of closest bucket
 
 	// IP address limits.
@@ -89,7 +89,7 @@ type Table struct {
 // transport is implemented by the UDP transports.
 type transport interface {
 	Self() *qnode.Node
-	RequestQNR(*qnode.Node) (*qnode.Node, error)
+	requestRecord(n *qnode.Node, seq uint64) (*qnode.Node, error)
 	lookupRandom() []*qnode.Node
 	lookupSelf() []*qnode.Node
 	ping(*qnode.Node) (seq uint64, err error)
@@ -229,16 +229,6 @@ func (tab *Table) isInitDone() bool {
 	}
 }
 
-func (tab *Table) refresh() <-chan struct{} {
-	done := make(chan struct{})
-	select {
-	case tab.refreshReq <- done:
-	case <-tab.closeReq:
-		close(done)
-	}
-	return done
-}
-
 // loop schedules runs of doRefresh, doRevalidate and copyLiveNodes.
 func (tab *Table) loop() {
 	var (
@@ -354,8 +344,9 @@ func (tab *Table) doRevalidate(done chan<- struct{}) {
 	remoteSeq, err := tab.net.ping(unwrapNode(last))
 
 	// Also fetch record if the node replied and returned a higher sequence number.
+	// This is also how a node which was added without record gets its record.
 	if last.Seq() < remoteSeq {
-		n, err := tab.net.RequestQNR(unwrapNode(last))
+		n, err := tab.net.requestRecord(unwrapNode(last), remoteSeq)
 		if err != nil {
 			tab.log.Debug("QNR request failed", "id", last.ID(), "addr", last.addr(), "err", err)
 		} else {
@@ -461,7 +452,7 @@ func (tab *Table) findnodeByID(target qnode.ID, nresults int, preferLive bool) *
 
 // appendBucketNodes adds nodes at the given distance to the result slice.
 func (tab *Table) appendBucketNodes(dist uint, result []*qnode.Node, checkLive bool) []*qnode.Node {
-	if dist > 256 {
+	if dist > uint(hashBits) {
 		return result
 	}
 	if dist == 0 {

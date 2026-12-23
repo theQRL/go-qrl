@@ -30,9 +30,9 @@ import (
 	"github.com/theQRL/go-qrl/common/lru"
 	"github.com/theQRL/go-qrl/common/mclock"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/p2p/qnode"
-	"github.com/theQRL/go-qrl/p2p/qnr"
 	"golang.org/x/sync/singleflight"
 	"golang.org/x/time/rate"
 )
@@ -48,13 +48,12 @@ type Client struct {
 
 // Config holds configuration options for the client.
 type Config struct {
-	Timeout         time.Duration      // timeout used for DNS lookups (default 5s)
-	RecheckInterval time.Duration      // time between tree root update checks (default 30min)
-	CacheLimit      int                // maximum number of cached records (default 1000)
-	RateLimit       float64            // maximum DNS requests / second (default 3)
-	ValidSchemes    qnr.IdentityScheme // acceptable QNR identity schemes (default qnode.ValidSchemes)
-	Resolver        Resolver           // the DNS resolver to use (defaults to system DNS)
-	Logger          log.Logger         // destination of client log messages (defaults to root logger)
+	Timeout         time.Duration // timeout used for DNS lookups (default 5s)
+	RecheckInterval time.Duration // time between tree root update checks (default 30min)
+	CacheLimit      int           // maximum number of cached records (default 1000)
+	RateLimit       float64       // maximum DNS requests / second (default 3)
+	Resolver        Resolver      // the DNS resolver to use (defaults to system DNS)
+	Logger          log.Logger    // destination of client log messages (defaults to root logger)
 }
 
 // Resolver is a DNS resolver that can query TXT records.
@@ -80,9 +79,6 @@ func (cfg Config) withDefaults() Config {
 	}
 	if cfg.RateLimit == 0 {
 		cfg.RateLimit = defaultRateLimit
-	}
-	if cfg.ValidSchemes == nil {
-		cfg.ValidSchemes = qnode.ValidSchemes
 	}
 	if cfg.Resolver == nil {
 		cfg.Resolver = new(net.Resolver)
@@ -117,6 +113,7 @@ func (c *Client) SyncTree(url string) (*Tree, error) {
 		return nil, err
 	}
 	t.root = ct.root
+	t.key = &keyEntry{ct.key}
 	return t, nil
 }
 
@@ -132,8 +129,22 @@ func (c *Client) NewIterator(urls ...string) (qnode.Iterator, error) {
 	return it, nil
 }
 
-// resolveRoot retrieves a root entry via DNS.
-func (c *Client) resolveRoot(ctx context.Context, loc *linkEntry) (rootEntry, error) {
+// resolveKey retrieves the key entry of a tree via DNS.
+func (c *Client) resolveKey(ctx context.Context, loc *linkEntry) (*nodekey.PublicKey, error) {
+	e, err := c.resolveEntry(ctx, loc.domain, loc.keyHash)
+	if err != nil {
+		return nil, err
+	}
+	ke, ok := e.(*keyEntry)
+	if !ok {
+		return nil, nameError{entryName(loc.keyHash, loc.domain), errNoKey}
+	}
+	return ke.pubkey, nil
+}
+
+// resolveRoot retrieves a root entry via DNS. The signature of the entry is verified
+// with the given key.
+func (c *Client) resolveRoot(ctx context.Context, loc *linkEntry, key *nodekey.PublicKey) (rootEntry, error) {
 	e, err, _ := c.singleflight.Do(loc.str, func() (any, error) {
 		txts, err := c.cfg.Resolver.LookupTXT(ctx, loc.domain)
 		c.cfg.Logger.Trace("Updating DNS discovery root", "tree", loc.domain, "err", err)
@@ -142,7 +153,7 @@ func (c *Client) resolveRoot(ctx context.Context, loc *linkEntry) (rootEntry, er
 		}
 		for _, txt := range txts {
 			if strings.HasPrefix(txt, rootPrefix) {
-				return parseAndVerifyRoot(txt, loc)
+				return parseAndVerifyRoot(txt, key)
 			}
 		}
 		return rootEntry{}, nameError{loc.domain, errNoRoot}
@@ -150,12 +161,12 @@ func (c *Client) resolveRoot(ctx context.Context, loc *linkEntry) (rootEntry, er
 	return e.(rootEntry), err
 }
 
-func parseAndVerifyRoot(txt string, loc *linkEntry) (rootEntry, error) {
+func parseAndVerifyRoot(txt string, key *nodekey.PublicKey) (rootEntry, error) {
 	e, err := parseRoot(txt)
 	if err != nil {
 		return e, err
 	}
-	if !e.verifySignature(loc.pubkey) {
+	if !e.verifySignature(key) {
 		return e, entryError{typ: "root", err: errInvalidSig}
 	}
 	return e, nil
@@ -170,7 +181,7 @@ func (c *Client) resolveEntry(ctx context.Context, domain, hash string) (entry, 
 	if err := c.ratelimit.Wait(ctx); err != nil {
 		return nil, err
 	}
-	cacheKey := truncateHash(hash)
+	cacheKey := hash
 	if e, ok := c.entries.Get(cacheKey); ok {
 		return e, nil
 	}
@@ -190,21 +201,21 @@ func (c *Client) resolveEntry(ctx context.Context, domain, hash string) (entry, 
 // doResolveEntry fetches an entry via DNS.
 func (c *Client) doResolveEntry(ctx context.Context, domain, hash string) (entry, error) {
 	wantHash, err := b32format.DecodeString(hash)
-	if err != nil {
-		return nil, fmt.Errorf("invalid base32 hash")
+	if err != nil || len(wantHash) != hashSize {
+		return nil, errors.New("invalid base32 hash")
 	}
-	name := hash + "." + domain
-	txts, err := c.cfg.Resolver.LookupTXT(ctx, hash+"."+domain)
+	name := entryName(hash, domain)
+	txts, err := c.cfg.Resolver.LookupTXT(ctx, name)
 	c.cfg.Logger.Trace("DNS discovery lookup", "name", name, "err", err)
 	if err != nil {
 		return nil, err
 	}
 	for _, txt := range txts {
-		e, err := parseEntry(txt, c.cfg.ValidSchemes)
+		e, err := parseEntry(txt)
 		if errors.Is(err, errUnknownEntry) {
 			continue
 		}
-		if !bytes.HasPrefix(crypto.Keccak256([]byte(txt)), wantHash) {
+		if !bytes.Equal(crypto.Keccak512([]byte(txt)), wantHash) {
 			err = nameError{name, errHashMismatch}
 		} else if err != nil {
 			err = nameError{name, err}
@@ -263,7 +274,7 @@ func (it *randomIterator) Next() bool {
 func (it *randomIterator) addTree(url string) error {
 	le, err := parseLink(url)
 	if err != nil {
-		return fmt.Errorf("invalid qnrtree URL: %v", err)
+		return fmt.Errorf("invalid DNS discovery URL %q: %v", url, err)
 	}
 	it.lc.addLink("", le.str)
 	return nil

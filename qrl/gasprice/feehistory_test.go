@@ -59,7 +59,7 @@ func TestFeeHistory(t *testing.T) {
 			MaxBlockHistory:  c.maxBlock,
 		}
 		backend := newTestBackend(t, c.pending)
-		oracle := NewOracle(backend, config)
+		oracle := NewOracle(backend, config, nil)
 
 		first, reward, baseFee, ratio, err := oracle.FeeHistory(t.Context(), c.count, c.last, c.percent)
 		backend.teardown()
@@ -84,6 +84,11 @@ func TestFeeHistory(t *testing.T) {
 		if len(ratio) != c.expCount {
 			t.Fatalf("Test case %d: gasUsedRatio array length mismatch, want %d, got %d", i, c.expCount, len(ratio))
 		}
+		for _, ratio := range ratio {
+			if ratio > 1 {
+				t.Fatalf("Test case %d: gasUsedRatio greater than 1, got %f", i, ratio)
+			}
+		}
 		if err != c.expErr && !errors.Is(err, c.expErr) {
 			t.Fatalf("Test case %d: error mismatch, want %v, got %v", i, c.expErr, err)
 		}
@@ -97,7 +102,7 @@ func TestFeeHistoryContextAndConcurrencyBounds(t *testing.T) {
 	oracle := NewOracle(backend, Config{
 		MaxHeaderHistory: 100,
 		MaxBlockHistory:  100,
-	})
+	}, nil)
 
 	// Cancelled context returns immediately.
 	cancelledCtx, cancel := context.WithCancel(t.Context())

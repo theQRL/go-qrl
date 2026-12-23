@@ -2,7 +2,7 @@
 
 The `signer` binary contains a ruleset engine, implemented with [OttoVM](https://github.com/robertkrimen/otto)
 
-It enables usecases like the following:
+It enables use cases like the following:
 
 * I want to auto-approve transactions with contract `CasinoDapp`, with up to `0.05 quanta` in value to maximum `1 quanta` per 24h period
 * I want to auto-approve transaction to contract `QRLAlarmClock` with `data`=`0xdeadbeef`, if `value=0`, `gas < 44k` and `maxFeePerGas < 40Shor`

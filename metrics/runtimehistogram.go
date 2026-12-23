@@ -17,7 +17,7 @@ func getOrRegisterRuntimeHistogram(name string, scale float64, r Registry) *runt
 
 // runtimeHistogram wraps a runtime/metrics histogram.
 type runtimeHistogram struct {
-	v           atomic.Value // v is a pointer to a metrics.Float64Histogram
+	v           atomic.Pointer[metrics.Float64Histogram]
 	scaleFactor float64
 }
 
@@ -61,7 +61,7 @@ func (h *runtimeHistogram) Update(int64) {
 
 // Snapshot returns a non-changing copy of the histogram.
 func (h *runtimeHistogram) Snapshot() HistogramSnapshot {
-	hist := h.v.Load().(*metrics.Float64Histogram)
+	hist := h.v.Load()
 	return newRuntimeHistogramSnapshot(hist)
 }
 
@@ -103,7 +103,9 @@ func (h *runtimeHistogramSnapshot) calc() {
 		}
 		first := count == 0
 		count += int64(c)
-		sum += h.midpoint(i) * float64(c)
+		// The explicit conversion keeps the compiler from fusing the multiply
+		// and add (FMA), which would make the result platform dependent.
+		sum += float64(h.midpoint(i) * float64(c))
 		// Set max on every iteration
 		edge := h.internal.Buckets[i+1]
 		if math.IsInf(edge, 1) {
@@ -185,7 +187,8 @@ func (h *runtimeHistogramSnapshot) Variance() float64 {
 	for i, c := range h.internal.Counts {
 		midpoint := h.midpoint(i)
 		d := midpoint - h.mean
-		sum += float64(c) * (d * d)
+		// See calc for why the product is converted explicitly.
+		sum += float64(float64(c) * (d * d))
 	}
 	h.variance = sum / float64(h.count-1)
 	return h.variance
@@ -208,7 +211,7 @@ func (h *runtimeHistogramSnapshot) Percentiles(ps []float64) []float64 {
 	thresholds := make([]float64, len(ps))
 	indexes := make([]int, len(ps))
 	for i, percentile := range ps {
-		thresholds[i] = count * math.Max(0, math.Min(1.0, percentile))
+		thresholds[i] = count * max(0, min(1.0, percentile))
 		indexes[i] = i
 	}
 	sort.Sort(floatsAscendingKeepingIndex{thresholds, indexes})

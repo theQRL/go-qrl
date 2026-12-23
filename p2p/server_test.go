@@ -17,8 +17,6 @@
 package p2p
 
 import (
-	"crypto/ecdsa"
-	"crypto/sha256"
 	"errors"
 	"io"
 	"math/rand"
@@ -29,7 +27,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/internal/testlog"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/p2p/qnode"
@@ -39,28 +37,29 @@ import (
 
 type testTransport struct {
 	*rlpxTransport
-	rpub     *ecdsa.PublicKey
+	rpub     *nodekey.PublicKey
 	closeErr error
 }
 
-func newTestTransport(rpub *ecdsa.PublicKey, fd net.Conn, dialDest *ecdsa.PublicKey) transport {
+func newTestTransport(rpub *nodekey.PublicKey, fd net.Conn, dialDest *qnode.ID) transport {
 	wrapped := newRLPX(fd, dialDest).(*rlpxTransport)
-	wrapped.conn.InitWithSecrets(rlpx.Secrets{
-		AES:        make([]byte, 16),
-		MAC:        make([]byte, 16),
-		EgressMAC:  sha256.New(),
-		IngressMAC: sha256.New(),
+	err := wrapped.conn.InitWithSecrets(rlpx.Secrets{
+		EgressKey:  make([]byte, 32),
+		IngressKey: make([]byte, 32),
 	})
+	if err != nil {
+		panic(err)
+	}
 	return &testTransport{rpub: rpub, rlpxTransport: wrapped}
 }
 
-func (c *testTransport) doEncHandshake(prv *ecdsa.PrivateKey) (*ecdsa.PublicKey, error) {
+func (c *testTransport) doEncHandshake(prv *nodekey.PrivateKey) (*nodekey.PublicKey, error) {
 	return c.rpub, nil
 }
 
 func (c *testTransport) doProtoHandshake(our *protoHandshake) (*protoHandshake, error) {
-	pubkey := crypto.FromECDSAPub(c.rpub)[1:]
-	return &protoHandshake{ID: pubkey, Name: "test"}, nil
+	id := qnode.PubkeyToID(c.rpub)
+	return &protoHandshake{ID: id[:], Name: "test"}, nil
 }
 
 func (c *testTransport) close(err error) {
@@ -68,7 +67,7 @@ func (c *testTransport) close(err error) {
 	c.closeErr = err
 }
 
-func startTestServer(t *testing.T, remoteKey *ecdsa.PublicKey, pf func(*Peer)) *Server {
+func startTestServer(t *testing.T, remoteKey *nodekey.PublicKey, pf func(*Peer)) *Server {
 	config := Config{
 		Name:        "test",
 		MaxPeers:    10,
@@ -80,7 +79,7 @@ func startTestServer(t *testing.T, remoteKey *ecdsa.PublicKey, pf func(*Peer)) *
 	server := &Server{
 		Config:      config,
 		newPeerHook: pf,
-		newTransport: func(fd net.Conn, dialDest *ecdsa.PublicKey) transport {
+		newTransport: func(fd net.Conn, dialDest *qnode.ID) transport {
 			return newTestTransport(remoteKey, fd, dialDest)
 		},
 	}
@@ -93,9 +92,9 @@ func startTestServer(t *testing.T, remoteKey *ecdsa.PublicKey, pf func(*Peer)) *
 func TestServerListen(t *testing.T) {
 	// start the test server
 	connected := make(chan *Peer)
-	remid := &newkey().PublicKey
+	remid := newkey().Public()
 	srv := startTestServer(t, remid, func(p *Peer) {
-		if p.ID() != qnode.PubkeyToIDV4(remid) {
+		if p.ID() != qnode.PubkeyToID(remid) {
 			t.Error("peer func called with wrong node id")
 		}
 		connected <- p
@@ -143,14 +142,14 @@ func TestServerDial(t *testing.T) {
 
 	// start the server
 	connected := make(chan *Peer)
-	remid := &newkey().PublicKey
+	remid := newkey().Public()
 	srv := startTestServer(t, remid, func(p *Peer) { connected <- p })
 	defer close(connected)
 	defer srv.Stop()
 
 	// tell the server to connect
 	tcpAddr := listener.Addr().(*net.TCPAddr)
-	node := qnode.NewV4(remid, tcpAddr.IP, tcpAddr.Port, 0)
+	node := qnode.NewUnsigned(qnode.PubkeyToID(remid), tcpAddr.IP, tcpAddr.Port, 0)
 	srv.AddPeer(node)
 
 	select {
@@ -159,7 +158,7 @@ func TestServerDial(t *testing.T) {
 
 		select {
 		case peer := <-connected:
-			if peer.ID() != qnode.PubkeyToIDV4(remid) {
+			if peer.ID() != qnode.PubkeyToID(remid) {
 				t.Errorf("peer has wrong id")
 			}
 			if peer.Name() != "test" {
@@ -247,7 +246,7 @@ func TestServerRemovePeerDisconnect(t *testing.T) {
 // when the server is at capacity. Trusted connections should still be accepted.
 func TestServerAtCap(t *testing.T) {
 	trustedNode := newkey()
-	trustedID := qnode.PubkeyToIDV4(&trustedNode.PublicKey)
+	trustedID := qnode.PubkeyToID(trustedNode.Public())
 	srv := &Server{
 		Config: Config{
 			PrivateKey:   newkey(),
@@ -265,7 +264,7 @@ func TestServerAtCap(t *testing.T) {
 
 	newconn := func(id qnode.ID) *conn {
 		fd, _ := net.Pipe()
-		tx := newTestTransport(&trustedNode.PublicKey, fd, nil)
+		tx := newTestTransport(trustedNode.Public(), fd, nil)
 		node := qnode.SignNull(new(qnr.Record), id)
 		return &conn{fd: fd, transport: tx, flags: inboundConn, node: node, cont: make(chan error)}
 	}
@@ -313,12 +312,13 @@ func TestServerAtCap(t *testing.T) {
 func TestServerPeerLimits(t *testing.T) {
 	srvkey := newkey()
 	clientkey := newkey()
-	clientnode := qnode.NewV4(&clientkey.PublicKey, nil, 0, 0)
+	clientID := qnode.PubkeyToID(clientkey.Public())
+	clientnode := qnode.NewUnsigned(clientID, nil, 0, 0)
 
 	var tp = &setupTransport{
-		pubkey: &clientkey.PublicKey,
+		pubkey: clientkey.Public(),
 		phs: protoHandshake{
-			ID: crypto.FromECDSAPub(&clientkey.PublicKey)[1:],
+			ID: clientID[:],
 			// Force "DiscUselessPeer" due to unmatching caps
 			// Caps: []Cap{discard.cap()},
 		},
@@ -333,7 +333,7 @@ func TestServerPeerLimits(t *testing.T) {
 			Protocols:   []Protocol{discard},
 			Logger:      testlog.Logger(t, log.LvlTrace),
 		},
-		newTransport: func(fd net.Conn, dialDest *ecdsa.PublicKey) transport { return tp },
+		newTransport: func(fd net.Conn, dialDest *qnode.ID) transport { return tp },
 	}
 	if err := srv.Start(); err != nil {
 		t.Fatalf("couldn't start server: %v", err)
@@ -378,8 +378,10 @@ func TestServerPeerLimits(t *testing.T) {
 func TestServerSetupConn(t *testing.T) {
 	var (
 		clientkey, srvkey = newkey(), newkey()
-		clientpub         = &clientkey.PublicKey
-		srvpub            = &srvkey.PublicKey
+		clientpub         = clientkey.Public()
+		srvpub            = srvkey.Public()
+		clientID          = qnode.PubkeyToID(clientpub)
+		srvID             = qnode.PubkeyToID(srvpub)
 	)
 	tests := []struct {
 		dontstart bool
@@ -404,26 +406,26 @@ func TestServerSetupConn(t *testing.T) {
 		},
 		{
 			tt:           &setupTransport{pubkey: clientpub, phs: protoHandshake{ID: randomID().Bytes()}},
-			dialDest:     qnode.NewV4(clientpub, nil, 0, 0),
+			dialDest:     qnode.NewUnsigned(clientID, nil, 0, 0),
 			flags:        dynDialedConn,
 			wantCalls:    "doEncHandshake,doProtoHandshake,close,",
 			wantCloseErr: DiscUnexpectedIdentity,
 		},
 		{
-			tt:           &setupTransport{pubkey: clientpub, protoHandshakeErr: errProtoHandshakeError},
-			dialDest:     qnode.NewV4(clientpub, nil, 0, 0),
+			tt:           &setupTransport{pubkey: clientpub, protoHandshakeErr: DiscTooManyPeers},
+			dialDest:     qnode.NewUnsigned(clientID, nil, 0, 0),
 			flags:        dynDialedConn,
 			wantCalls:    "doEncHandshake,doProtoHandshake,close,",
-			wantCloseErr: errProtoHandshakeError,
+			wantCloseErr: DiscTooManyPeers,
 		},
 		{
-			tt:           &setupTransport{pubkey: srvpub, phs: protoHandshake{ID: crypto.FromECDSAPub(srvpub)[1:]}},
+			tt:           &setupTransport{pubkey: srvpub, phs: protoHandshake{ID: srvID[:]}},
 			flags:        inboundConn,
 			wantCalls:    "doEncHandshake,close,",
 			wantCloseErr: DiscSelf,
 		},
 		{
-			tt:           &setupTransport{pubkey: clientpub, phs: protoHandshake{ID: crypto.FromECDSAPub(clientpub)[1:]}},
+			tt:           &setupTransport{pubkey: clientpub, phs: protoHandshake{ID: clientID[:]}},
 			flags:        inboundConn,
 			wantCalls:    "doEncHandshake,doProtoHandshake,close,",
 			wantCloseErr: DiscUselessPeer,
@@ -442,7 +444,7 @@ func TestServerSetupConn(t *testing.T) {
 			}
 			srv := &Server{
 				Config:       cfg,
-				newTransport: func(fd net.Conn, dialDest *ecdsa.PublicKey) transport { return test.tt },
+				newTransport: func(fd net.Conn, dialDest *qnode.ID) transport { return test.tt },
 				log:          cfg.Logger,
 			}
 			if !test.dontstart {
@@ -464,7 +466,7 @@ func TestServerSetupConn(t *testing.T) {
 }
 
 type setupTransport struct {
-	pubkey            *ecdsa.PublicKey
+	pubkey            *nodekey.PublicKey
 	encHandshakeErr   error
 	phs               protoHandshake
 	protoHandshakeErr error
@@ -473,7 +475,7 @@ type setupTransport struct {
 	closeErr error
 }
 
-func (c *setupTransport) doEncHandshake(prv *ecdsa.PrivateKey) (*ecdsa.PublicKey, error) {
+func (c *setupTransport) doEncHandshake(prv *nodekey.PrivateKey) (*nodekey.PublicKey, error) {
 	c.calls += "doEncHandshake,"
 	return c.pubkey, c.encHandshakeErr
 }
@@ -498,8 +500,8 @@ func (c *setupTransport) ReadMsg() (Msg, error) {
 	panic("ReadMsg called on setupTransport")
 }
 
-func newkey() *ecdsa.PrivateKey {
-	key, err := crypto.GenerateKey()
+func newkey() *nodekey.PrivateKey {
+	key, err := nodekey.GenerateKey()
 	if err != nil {
 		panic("couldn't generate key: " + err.Error())
 	}
@@ -527,7 +529,7 @@ func TestServerInboundThrottle(t *testing.T) {
 			Protocols:   []Protocol{discard},
 			Logger:      testlog.Logger(t, log.LvlTrace),
 		},
-		newTransport: func(fd net.Conn, dialDest *ecdsa.PublicKey) transport {
+		newTransport: func(fd net.Conn, dialDest *qnode.ID) transport {
 			newTransportCalled <- struct{}{}
 			return newRLPX(fd, dialDest)
 		},
@@ -579,29 +581,175 @@ func TestServerInboundThrottle(t *testing.T) {
 	}
 }
 
-func TestServerDiscoveryV5FailureRollsBackV4(t *testing.T) {
-	badBootstrap := qnode.NewV4(&newkey().PublicKey, net.ParseIP("127.0.0.1"), 30303, 0) // invalid V5 of a V4 node
+// startRealServer starts a server which uses the real transport.
+func startRealServer(t *testing.T, cfg Config) *Server {
+	t.Helper()
+	cfg.PrivateKey = newkey()
+	cfg.MaxPeers = 10
+	cfg.ListenAddr = "127.0.0.1:0"
+	cfg.Protocols = []Protocol{discard}
+	cfg.Logger = testlog.Logger(t, log.LvlDebug)
+	srv := &Server{Config: cfg}
+	if err := srv.Start(); err != nil {
+		t.Fatalf("could not start server: %v", err)
+	}
+	return srv
+}
+
+// waitPeer waits until the server has the given node as its peer.
+func waitPeer(t *testing.T, srv *Server, id qnode.ID) *Peer {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		for _, p := range srv.Peers() {
+			if p.ID() == id {
+				return p
+			}
+		}
+	}
+	t.Fatalf("server %s did not connect to %v", srv.Name, id)
+	return nil
+}
+
+// Real sockets, real crypto: this test checks that a node which is given as a URL can be
+// dialed. The URL has the ID of the node, and the node shows in the handshake that it
+// holds the key the ID is the hash of.
+func TestServerDialURL(t *testing.T) {
+	srvA := startRealServer(t, Config{Name: "A", NoDiscovery: true})
+	defer srvA.Stop()
+	srvB := startRealServer(t, Config{Name: "B", NoDiscovery: true})
+	defer srvB.Stop()
+
+	url := srvA.Self().URL()
+	node, err := qnode.ParseURL(url)
+	if err != nil {
+		t.Fatalf("can't parse own URL %q: %v", url, err)
+	}
+	if node.HasRecord() || node.ID() != srvA.Self().ID() {
+		t.Fatalf("wrong node parsed from URL %q", url)
+	}
+	srvB.AddPeer(node)
+
+	peerA := waitPeer(t, srvB, srvA.Self().ID())
+	if peerA.Inbound() {
+		t.Error("dialed peer is inbound")
+	}
+	if info := peerA.Info(); info.Qnode != url {
+		t.Errorf("wrong URL in peer info: %q, want %q", info.Qnode, url)
+	}
+	peerB := waitPeer(t, srvA, srvB.Self().ID())
+	if !peerB.Inbound() {
+		t.Error("accepted peer is not inbound")
+	}
+	if peerB.Name() != "B" || peerA.Name() != "A" {
+		t.Errorf("wrong peer names %q, %q", peerA.Name(), peerB.Name())
+	}
+}
+
+// encHandshakeTransport reports the result of the RLPx handshake.
+type encHandshakeTransport struct {
+	transport
+	result chan<- error
+}
+
+func (t *encHandshakeTransport) doEncHandshake(prv *nodekey.PrivateKey) (*nodekey.PublicKey, error) {
+	pub, err := t.transport.doEncHandshake(prv)
+	t.result <- err
+	return pub, err
+}
+
+// Real sockets, real crypto: this test checks that a connection is not set up with a
+// node at the dialed address which is not the node that was dialed.
+func TestServerDialWrongID(t *testing.T) {
+	srvA := startRealServer(t, Config{Name: "A", NoDiscovery: true})
+	defer srvA.Stop()
+
+	result := make(chan error, 10)
+	srvB := &Server{
+		Config: Config{
+			Name:        "B",
+			PrivateKey:  newkey(),
+			MaxPeers:    10,
+			NoDiscovery: true,
+			Protocols:   []Protocol{discard},
+			Logger:      testlog.Logger(t, log.LvlDebug),
+		},
+		newTransport: func(fd net.Conn, dialDest *qnode.ID) transport {
+			return &encHandshakeTransport{newRLPX(fd, dialDest), result}
+		},
+	}
+	if err := srvB.Start(); err != nil {
+		t.Fatalf("could not start server: %v", err)
+	}
+	defer srvB.Stop()
+
+	// The node is dialed at the address of A, with the ID of another node.
+	self := srvA.Self()
+	srvB.AddPeer(qnode.NewUnsigned(randomID(), self.IP(), self.TCP(), 0))
+	select {
+	case err := <-result:
+		if !errors.Is(err, rlpx.ErrUnexpectedIdentity) {
+			t.Fatalf("wrong handshake error: %v, want %v", err, rlpx.ErrUnexpectedIdentity)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no handshake within timeout")
+	}
+	if n := srvB.PeerCount(); n != 0 {
+		t.Errorf("server B has %d peers", n)
+	}
+	if n := srvA.PeerCount(); n != 0 {
+		t.Errorf("server A has %d peers", n)
+	}
+}
+
+// Real sockets, real crypto: this test checks that a server finds another one through
+// discovery and connects to it. The other server is configured as bootstrap node with
+// its URL.
+func TestServerDiscoveryDial(t *testing.T) {
+	srvA := startRealServer(t, Config{Name: "A"})
+	defer srvA.Stop()
+
+	bootnode, err := qnode.ParseURL(srvA.Self().URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srvB := startRealServer(t, Config{Name: "B", BootstrapNodes: []*qnode.Node{bootnode}})
+	defer srvB.Stop()
+
+	peerA := waitPeer(t, srvB, srvA.Self().ID())
+	if peerA.Inbound() {
+		t.Error("peer found by discovery is inbound")
+	}
+	// The node was returned by discovery with its record.
+	if n := peerA.Node(); !n.HasRecord() || n.Seq() == 0 || !n.Pubkey().Equal(srvA.PrivateKey.Public()) {
+		t.Errorf("peer found by discovery has no record: %v", n)
+	}
+	if info := peerA.Info(); info.QNR == "" {
+		t.Error("no record in peer info")
+	}
+	waitPeer(t, srvA, srvB.Self().ID())
+}
+
+func TestServerDiscoveryFailure(t *testing.T) {
+	badBootstrap := qnode.NewUnsigned(randomID(), net.ParseIP("127.0.0.1"), 30303, 0) // no UDP port
 	srv := &Server{
 		Config: Config{
-			PrivateKey:       newkey(),
-			ListenAddr:       "",
-			DiscAddr:         "127.0.0.1:0",
-			MaxPeers:         5,
-			DiscoveryV4:      true,
-			DiscoveryV5:      true,
-			BootstrapNodesV5: []*qnode.Node{badBootstrap},
-			Logger:           testlog.Logger(t, log.LvlTrace),
+			PrivateKey:     newkey(),
+			ListenAddr:     "",
+			DiscAddr:       "127.0.0.1:0",
+			MaxPeers:       5,
+			BootstrapNodes: []*qnode.Node{badBootstrap},
+			Logger:         testlog.Logger(t, log.LvlTrace),
 		},
 	}
 	err := srv.Start()
 	if err == nil {
-		t.Fatal("expected discovery v5 startup failure")
+		t.Fatal("expected discovery startup failure")
 	}
 	if !strings.Contains(err.Error(), "bad bootstrap node") {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if srv.ntab != nil {
-		t.Fatal("discovery v4 not cleaned after failure")
+	if srv.DiscV5 != nil {
+		t.Fatal("discovery is set after failure")
 	}
 	srv.Stop()
 }

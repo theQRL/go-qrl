@@ -19,7 +19,6 @@ package main
 import (
 	"os"
 
-	"github.com/theQRL/go-qrl/cmd/devp2p/internal/v4test"
 	"github.com/theQRL/go-qrl/internal/flags"
 	"github.com/theQRL/go-qrl/internal/utesting"
 	"github.com/theQRL/go-qrl/log"
@@ -68,13 +67,13 @@ var (
 	testListen1Flag = &cli.StringFlag{
 		Name:     "listen1",
 		Usage:    "IP address of the first tester",
-		Value:    v4test.Listen1,
+		Value:    "127.0.0.1",
 		Category: flags.TestingCategory,
 	}
 	testListen2Flag = &cli.StringFlag{
 		Name:     "listen2",
 		Usage:    "IP address of the second tester",
-		Value:    v4test.Listen2,
+		Value:    "127.0.0.2",
 		Category: flags.TestingCategory,
 	}
 )

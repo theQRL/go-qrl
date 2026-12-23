@@ -38,7 +38,7 @@ import (
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/qrldb"
 	"github.com/theQRL/go-qrl/rpc"
-	"github.com/theQRL/go-qrl/trie"
+	"github.com/theQRL/go-qrl/triedb"
 )
 
 func makeReceipt(addr common.Address) *types.Receipt {
@@ -56,7 +56,7 @@ func makeReceipt(addr common.Address) *types.Receipt {
 
 func BenchmarkFilters(b *testing.B) {
 	var (
-		db, _   = rawdb.NewLevelDBDatabase(b.TempDir(), 0, 0, "", false)
+		db      = rawdb.NewMemoryDatabase()
 		_, sys  = newTestFilterSystem(b, db, Config{})
 		wallet1 = testutil.MustLoadAccount("alice").MustWallet()
 		addr1   = wallet1.GetAddress()
@@ -95,7 +95,7 @@ func BenchmarkFilters(b *testing.B) {
 	// The test txs are not properly signed, can't simply create a chain
 	// and then import blocks. TODO(rjl493456442) try to get rid of the
 	// manual database writes.
-	gspec.MustCommit(db, trie.NewDatabase(db, trie.HashDefaults))
+	gspec.MustCommit(db, triedb.NewDatabase(db, triedb.HashDefaults))
 
 	for i, block := range chain {
 		rawdb.WriteBlock(db, block)
@@ -104,9 +104,10 @@ func BenchmarkFilters(b *testing.B) {
 		rawdb.WriteReceipts(db, block.Hash(), block.NumberU64(), receipts[i])
 	}
 
-	filter := sys.NewRangeFilter(0, -1, []common.Address{addr1, addr2, addr3, addr4}, nil, 0)
+	filter := sys.NewRangeFilter(0, int64(rpc.LatestBlockNumber), []common.Address{addr1, addr2, addr3, addr4}, nil, 0)
 
 	for b.Loop() {
+		filter.begin = 0
 		logs, _ := filter.Logs(b.Context())
 		if len(logs) != 4 {
 			b.Fatal("expected 4 logs, got", len(logs))
@@ -169,7 +170,7 @@ func TestFilters(t *testing.T) {
 
 	// Hack: GenerateChainWithGenesis creates a new db.
 	// Commit the genesis manually and use GenerateChain.
-	_, err = gspec.Commit(db, trie.NewDatabase(db, nil))
+	_, err = gspec.Commit(db, triedb.NewDatabase(db, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +355,8 @@ func TestFilters(t *testing.T) {
 			want: mustJSON(mkLog(998, 0, 0, contract2, hash3.Bytes())),
 		},
 		{
-			f: sys.NewRangeFilter(int64(rpc.LatestBlockNumber), int64(rpc.FinalizedBlockNumber), nil, nil, 0),
+			f:   sys.NewRangeFilter(int64(rpc.LatestBlockNumber), int64(rpc.FinalizedBlockNumber), nil, nil, 0),
+			err: errInvalidBlockRange.Error(),
 		},
 		{
 			f:   sys.NewRangeFilter(int64(rpc.SafeBlockNumber), int64(rpc.LatestBlockNumber), nil, nil, 0),
@@ -423,7 +425,7 @@ func TestRangeLimit(t *testing.T) {
 		Alloc:   core.GenesisAlloc{},
 		BaseFee: big.NewInt(params.InitialBaseFee),
 	}
-	_, err := gspec.Commit(db, trie.NewDatabase(db, nil))
+	_, err := gspec.Commit(db, triedb.NewDatabase(db, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +519,7 @@ func setupLogLimitChain(t *testing.T, blocks int) (qrldb.Database, *testBackend,
 		Alloc:   core.GenesisAlloc{},
 		BaseFee: big.NewInt(params.InitialBaseFee),
 	}
-	if _, err := gspec.Commit(db, trie.NewDatabase(db, nil)); err != nil {
+	if _, err := gspec.Commit(db, triedb.NewDatabase(db, nil)); err != nil {
 		t.Fatal(err)
 	}
 	addr := common.BytesToAddress([]byte("contract"))

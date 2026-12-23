@@ -76,7 +76,6 @@ var (
 		utils.StateHistoryFlag,
 		utils.LightKDFFlag,
 		utils.QRLRequiredBlocksFlag,
-		utils.BloomFilterSizeFlag,
 		utils.CacheFlag,
 		utils.CacheDatabaseFlag,
 		utils.CacheTrieFlag,
@@ -97,8 +96,8 @@ var (
 		utils.MinerPendingFeeRecipientFlag,
 		utils.NATFlag,
 		utils.NoDiscoverFlag,
-		utils.DiscoveryV4Flag,
-		utils.DiscoveryV5Flag,
+		utils.DiscoveryV4Flag, // deprecated
+		utils.DiscoveryV5Flag, // deprecated
 		utils.NetrestrictFlag,
 		utils.NodeKeyFileFlag,
 		utils.NodeKeyHexFlag,
@@ -109,7 +108,6 @@ var (
 		utils.VMEnableDebugFlag,
 		utils.NetworkIdFlag,
 		utils.QRLStatsURLFlag,
-		utils.NoCompactionFlag,
 		utils.GpoBlocksFlag,
 		utils.GpoPercentileFlag,
 		utils.GpoMaxGasPriceFlag,
@@ -179,7 +177,6 @@ var app = flags.NewApp("the go-qrl command line interface")
 func init() {
 	// Initialize the CLI app and start Gqrl
 	app.Action = gqrl
-	app.Copyright = "Copyright 2013-2023 The go-qrl Authors"
 	app.Commands = []*cli.Command{
 		// See chaincmd.go:
 		initCommand,
@@ -245,13 +242,13 @@ func main() {
 func prepare(ctx *cli.Context) {
 	// If we're running a known preset, log it for convenience.
 	switch {
-	case ctx.IsSet(utils.BetaNetFlag.Name):
+	case ctx.Bool(utils.BetaNetFlag.Name):
 		log.Info("Starting Gqrl on BetaNet testnet...")
 
-	case ctx.IsSet(utils.TestnetFlag.Name):
+	case ctx.Bool(utils.TestnetFlag.Name):
 		log.Info("Starting Gqrl on Testnet 1...")
 
-	case ctx.IsSet(utils.DeveloperFlag.Name):
+	case ctx.Bool(utils.DeveloperFlag.Name):
 		log.Info("Starting Gqrl in ephemeral dev mode...")
 		log.Warn(`You are running Gqrl in --dev mode. Please note the following:
 
@@ -275,7 +272,7 @@ func prepare(ctx *cli.Context) {
 	// If we're a full node on mainnet without --cache specified, bump default cache allowance
 	if !ctx.IsSet(utils.CacheFlag.Name) && !ctx.IsSet(utils.NetworkIdFlag.Name) {
 		// Make sure we're not on any supported preconfigured testnet either
-		if !ctx.IsSet(utils.DeveloperFlag.Name) {
+		if !ctx.Bool(utils.DeveloperFlag.Name) {
 			// Nope, we're really on mainnet. Bump that cache up!
 			log.Info("Bumping default cache on mainnet", "provided", ctx.Int(utils.CacheFlag.Name), "updated", 4096)
 			ctx.Set(utils.CacheFlag.Name, strconv.Itoa(4096))
@@ -292,7 +289,7 @@ func gqrl(ctx *cli.Context) error {
 	}
 
 	prepare(ctx)
-	stack, _ := makeFullNode(ctx)
+	stack := makeFullNode(ctx)
 	defer stack.Close()
 
 	startNode(ctx, stack, false)

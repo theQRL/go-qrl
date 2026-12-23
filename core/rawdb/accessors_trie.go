@@ -18,13 +18,11 @@ package rawdb
 
 import (
 	"fmt"
-	"sync"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
-	"golang.org/x/crypto/sha3"
 )
 
 // HashScheme is the legacy hash-based state scheme with which trie nodes are
@@ -46,25 +44,6 @@ const HashScheme = "hash"
 // on extra state diffs to survive deep reorg.
 const PathScheme = "path"
 
-// hasher is used to compute the Keccak-512 hash of the provided data.
-type hasher struct{ sha crypto.KeccakState }
-
-var hasherPool = sync.Pool{
-	New: func() any { return &hasher{sha: sha3.NewLegacyKeccak512().(crypto.KeccakState)} },
-}
-
-func newHasher() *hasher {
-	return hasherPool.Get().(*hasher)
-}
-
-func (h *hasher) hash(data []byte) common.Hash512 {
-	return crypto.HashData512(h.sha, data)
-}
-
-func (h *hasher) release() {
-	hasherPool.Put(h)
-}
-
 // ReadAccountTrieNode retrieves the account trie node and the associated node
 // hash with the specified node path.
 func ReadAccountTrieNode(db qrldb.KeyValueReader, path []byte) ([]byte, common.Hash512) {
@@ -72,9 +51,7 @@ func ReadAccountTrieNode(db qrldb.KeyValueReader, path []byte) ([]byte, common.H
 	if err != nil {
 		return nil, common.Hash512{}
 	}
-	h := newHasher()
-	defer h.release()
-	return data, h.hash(data)
+	return data, crypto.Keccak512Hash(data)
 }
 
 // HasAccountTrieNode checks the account trie node presence with the specified
@@ -84,9 +61,7 @@ func HasAccountTrieNode(db qrldb.KeyValueReader, path []byte, hash common.Hash51
 	if err != nil {
 		return false
 	}
-	h := newHasher()
-	defer h.release()
-	return h.hash(data) == hash
+	return crypto.Keccak512Hash(data) == hash
 }
 
 // ExistsAccountTrieNode checks the presence of the account trie node with the
@@ -120,9 +95,7 @@ func ReadStorageTrieNode(db qrldb.KeyValueReader, accountHash common.Hash512, pa
 	if err != nil {
 		return nil, common.Hash512{}
 	}
-	h := newHasher()
-	defer h.release()
-	return data, h.hash(data)
+	return data, crypto.Keccak512Hash(data)
 }
 
 // HasStorageTrieNode checks the storage trie node presence with the provided
@@ -132,9 +105,7 @@ func HasStorageTrieNode(db qrldb.KeyValueReader, accountHash common.Hash512, pat
 	if err != nil {
 		return false
 	}
-	h := newHasher()
-	defer h.release()
-	return h.hash(data) == hash
+	return crypto.Keccak512Hash(data) == hash
 }
 
 // ExistsStorageTrieNode checks the presence of the storage trie node with the
@@ -309,4 +280,52 @@ func ReadStateScheme(db qrldb.Reader) string {
 		return "" // no state in disk
 	}
 	return HashScheme
+}
+
+// ParseStateScheme checks if the specified state scheme is compatible with
+// the stored state.
+//
+//   - If the provided scheme is none, use the scheme consistent with persistent
+//     state, or fallback to path-based scheme if state is empty.
+//
+//   - If the provided scheme is hash, use hash-based scheme or error out if not
+//     compatible with persistent state scheme.
+//
+//   - If the provided scheme is path: use path-based scheme or error out if not
+//     compatible with persistent state scheme.
+//
+// Archive mode is only available in the hash-based scheme, the path-based one
+// keeps nothing but the recent states. If archive is set, the hash-based scheme
+// is used for a database which is not initialized yet, whatever scheme is
+// specified. The scheme of an initialized database is never changed, the caller
+// has to reject archive mode if the path-based scheme is returned.
+func ParseStateScheme(provided string, disk qrldb.Database, archive bool) (string, error) {
+	// If state scheme is specified, ensure it's valid.
+	if provided != "" && provided != HashScheme && provided != PathScheme {
+		return "", fmt.Errorf("invalid state scheme %s", provided)
+	}
+	stored := ReadStateScheme(disk)
+	uninitialized := stored == "" && ReadCanonicalHash(disk, 0) == (common.Hash512{})
+	if archive && uninitialized && provided != HashScheme {
+		log.Warn("Forcing hash state-scheme for archive mode")
+		return HashScheme, nil
+	}
+	// If state scheme is not specified, use the scheme consistent
+	// with persistent state, or fallback to path mode if database
+	// is empty.
+	if provided == "" {
+		if stored == "" {
+			log.Info("State schema set to default", "scheme", "path")
+			return PathScheme, nil
+		}
+		log.Info("State scheme set to already existing", "scheme", stored)
+		return stored, nil // reuse scheme of persistent scheme
+	}
+	// If state scheme is specified, ensure it's compatible with
+	// persistent state.
+	if stored == "" || provided == stored {
+		log.Info("State scheme set by user", "scheme", provided)
+		return provided, nil
+	}
+	return "", fmt.Errorf("incompatible state scheme, stored: %s, provided: %s", stored, provided)
 }

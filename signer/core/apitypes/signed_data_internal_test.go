@@ -25,6 +25,7 @@ import (
 	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/common/uint512"
+	"github.com/theQRL/go-qrl/crypto"
 )
 
 func TestBytesPadding(t *testing.T) {
@@ -277,5 +278,204 @@ func TestConvertAddressDataToSlice(t *testing.T) {
 	_, err := convertDataToSlice(it)
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTypedDataArrayValidate(t *testing.T) {
+	t.Parallel()
+
+	typedData := TypedData{
+		Types: Types{
+			"BulkOrder": []Type{
+				// Should be able to accept fixed size arrays
+				{Name: "tree", Type: "OrderComponents[2][2]"},
+			},
+			"OrderComponents": []Type{
+				{Name: "offerer", Type: "address"},
+				{Name: "amount", Type: "uint8"},
+			},
+			"QRLTypedDataDomain": []Type{
+				{Name: "name", Type: "string"},
+				{Name: "version", Type: "string"},
+				{Name: "chainId", Type: "uint8"},
+				{Name: "verifyingContract", Type: "address"},
+			},
+		},
+		PrimaryType: "BulkOrder",
+		Domain: TypedDataDomain{
+			VerifyingContract: "QCCCcccccCCCCcCCCCCCcCcCccCcCCCcCcccccccCCCCcccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC11223344556677aa99aabbccddeeff001122334455667788",
+		},
+		Message: TypedDataMessage{},
+	}
+
+	if err := typedData.validate(); err != nil {
+		t.Errorf("expected typed data to pass validation, got: %v", err)
+	}
+
+	// Should be able to accept dynamic arrays
+	typedData.Types["BulkOrder"][0].Type = "OrderComponents[]"
+
+	if err := typedData.validate(); err != nil {
+		t.Errorf("expected typed data to pass validation, got: %v", err)
+	}
+
+	// Should be able to accept standard types
+	typedData.Types["BulkOrder"][0].Type = "OrderComponents"
+
+	if err := typedData.validate(); err != nil {
+		t.Errorf("expected typed data to pass validation, got: %v", err)
+	}
+}
+
+const arrayTestAddress = "QCCCcccccCCCCcCCCCCCcCcCccCcCCCcCcccccccCCCCcccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC11223344556677aa99aabbccddeeff001122334455667788"
+
+// arrayTestTypedData returns typed data whose primary type has a single field
+// of the given type, holding the given value.
+func arrayTestTypedData(fieldType string, value any) TypedData {
+	return TypedData{
+		Types: Types{
+			"BulkOrder": []Type{
+				{Name: "tree", Type: fieldType},
+			},
+			"OrderComponents": []Type{
+				{Name: "offerer", Type: "address"},
+				{Name: "amount", Type: "uint8"},
+			},
+			"QRLTypedDataDomain": []Type{
+				{Name: "name", Type: "string"},
+				{Name: "version", Type: "string"},
+				{Name: "chainId", Type: "uint8"},
+				{Name: "verifyingContract", Type: "address"},
+			},
+		},
+		PrimaryType: "BulkOrder",
+		Domain: TypedDataDomain{
+			VerifyingContract: arrayTestAddress,
+		},
+		Message: TypedDataMessage{"tree": value},
+	}
+}
+
+// Tests that a struct type referenced through an array of any shape is part
+// of the type encoding.
+func TestTypedDataArrayDependencies(t *testing.T) {
+	t.Parallel()
+
+	for _, fieldType := range []string{
+		"OrderComponents[]",
+		"OrderComponents[2]",
+		"OrderComponents[2][2]",
+		"OrderComponents[][3]",
+	} {
+		typedData := arrayTestTypedData(fieldType, nil)
+		want := "BulkOrder(" + fieldType + " tree)OrderComponents(address offerer,uint8 amount)"
+		if have := string(typedData.EncodeType("BulkOrder")); have != want {
+			t.Errorf("type %s: wrong type encoding\nhave %s\nwant %s", fieldType, have, want)
+		}
+	}
+}
+
+// Tests the encoding of fixed size and nested arrays: every array, at every
+// level, is encoded as the hash of the concatenated encodings of its items.
+func TestTypedDataArrayEncoding(t *testing.T) {
+	t.Parallel()
+
+	order := func(amount float64) map[string]any {
+		return map[string]any{"offerer": arrayTestAddress, "amount": amount}
+	}
+	orderHash := func(amount float64) []byte {
+		typedData := arrayTestTypedData("OrderComponents[]", nil)
+		enc, err := typedData.EncodeData("OrderComponents", order(amount), 1)
+		if err != nil {
+			t.Fatalf("failed to encode order: %v", err)
+		}
+		return crypto.Keccak512(enc)
+	}
+	uint8Enc := func(v float64) []byte {
+		typedData := arrayTestTypedData("uint8[]", nil)
+		enc, err := typedData.EncodePrimitiveValue("uint8", v, 1)
+		if err != nil {
+			t.Fatalf("failed to encode uint8: %v", err)
+		}
+		return enc
+	}
+	hashOf := func(items ...[]byte) []byte {
+		return crypto.Keccak512(bytes.Join(items, nil))
+	}
+
+	for _, tc := range []struct {
+		fieldType string
+		value     any
+		want      []byte
+	}{
+		{
+			fieldType: "OrderComponents[2]",
+			value:     []any{order(1), order(2)},
+			want:      hashOf(orderHash(1), orderHash(2)),
+		},
+		{
+			fieldType: "OrderComponents[2][2]",
+			value:     []any{[]any{order(1), order(2)}, []any{order(3), order(4)}},
+			want: hashOf(
+				hashOf(orderHash(1), orderHash(2)),
+				hashOf(orderHash(3), orderHash(4)),
+			),
+		},
+		{
+			fieldType: "uint8[2]",
+			value:     []any{float64(1), float64(2)},
+			want:      hashOf(uint8Enc(1), uint8Enc(2)),
+		},
+		{
+			fieldType: "uint8[2][2]",
+			value:     []any{[]any{float64(1), float64(2)}, []any{float64(3), float64(4)}},
+			want: hashOf(
+				hashOf(uint8Enc(1), uint8Enc(2)),
+				hashOf(uint8Enc(3), uint8Enc(4)),
+			),
+		},
+		{
+			// Byte slices are values of type bytes, not a further array level.
+			fieldType: "bytes[][]",
+			value:     [][][]byte{{{1}, {2}}, {{3}, {4}}},
+			want: hashOf(
+				hashOf(crypto.Keccak512([]byte{1}), crypto.Keccak512([]byte{2})),
+				hashOf(crypto.Keccak512([]byte{3}), crypto.Keccak512([]byte{4})),
+			),
+		},
+	} {
+		typedData := arrayTestTypedData(tc.fieldType, tc.value)
+		enc, err := typedData.EncodeData(typedData.PrimaryType, typedData.Message, 1)
+		if err != nil {
+			t.Errorf("type %s: failed to encode: %v", tc.fieldType, err)
+			continue
+		}
+		// The encoding is the type hash followed by the single field.
+		if len(enc) != 2*uint512.WordBytes {
+			t.Errorf("type %s: encoding has %d bytes, want %d", tc.fieldType, len(enc), 2*uint512.WordBytes)
+			continue
+		}
+		if have := enc[uint512.WordBytes:]; !bytes.Equal(have, tc.want) {
+			t.Errorf("type %s: wrong array encoding\nhave %x\nwant %x", tc.fieldType, have, tc.want)
+		}
+	}
+}
+
+// Tests that a null item in an array is rejected with an error.
+func TestTypedDataArrayNilItem(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		fieldType string
+		value     any
+	}{
+		{"uint8[]", []any{nil}},
+		{"uint8[2][2]", []any{nil, []any{float64(1), float64(2)}}},
+		{"OrderComponents[2]", []any{nil, nil}},
+	} {
+		typedData := arrayTestTypedData(tc.fieldType, tc.value)
+		if _, err := typedData.EncodeData(typedData.PrimaryType, typedData.Message, 1); err == nil {
+			t.Errorf("type %s: expected an error for a null item", tc.fieldType)
+		}
 	}
 }

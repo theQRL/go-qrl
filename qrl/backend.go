@@ -18,6 +18,7 @@
 package qrl
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 	"runtime"
@@ -122,8 +123,17 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 		chainDb.Close()
 		return nil, err
 	}
+	scheme, err := rawdb.ParseStateScheme(config.StateScheme, chainDb, config.NoPruning)
+	if err != nil {
+		return nil, err
+	}
+	// Archive mode is only available in the hash-based scheme, the path-based
+	// one keeps nothing but the recent states whatever the pruning setting is.
+	if config.NoPruning && scheme == rawdb.PathScheme {
+		return nil, errors.New("archive mode is not supported by the path state scheme, it requires a new database in the hash scheme")
+	}
 	// Try to recover offline state pruning only in hash-based.
-	if config.StateScheme == rawdb.HashScheme {
+	if scheme == rawdb.HashScheme {
 		if err := pruner.RecoverPruning(stack.ResolvePath(""), chainDb); err != nil {
 			log.Error("Failed to recover state", "error", err)
 		}
@@ -180,7 +190,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 			SnapshotLimit:       config.SnapshotCache,
 			Preimages:           config.Preimages,
 			StateHistory:        config.StateHistory,
-			StateScheme:         config.StateScheme,
+			StateScheme:         scheme,
 		}
 	)
 	qrl.blockchain, err = core.NewBlockChain(chainDb, cacheConfig, config.Genesis, qrl.engine, vmConfig, &config.TransactionHistory)
@@ -218,11 +228,7 @@ func New(stack *node.Node, config *qrlconfig.Config) (*QRL, error) {
 
 	qrl.APIBackend = &QRLAPIBackend{qrl, nil}
 
-	gpoParams := config.GPO
-	if gpoParams.Default == nil {
-		gpoParams.Default = config.Miner.GasPrice
-	}
-	qrl.APIBackend.gpo = gasprice.NewOracle(qrl.APIBackend, gpoParams)
+	qrl.APIBackend.gpo = gasprice.NewOracle(qrl.APIBackend, config.GPO, config.Miner.GasPrice)
 
 	// Setup DNS discovery iterators.
 	dnsclient := dnsdisc.NewClient(dnsdisc.Config{})
@@ -281,7 +287,7 @@ func (s *QRL) APIs() []rpc.API {
 			Service:   NewMinerAPI(s),
 		}, {
 			Namespace: "qrl",
-			Service:   downloader.NewDownloaderAPI(s.handler.downloader, s.eventMux),
+			Service:   downloader.NewDownloaderAPI(s.handler.downloader, s.blockchain, s.eventMux),
 		}, {
 			Namespace: "admin",
 			Service:   NewAdminAPI(s),
@@ -304,7 +310,6 @@ func (s *QRL) Miner() *miner.Miner { return s.miner }
 func (s *QRL) AccountManager() *accounts.Manager  { return s.accountManager }
 func (s *QRL) BlockChain() *core.BlockChain       { return s.blockchain }
 func (s *QRL) TxPool() *txpool.TxPool             { return s.txPool }
-func (s *QRL) EventMux() *event.TypeMux           { return s.eventMux }
 func (s *QRL) Engine() consensus.Engine           { return s.engine }
 func (s *QRL) ChainDb() qrldb.Database            { return s.chainDb }
 func (s *QRL) IsListening() bool                  { return true } // Always listening

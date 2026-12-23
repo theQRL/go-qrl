@@ -20,15 +20,16 @@ import (
 	"crypto/rand"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/qnr"
 )
 
 func newLocalNodeForTesting() (*LocalNode, *DB) {
 	db, _ := OpenDB("")
-	key, _ := crypto.GenerateKey()
+	key, _ := nodekey.GenerateKey()
 	return NewLocalNode(db, key), db
 }
 
@@ -51,7 +52,7 @@ func TestLocalNode(t *testing.T) {
 
 // This test checks that the sequence number is persisted between restarts.
 func TestLocalNodeSeqPersist(t *testing.T) {
-	timestamp := nowMilliseconds()
+	timestamp := uint64(time.Now().UnixMilli())
 
 	ln, db := newLocalNodeForTesting()
 	defer db.Close()
@@ -78,7 +79,7 @@ func TestLocalNodeSeqPersist(t *testing.T) {
 
 	// Create a new instance with a different node key on the same database.
 	// This should reset the sequence number.
-	key, _ := crypto.GenerateKey()
+	key, _ := nodekey.GenerateKey()
 	ln3 := NewLocalNode(db, key)
 	if s := ln3.Node().Seq(); s < finalSeq {
 		t.Fatalf("wrong seq %d on instance with changed key, want >= %d", s, finalSeq)

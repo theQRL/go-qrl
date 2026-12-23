@@ -19,6 +19,7 @@ package logger
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -82,8 +83,28 @@ type structLogMarshaling struct {
 	GasCost     math.HexOrDecimal64
 	Memory      hexutil.Bytes
 	ReturnData  hexutil.Bytes
+	Stack       []stackWord
 	OpName      string `json:"opName"`          // adds call to OpName() in MarshalJSON
 	ErrorString string `json:"error,omitempty"` // adds call to ErrorString() in MarshalJSON
+}
+
+// stackWord marshals/unmarshals a stack item as a JSON string with 0x prefix.
+// The zero value marshals as "0x0".
+type stackWord uint512.Int
+
+// MarshalText implements encoding.TextMarshaler.
+func (w stackWord) MarshalText() ([]byte, error) {
+	return []byte((*uint512.Int)(&w).Hex()), nil
+}
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (w *stackWord) UnmarshalJSON(input []byte) error {
+	var dec hexutil.U512
+	if err := dec.UnmarshalJSON(input); err != nil {
+		return err
+	}
+	(*uint512.Int)(w).SetFromBig((*big.Int)(&dec))
+	return nil
 }
 
 // OpName formats the operand name in a human-readable format.
@@ -115,8 +136,8 @@ type StructLogger struct {
 	gasLimit uint64
 	usedGas  uint64
 
-	interrupt atomic.Bool // Atomic flag to signal execution interruption
-	reason    error       // Textual reason for the interruption
+	interrupt atomic.Bool           // Atomic flag to signal execution interruption
+	reason    atomic.Pointer[error] // Reason for the interruption, populated by Stop
 }
 
 // NewStructLogger returns a new logger
@@ -177,7 +198,8 @@ func (l *StructLogger) CaptureState(pc uint64, op vm.OpCode, gas, cost uint64, s
 	stackLen := len(stackData)
 	// Copy a snapshot of the current storage to a new container
 	var storage Storage
-	if !l.cfg.DisableStorage && (op == vm.SLOAD || op == vm.SSTORE) {
+	// A step that halts with an error does not execute the opcode, so it records no storage.
+	if !l.cfg.DisableStorage && err == nil && (op == vm.SLOAD || op == vm.SSTORE) {
 		// initialise new changed values storage container for this contract
 		// if not present.
 		if l.storage[contract.Address()] == nil {
@@ -207,7 +229,7 @@ func (l *StructLogger) CaptureState(pc uint64, op vm.OpCode, gas, cost uint64, s
 		copy(rdata, rData)
 	}
 	// create a new snapshot of the QRVM.
-	log := StructLog{pc, op, gas, cost, mem, memory.Len(), stck, rdata, storage, depth, l.env.StateDB.GetRefund(), err}
+	log := StructLog{pc, op, gas, cost, mem, memory.Len(), stck, rdata, storage, depth, l.env.Interpreter().RefundBeforeOpcode(), err}
 	l.logs = append(l.logs, log)
 }
 
@@ -236,13 +258,13 @@ func (l *StructLogger) CaptureExit(output []byte, gasUsed uint64, err error) {
 
 func (l *StructLogger) GetResult() (json.RawMessage, error) {
 	// Tracing aborted
-	if l.reason != nil {
-		return nil, l.reason
+	if p := l.reason.Load(); p != nil {
+		return nil, *p
 	}
 	failed := l.err != nil
 	returnData := common.CopyBytes(l.output)
 	// Return data when successful and revert reason when reverted, otherwise empty.
-	if failed && l.err != vm.ErrExecutionReverted {
+	if failed && !errors.Is(l.err, vm.ErrExecutionReverted) {
 		returnData = []byte{}
 	}
 	return json.Marshal(&ExecutionResult{
@@ -255,7 +277,7 @@ func (l *StructLogger) GetResult() (json.RawMessage, error) {
 
 // Stop terminates execution of the tracer at the first opportune moment.
 func (l *StructLogger) Stop(err error) {
-	l.reason = err
+	l.reason.Store(&err)
 	l.interrupt.Store(true)
 }
 
@@ -445,14 +467,14 @@ func formatLogs(logs []StructLog) []StructLogRes {
 		if trace.ReturnData != nil && len(trace.ReturnData) > 0 {
 			formatted[index].ReturnData = hexutil.Bytes(trace.ReturnData).String()
 		}
-		if trace.Memory != nil {
+		if len(trace.Memory) > 0 {
 			memory := make([]string, 0, (len(trace.Memory)+63)/64)
 			for i := 0; i+64 <= len(trace.Memory); i += 64 {
 				memory = append(memory, fmt.Sprintf("%x", trace.Memory[i:i+64]))
 			}
 			formatted[index].Memory = &memory
 		}
-		if trace.Storage != nil {
+		if len(trace.Storage) > 0 {
 			storage := make(map[string]string)
 			for i, storageValue := range trace.Storage {
 				storage[fmt.Sprintf("%x", i)] = fmt.Sprintf("%x", storageValue)

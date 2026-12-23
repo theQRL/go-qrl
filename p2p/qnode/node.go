@@ -17,8 +17,8 @@
 package qnode
 
 import (
-	"crypto/ecdsa"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -26,6 +26,7 @@ import (
 	"net"
 	"strings"
 
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/qnr"
 	"github.com/theQRL/go-qrl/rlp"
 )
@@ -63,7 +64,7 @@ func MustParse(rawurl string) *Node {
 // Parse decodes and verifies a base64-encoded node record.
 func Parse(validSchemes qnr.IdentityScheme, input string) (*Node, error) {
 	if strings.HasPrefix(input, "qnode://") {
-		return ParseV4(input)
+		return ParseURL(input)
 	}
 	if !strings.HasPrefix(input, "qnr:") {
 		return nil, errMissingPrefix
@@ -128,13 +129,20 @@ func (n *Node) TCP() int {
 	return int(port)
 }
 
-// Pubkey returns the secp256k1 public key of the node, if present.
-func (n *Node) Pubkey() *ecdsa.PublicKey {
-	var key ecdsa.PublicKey
-	if n.Load((*Secp256k1)(&key)) != nil {
+// Pubkey returns the public key of the node, if present. Nodes created from a node URL
+// or from the endpoint information another node gave have no key, see NewUnsigned.
+func (n *Node) Pubkey() *nodekey.PublicKey {
+	var key Falcon1024
+	if n.Load(&key) != nil {
 		return nil
 	}
-	return &key
+	return key.Key
+}
+
+// HasRecord reports whether the node carries a record signed by the node itself. It is
+// false for nodes that are only known by their ID and endpoint, see NewUnsigned.
+func (n *Node) HasRecord() bool {
+	return !isUnsigned(n)
 }
 
 // Record returns the node's record. The return value is a copy and may
@@ -157,15 +165,13 @@ func (n *Node) ValidateComplete() error {
 	if ip.IsMulticast() || ip.IsUnspecified() {
 		return errors.New("invalid IP (multicast/unspecified)")
 	}
-	// Validate the node key (on curve, etc.).
-	var key Secp256k1
-	return n.Load(&key)
+	return nil
 }
 
 // String returns the text representation of the record.
 func (n *Node) String() string {
-	if isNewV4(n) {
-		return n.URLv4() // backwards-compatibility glue for NewV4 nodes
+	if isUnsigned(n) {
+		return n.URL() // nodes without a record of their own have no other text form
 	}
 	enc, _ := rlp.EncodeToBytes(&n.r) // always succeeds because record is valid
 	b64 := base64.RawURLEncoding.EncodeToString(enc)
@@ -186,8 +192,9 @@ func (n *Node) UnmarshalText(text []byte) error {
 	return err
 }
 
-// ID is a unique identifier for each node.
-type ID [32]byte
+// ID is a unique identifier for each node. It is a 512-bit hash, which gives 256 bits
+// of security against two keys with the same ID.
+type ID [64]byte
 
 // Bytes returns a byte slice representation of the ID
 func (n ID) Bytes() []byte {
@@ -266,12 +273,14 @@ func DistCmp(target, a, b ID) int {
 // LogDist returns the logarithmic distance between a and b, log2(a ^ b).
 func LogDist(a, b ID) int {
 	lz := 0
-	for i := range a {
-		x := a[i] ^ b[i]
+	for i := 0; i < len(a); i += 8 {
+		ai := binary.BigEndian.Uint64(a[i : i+8])
+		bi := binary.BigEndian.Uint64(b[i : i+8])
+		x := ai ^ bi
 		if x == 0 {
-			lz += 8
+			lz += 64
 		} else {
-			lz += bits.LeadingZeros8(x)
+			lz += bits.LeadingZeros64(x)
 			break
 		}
 	}

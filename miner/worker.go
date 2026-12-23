@@ -59,6 +59,11 @@ func (env *environment) txFitsSize(tx *types.Transaction) bool {
 	return env.size+tx.Size() < maxBuildBlockSize
 }
 
+// discard terminates the background threads before discarding it.
+func (env *environment) discard() {
+	env.state.StopPrefetcher()
+}
+
 const (
 	commitInterruptNone int32 = iota
 	commitInterruptTimeout
@@ -98,6 +103,7 @@ func (miner *Miner) generateWork(params *generateParams) *newPayloadResult {
 	if err != nil {
 		return &newPayloadResult{err: err}
 	}
+	defer work.discard()
 
 	// Check withdrawals fit max block size.
 	// The consensus layer caps the withdrawal count, so this can never happen, but we
@@ -129,6 +135,14 @@ func (miner *Miner) generateWork(params *generateParams) *newPayloadResult {
 	// weird flush or a trie node missing, we need to bail out and not create a block.
 	if dbErr := work.state.Error(); dbErr != nil {
 		return &newPayloadResult{err: fmt.Errorf("%w: %v", errStateReadFailure, dbErr)}
+	}
+	// The receipts were made before the block hash was known (see applyTransaction).
+	hash := block.Hash()
+	for _, receipt := range work.receipts {
+		receipt.BlockHash = hash
+		for _, l := range receipt.Logs {
+			l.BlockHash = hash
+		}
 	}
 	return &newPayloadResult{
 		block:    block,
@@ -198,6 +212,7 @@ func (miner *Miner) makeEnv(parent *types.Header, header *types.Header, coinbase
 	if err != nil {
 		return nil, err
 	}
+	state.StartPrefetcher("miner")
 	// Note the passed coinbase may be different with header.Coinbase.
 	return &environment{
 		signer:   types.NewZondSigner(miner.chainConfig.ChainID),
@@ -350,10 +365,14 @@ func (miner *Miner) fillTransactions(interrupt *atomic.Int32, env *environment) 
 
 // totalFees computes total consumed miner fees in Planck. Block transactions and receipts have to have the same order.
 func totalFees(block *types.Block, receipts []*types.Receipt) *big.Int {
+	baseFee := block.BaseFee()
 	feesPlanck := new(big.Int)
+	var gasUsed, product big.Int
 	for i, tx := range block.Transactions() {
-		minerFee, _ := tx.EffectiveGasTip(block.BaseFee())
-		feesPlanck.Add(feesPlanck, new(big.Int).Mul(new(big.Int).SetUint64(receipts[i].GasUsed), minerFee))
+		minerFee, _ := tx.EffectiveGasTip(baseFee)
+		gasUsed.SetUint64(receipts[i].GasUsed)
+		product.Mul(&gasUsed, minerFee)
+		feesPlanck.Add(feesPlanck, &product)
 	}
 	return feesPlanck
 }

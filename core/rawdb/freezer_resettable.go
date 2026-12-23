@@ -49,7 +49,7 @@ type ResettableFreezer struct {
 //
 // The reset function will delete directory atomically and re-create the
 // freezer from scratch.
-func NewResettableFreezer(datadir string, namespace string, readonly bool, maxTableSize uint32, tables map[string]bool) (*ResettableFreezer, error) {
+func NewResettableFreezer(datadir string, namespace string, readonly bool, maxTableSize uint32, tables map[string]freezerTableConfig) (*ResettableFreezer, error) {
 	if err := cleanup(datadir); err != nil {
 		return nil, err
 	}
@@ -193,21 +193,20 @@ func (f *ResettableFreezer) TruncateTail(tail uint64) (uint64, error) {
 	return f.freezer.TruncateTail(tail)
 }
 
-// Sync flushes all data tables to disk.
-func (f *ResettableFreezer) Sync() error {
+// SyncAncient flushes all data tables to disk.
+func (f *ResettableFreezer) SyncAncient() error {
 	f.lock.RLock()
 	defer f.lock.RUnlock()
 
-	return f.freezer.Sync()
+	return f.freezer.SyncAncient()
 }
 
-// MigrateTable processes the entries in a given table in sequence
-// converting them to a new format if they're of an old format.
-func (f *ResettableFreezer) MigrateTable(kind string, convert convertLegacyFn) error {
+// AncientDatadir returns the path of the ancient store.
+func (f *ResettableFreezer) AncientDatadir() (string, error) {
 	f.lock.RLock()
 	defer f.lock.RUnlock()
 
-	return f.freezer.MigrateTable(kind, convert)
+	return f.freezer.AncientDatadir()
 }
 
 // cleanup removes the directory located in the specified path
@@ -221,12 +220,11 @@ func cleanup(path string) error {
 	if err != nil {
 		return err
 	}
+	defer dir.Close()
+
 	names, err := dir.Readdirnames(0)
 	if err != nil {
 		return err
-	}
-	if cerr := dir.Close(); cerr != nil {
-		return cerr
 	}
 	for _, name := range names {
 		if name == filepath.Base(path)+tmpSuffix {

@@ -91,11 +91,7 @@ func dumpRecord(out io.Writer, r *qnr.Record) {
 }
 
 func dumpNodeURL(out io.Writer, n *qnode.Node) {
-	var key qnode.Secp256k1
-	if n.Load(&key) != nil {
-		return // no secp256k1 public key
-	}
-	fmt.Fprintf(out, "URLv4:   %s\n", n.URLv4())
+	fmt.Fprintf(out, "URL:     %s\n", n.URL())
 }
 
 func dumpRecordKV(kv []any, indent int) string {
@@ -128,10 +124,10 @@ func dumpRecordKV(kv []any, indent int) string {
 	return out.String()
 }
 
-// parseNode parses a node record and verifies its signature.
+// parseNode parses a node URL, or a node record whose signature it verifies.
 func parseNode(source string) (*qnode.Node, error) {
 	if strings.HasPrefix(source, "qnode://") {
-		return qnode.ParseV4(source)
+		return qnode.ParseURL(source)
 	}
 	r, err := parseRecord(source)
 	if err != nil {

@@ -32,6 +32,10 @@ type Wallet interface {
 	GetDescriptor() descriptor.Descriptor
 	GetPK() []byte
 	Sign([]uint8) ([]byte, error)
+
+	// Zeroize overwrites the secret key material held by the wallet. The wallet
+	// refuses to sign afterwards.
+	Zeroize()
 }
 
 type MLDSA87Wallet struct {

@@ -17,7 +17,6 @@
 package qrltest
 
 import (
-	"crypto/ecdsa"
 	"errors"
 	"fmt"
 	"net"
@@ -25,8 +24,9 @@ import (
 	"time"
 
 	"github.com/davecgh/go-spew/spew"
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p"
+	"github.com/theQRL/go-qrl/p2p/qnode"
 	"github.com/theQRL/go-qrl/p2p/rlpx"
 	"github.com/theQRL/go-qrl/qrl/protocols/qrl"
 	"github.com/theQRL/go-qrl/qrl/protocols/snap"
@@ -46,19 +46,25 @@ var (
 // dial attempts to dial the given node and perform a handshake, returning the
 // created Conn if successful.
 func (s *Suite) dial() (*Conn, error) {
-	key, _ := crypto.GenerateKey()
+	key, err := nodekey.GenerateKey()
+	if err != nil {
+		return nil, err
+	}
 	return s.dialAs(key)
 }
 
 // dialAs attempts to dial a given node and perform a handshake using the given
 // private key.
-func (s *Suite) dialAs(key *ecdsa.PrivateKey) (*Conn, error) {
+func (s *Suite) dialAs(key *nodekey.PrivateKey) (*Conn, error) {
 	addr := &net.TCPAddr{IP: s.Dest.IP(), Port: s.Dest.TCP()}
 	fd, err := net.Dial("tcp", addr.String())
 	if err != nil {
 		return nil, err
 	}
-	conn := Conn{Conn: rlpx.NewConn(fd, s.Dest.Pubkey())}
+	// The node is known by its ID. It shows in the handshake that it holds the
+	// key which the ID is the hash of.
+	dest := s.Dest.ID()
+	conn := Conn{Conn: rlpx.NewConn(fd, &dest)}
 	conn.ourKey = key
 	_, err = conn.Handshake(conn.ourKey)
 	if err != nil {
@@ -86,7 +92,7 @@ func (s *Suite) dialSnap() (*Conn, error) {
 // Conn represents an individual connection with a peer
 type Conn struct {
 	*rlpx.Conn
-	ourKey                     *ecdsa.PrivateKey
+	ourKey                     *nodekey.PrivateKey
 	negotiatedProtoVersion     uint
 	negotiatedSnapProtoVersion uint
 	ourHighestProtoVersion     uint
@@ -251,11 +257,11 @@ func (c *Conn) peer(chain *Chain, status *qrl.StatusPacket) error {
 // handshake performs a protocol handshake with the node.
 func (c *Conn) handshake() error {
 	// Write hello to client.
-	pub0 := crypto.FromECDSAPub(&c.ourKey.PublicKey)[1:]
+	id := qnode.PubkeyToID(c.ourKey.Public())
 	ourHandshake := &protoHandshake{
 		Version: 5,
 		Caps:    c.caps,
-		ID:      pub0,
+		ID:      id[:],
 	}
 	if err := c.Write(baseProto, handshakeMsg, ourHandshake); err != nil {
 		return fmt.Errorf("write to connection failed: %v", err)

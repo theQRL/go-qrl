@@ -24,7 +24,6 @@ import (
 	"github.com/theQRL/go-qrl/consensus"
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/core"
-	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/miner"
 	"github.com/theQRL/go-qrl/params"
@@ -48,7 +47,6 @@ var Defaults = Config{
 	NetworkId:           1,
 	TransactionHistory:  2350000,
 	StateHistory:        params.FullImmutabilityThreshold,
-	StateScheme:         rawdb.HashScheme,
 	DatabaseCache:       512,
 	TrieCleanCache:      154,
 	TrieDirtyCache:      256,
@@ -71,7 +69,7 @@ var Defaults = Config{
 
 //go:generate go run github.com/fjl/gencodec -type Config -formats toml -out gen_config.go
 
-// Config contains configuration options for of the QRL protocol.
+// Config contains configuration options for the QRL protocol.
 type Config struct {
 	// The genesis block, which is inserted if the database is empty.
 	// If nil, the QRL main net block is used.
@@ -83,7 +81,7 @@ type Config struct {
 	SyncMode  downloader.SyncMode
 
 	// This can be set to list of qnrtree:// URLs which will be queried for
-	// for nodes to connect to.
+	// nodes to connect to.
 	QRLDiscoveryURLs  []string
 	SnapDiscoveryURLs []string
 
@@ -144,23 +142,20 @@ type Config struct {
 	// Enables tracking of SHA3 preimages in the VM
 	EnablePreimageRecording bool
 
-	// Miscellaneous options
-	DocRoot string `toml:"-"`
-
 	// RPCGasCap is the global gas cap for qrl-call variants.
 	RPCGasCap uint64
 
 	// RPCQRVMTimeout is the global timeout for qrl-call.
 	RPCQRVMTimeout time.Duration
 
-	// RPCTxFeeCap is the global transaction fee(price * gaslimit) cap for
+	// RPCTxFeeCap is the global transaction fee (price * gas limit) cap for
 	// send-transaction variants. The unit is quanta.
 	RPCTxFeeCap float64
 
 	// EngineMaxReorgDepth is the maximum depth the chain head can be rewound
 	// to an already-canonical ancestor by engine API forkchoiceUpdated calls
 	// (0 = no limit).
-	EngineMaxReorgDepth uint64 `toml:",omitempty"`
+	EngineMaxReorgDepth uint64
 
 	// RangeLimit restricts the maximum range (end - start) for range queries.
 	RangeLimit uint64 `toml:",omitempty"`

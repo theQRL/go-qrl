@@ -73,10 +73,9 @@ var DefaultConfig = Config{
 	GraphQLMaxWork:          1000000,
 	GraphQLMaxRetainedBytes: 128 * 1024 * 1024,
 	P2P: p2p.Config{
-		ListenAddr:  ":30303",
-		MaxPeers:    50,
-		NAT:         nat.Any(),
-		DiscoveryV4: true,
+		ListenAddr: ":30303",
+		MaxPeers:   50,
+		NAT:        nat.Any(),
 	},
 	DBEngine: "", // Use whatever exists, will default to Pebble if non-existent and supported
 }

@@ -173,18 +173,18 @@ func TestIndexTransactions(t *testing.T) {
 			t.Fatalf("Transaction tail mismatch")
 		}
 	}
-	IndexTransactions(chainDb, 5, 11, nil)
+	IndexTransactions(chainDb, 5, 11, nil, false)
 	verify(5, 11, true, 5)
 	verify(0, 5, false, 5)
 
-	IndexTransactions(chainDb, 0, 5, nil)
+	IndexTransactions(chainDb, 0, 5, nil, false)
 	verify(0, 11, true, 0)
 
-	UnindexTransactions(chainDb, 0, 5, nil)
+	UnindexTransactions(chainDb, 0, 5, nil, false)
 	verify(5, 11, true, 5)
 	verify(0, 5, false, 5)
 
-	UnindexTransactions(chainDb, 5, 11, nil)
+	UnindexTransactions(chainDb, 5, 11, nil, false)
 	verify(0, 11, false, 11)
 
 	// Testing corner cases
@@ -201,7 +201,7 @@ func TestIndexTransactions(t *testing.T) {
 	})
 	verify(9, 11, true, 9)
 	verify(0, 9, false, 9)
-	IndexTransactions(chainDb, 0, 9, nil)
+	IndexTransactions(chainDb, 0, 9, nil, false)
 
 	signal = make(chan struct{})
 	var once2 sync.Once
@@ -225,7 +225,7 @@ func TestUnindexTransactionsMissingBody(t *testing.T) {
 
 	// Index the entire chain.
 	lastBlock := blocks[len(blocks)-1].NumberU64()
-	IndexTransactions(chainDB, 0, lastBlock+1, nil)
+	IndexTransactions(chainDB, 0, lastBlock+1, nil, false)
 
 	// Prove that block 2 body exists in the database.
 	if raw := ReadCanonicalBodyRLP(chainDB, 2); len(raw) == 0 {
@@ -239,7 +239,7 @@ func TestUnindexTransactionsMissingBody(t *testing.T) {
 	}
 
 	// Unindex blocks [0, 3)
-	UnindexTransactions(chainDB, 0, 3, nil)
+	UnindexTransactions(chainDB, 0, 3, nil, false)
 
 	// Verify that tx index tail is updated to 3.
 	tail := ReadTxIndexTail(chainDB)

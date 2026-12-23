@@ -19,11 +19,19 @@ package utils
 
 import (
 	"flag"
+	"math/big"
 	"reflect"
 	"testing"
 
 	"github.com/naoina/toml"
+	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/core"
+	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/node"
+	"github.com/theQRL/go-qrl/params"
+	"github.com/theQRL/go-qrl/qrldb"
+	"github.com/theQRL/go-qrl/triedb"
+	"github.com/theQRL/go-qrl/triedb/pathdb"
 	"github.com/urfave/cli/v2"
 )
 
@@ -106,5 +114,137 @@ func Test_SplitTagsFlag(t *testing.T) {
 				t.Errorf("splitTagsFlag() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// Tests that a network preset flag which is explicitly set to false does not
+// count as a selected preset.
+func TestIsNetworkPresetUsesFlagValue(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{
+			name: "unset",
+			want: false,
+		},
+		{
+			name: "enabled",
+			args: []string{"--testnet"},
+			want: true,
+		},
+		{
+			name: "explicit false",
+			args: []string{"--testnet=false"},
+			want: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := newTestContext(t, tt.args, NetworkFlags...)
+			if got := IsNetworkPreset(ctx); got != tt.want {
+				t.Fatalf("IsNetworkPreset() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func newTestContext(t *testing.T, args []string, flags ...cli.Flag) *cli.Context {
+	t.Helper()
+
+	set := flag.NewFlagSet("test", flag.ContinueOnError)
+	for _, f := range flags {
+		if err := f.Apply(set); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := set.Parse(args); err != nil {
+		t.Fatal(err)
+	}
+	return cli.NewContext(nil, set, nil)
+}
+
+// Tests the state scheme resolution, in particular that archive mode ends up
+// on the hash-based scheme if the database is not initialized yet, and that
+// the scheme of an initialized database is never changed.
+func TestParseStateScheme(t *testing.T) {
+	const (
+		fresh     = iota // nothing in the database
+		hashState        // genesis committed in the hash scheme
+		pathState        // genesis committed in the path scheme
+		noState          // genesis without accounts, no state on disk
+	)
+	makeDB := func(kind int) qrldb.Database {
+		db := rawdb.NewMemoryDatabase()
+		if kind == fresh {
+			return db
+		}
+		config := &triedb.Config{PathDB: pathdb.Defaults}
+		if kind == hashState {
+			config = triedb.HashDefaults
+		}
+		tdb := triedb.NewDatabase(db, config)
+		defer tdb.Close()
+
+		gspec := &core.Genesis{Config: params.TestChainConfig}
+		if kind != noState {
+			gspec.Alloc = core.GenesisAlloc{common.Address{1}: {Balance: big.NewInt(1)}}
+		}
+		gspec.MustCommit(db, tdb)
+		return db
+	}
+	for i, tt := range []struct {
+		db       int
+		provided string
+		archive  bool
+		want     string // empty if an error is expected
+	}{
+		{db: fresh, provided: "", want: rawdb.PathScheme},
+		{db: fresh, provided: rawdb.HashScheme, want: rawdb.HashScheme},
+		{db: fresh, provided: rawdb.PathScheme, want: rawdb.PathScheme},
+		{db: hashState, provided: "", want: rawdb.HashScheme},
+		{db: hashState, provided: rawdb.PathScheme},
+		{db: pathState, provided: "", want: rawdb.PathScheme},
+		{db: pathState, provided: rawdb.HashScheme},
+		{db: noState, provided: "", want: rawdb.PathScheme},
+
+		// Archive mode forces the hash scheme if the database is not initialized.
+		{db: fresh, provided: "", archive: true, want: rawdb.HashScheme},
+		{db: fresh, provided: rawdb.HashScheme, archive: true, want: rawdb.HashScheme},
+		{db: fresh, provided: rawdb.PathScheme, archive: true, want: rawdb.HashScheme},
+
+		// Archive mode leaves the scheme of an initialized database alone.
+		{db: hashState, provided: "", archive: true, want: rawdb.HashScheme},
+		{db: hashState, provided: rawdb.PathScheme, archive: true},
+		{db: pathState, provided: "", archive: true, want: rawdb.PathScheme},
+		{db: pathState, provided: rawdb.PathScheme, archive: true, want: rawdb.PathScheme},
+		{db: pathState, provided: rawdb.HashScheme, archive: true},
+		{db: noState, provided: "", archive: true, want: rawdb.PathScheme},
+		{db: noState, provided: rawdb.HashScheme, archive: true, want: rawdb.HashScheme},
+
+		// A scheme which is neither of the two known ones is rejected.
+		{db: fresh, provided: "invalid"},
+		{db: fresh, provided: "invalid", archive: true},
+		{db: hashState, provided: "invalid"},
+		{db: pathState, provided: "invalid", archive: true},
+	} {
+		db := makeDB(tt.db)
+		have, err := rawdb.ParseStateScheme(tt.provided, db, tt.archive)
+		db.Close()
+
+		if tt.want == "" {
+			if err == nil {
+				t.Errorf("test %d: have scheme %q, want error", i, have)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("test %d: unexpected error: %v", i, err)
+		} else if have != tt.want {
+			t.Errorf("test %d: have scheme %q, want %q", i, have, tt.want)
+		}
 	}
 }

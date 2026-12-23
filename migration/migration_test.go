@@ -20,7 +20,7 @@ import (
 	"github.com/theQRL/go-qrl/core/vm/runtime"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
 	"github.com/theQRL/go-qrl/params"
-	"github.com/theQRL/go-qrl/trie"
+	"github.com/theQRL/go-qrl/triedb"
 	"github.com/theQRL/go-qrllib/crypto/xmss"
 	"google.golang.org/protobuf/encoding/protowire"
 )
@@ -144,7 +144,7 @@ func setupVM(t *testing.T, s *Snapshot) *testVM {
 	}
 	db := rawdb.NewMemoryDatabase()
 	t.Cleanup(func() { db.Close() })
-	nodes := trie.NewDatabase(db, nil)
+	nodes := triedb.NewDatabase(db, nil)
 	t.Cleanup(func() { nodes.Close() })
 	block, err := decoded.Commit(db, nodes)
 	if err != nil {

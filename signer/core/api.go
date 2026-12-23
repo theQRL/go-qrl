@@ -131,8 +131,6 @@ func StartClefAccountManager(ksLocation string, lightKDF bool) *accounts.Manager
 	if len(ksLocation) > 0 {
 		backends = append(backends, keystore.NewKeyStore(ksLocation, t, m, p))
 	}
-
-	// Clef doesn't allow insecure http account unlock.
 	return accounts.NewManager(backends...)
 }
 
@@ -464,7 +462,7 @@ func (api *SignerAPI) SignTransaction(ctx context.Context, args apitypes.SendTxA
 	return &response, nil
 }
 
-// Returns the external api version. This method does not require user acceptance. Available methods are
+// Version returns the external api version. This method does not require user acceptance. Available methods are
 // available via enumeration anyway, and this info does not contain user-specific data
 func (api *SignerAPI) Version(ctx context.Context) (string, error) {
 	return ExternalAPIVersion, nil

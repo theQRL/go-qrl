@@ -28,6 +28,7 @@ func TestReadWriteFreezerTableMeta(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to create file %v", err)
 	}
+	defer f.Close()
 
 	meta, err := newMetadata(f, false)
 	if err != nil {
@@ -52,6 +53,7 @@ func TestUpgradeMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to create file %v", err)
 	}
+	defer f.Close()
 
 	// Write legacy metadata into file
 	type obj struct {

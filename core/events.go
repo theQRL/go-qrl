@@ -28,9 +28,11 @@ type NewTxsEvent struct{ Txs []*types.Transaction }
 type RemovedLogsEvent struct{ Logs []*types.Log }
 
 type ChainEvent struct {
-	Block *types.Block
-	Hash  common.Hash512
-	Logs  []*types.Log
+	Block        *types.Block
+	Hash         common.Hash512
+	Logs         []*types.Log
+	Receipts     []*types.Receipt
+	Transactions []*types.Transaction
 }
 
 type ChainHeadEvent struct{ Block *types.Block }

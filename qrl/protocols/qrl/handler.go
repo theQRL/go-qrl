@@ -97,6 +97,10 @@ type Backend interface {
 
 // TxPool defines the methods needed by the protocol handler to serve transactions.
 type TxPool interface {
+	// GetRLP retrieves the RLP-encoded transaction from the local txpool with
+	// the given hash.
+	GetRLP(hash common.Hash512) []byte
+
 	// Get retrieves the transaction from the local txpool with the given hash.
 	Get(hash common.Hash512) *types.Transaction
 }

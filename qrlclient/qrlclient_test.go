@@ -239,12 +239,25 @@ func newTestBackend(t *testing.T) (*node.Node, []*types.Block) {
 	if err != nil {
 		t.Fatalf("can't create new qrl service: %v", err)
 	}
+	// Ensure tx pool starts the background operation
+	txPool := qrlservice.TxPool()
+	if err = txPool.Sync(); err != nil {
+		t.Fatalf("can't sync transaction pool: %v", err)
+	}
+
 	// Import the test chain.
 	if err := n.Start(); err != nil {
 		t.Fatalf("can't start test node: %v", err)
 	}
 	if _, err := qrlservice.BlockChain().InsertChain(blocks[1:]); err != nil {
 		t.Fatalf("can't import test blocks: %v", err)
+	}
+	// Ensure the tx indexing is fully generated
+	for ; ; time.Sleep(time.Millisecond * 100) {
+		progress, err := qrlservice.BlockChain().TxIndexProgress()
+		if err == nil && progress.Done() {
+			break
+		}
 	}
 	return n, blocks
 }
@@ -551,6 +564,15 @@ func testStatusFunctions(t *testing.T, client *rpc.Client) {
 	if !reflect.DeepEqual(history, want) {
 		t.Fatalf("FeeHistory result doesn't match expected: (got: %v, want: %v)", history, want)
 	}
+
+	// FeeHistory without reward percentiles
+	history, err = zc.FeeHistory(t.Context(), 1, big.NewInt(2), nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(history.Reward) != 0 || len(history.BaseFee) != 2 {
+		t.Fatalf("unexpected fee history: %v", history)
+	}
 }
 
 func testCallContractAtHash(t *testing.T, client *rpc.Client) {
@@ -729,6 +751,49 @@ func testTransactionSender(t *testing.T, client *rpc.Client) {
 	if sender2 != testAddr {
 		t.Fatal("wrong sender:", sender2)
 	}
+}
+
+func TestBlockReceiptsPreservesCanonicalFlag(t *testing.T) {
+	srv := rpc.NewServer()
+	service := &blockReceiptsTestService{calls: make(chan rpc.BlockNumberOrHash, 1)}
+	if err := srv.RegisterName("qrl", service); err != nil {
+		t.Fatalf("failed to register service: %v", err)
+	}
+	defer srv.Stop()
+
+	client := rpc.DialInProc(srv)
+	defer client.Close()
+
+	qc := NewClient(client)
+	defer qc.Close()
+
+	hash := common.Hash512{0x01}
+	ref := rpc.BlockNumberOrHashWithHash(hash, true)
+
+	if _, err := qc.BlockReceipts(t.Context(), ref); err != nil {
+		t.Fatalf("BlockReceipts returned error: %v", err)
+	}
+
+	select {
+	case call := <-service.calls:
+		if call.BlockHash == nil || *call.BlockHash != hash {
+			t.Fatalf("unexpected block hash: got %v, want %v", call.BlockHash, hash)
+		}
+		if !call.RequireCanonical {
+			t.Fatalf("requireCanonical flag was lost: %+v", call)
+		}
+	default:
+		t.Fatal("service was not called")
+	}
+}
+
+type blockReceiptsTestService struct {
+	calls chan rpc.BlockNumberOrHash
+}
+
+func (s *blockReceiptsTestService) GetBlockReceipts(ctx context.Context, block rpc.BlockNumberOrHash) ([]*types.Receipt, error) {
+	s.calls <- block
+	return []*types.Receipt{}, nil
 }
 
 func newCanceledContext() context.Context {

@@ -429,7 +429,6 @@ func startQRLService(t *testing.T, genesis *core.Genesis, blocks []*types.Block,
 	}
 
 	mcfg := miner.DefaultConfig
-	mcfg.PendingFeeRecipient = testAddr
 	qrlcfg := &qrlconfig.Config{Genesis: genesis, SyncMode: downloader.FullSync, TrieTimeout: time.Minute, TrieDirtyCache: 256, TrieCleanCache: 256, Miner: mcfg}
 	for _, mod := range mods {
 		mod(qrlcfg)
@@ -556,6 +555,76 @@ func TestForkchoiceUpdatedCanonicalAboveHead(t *testing.T) {
 	if head := qrlservice.BlockChain().CurrentBlock().Number.Uint64(); head != blocks[9].NumberU64() {
 		t.Fatalf("chain head not advanced: have %d, want %d", head, blocks[9].NumberU64())
 	}
+}
+
+func TestForkchoiceUpdatedAncestry(t *testing.T) {
+	genesis, blocks := generateChain(4)
+	n, qrlservice := startQRLService(t, genesis, blocks)
+	defer n.Close()
+
+	api := newConsensusAPIWithoutHeartbeat(qrlservice)
+	chain := qrlservice.BlockChain()
+	initial := engine.ForkchoiceStateV1{
+		HeadBlockHash:      blocks[3].Hash(),
+		SafeBlockHash:      blocks[1].Hash(),
+		FinalizedBlockHash: chain.Genesis().Hash(),
+	}
+	if _, err := api.ForkchoiceUpdatedV2(initial, nil); err != nil {
+		t.Fatalf("set initial forkchoice state: %v", err)
+	}
+	_, side, _ := core.GenerateChainWithGenesis(genesis, beaconConsensus.NewFaker(), 3, func(_ int, b *core.BlockGen) {
+		b.SetExtra([]byte("side chain"))
+	})
+	for _, block := range side {
+		if err := chain.InsertBlockWithoutSetHead(block); err != nil {
+			t.Fatalf("insert side block %d: %v", block.NumberU64(), err)
+		}
+	}
+	checkState := func(want engine.ForkchoiceStateV1) {
+		t.Helper()
+		for _, entry := range []struct {
+			name string
+			have *types.Header
+			want common.Hash512
+		}{
+			{"head", chain.CurrentBlock(), want.HeadBlockHash},
+			{"safe", chain.CurrentSafeBlock(), want.SafeBlockHash},
+			{"finalized", chain.CurrentFinalBlock(), want.FinalizedBlockHash},
+		} {
+			if entry.have == nil {
+				t.Fatalf("missing %s block, want %v", entry.name, entry.want)
+			}
+			if hash := entry.have.Hash(); hash != entry.want {
+				t.Fatalf("%s block: have %v, want %v", entry.name, hash, entry.want)
+			}
+		}
+	}
+	for _, update := range []engine.ForkchoiceStateV1{
+		// The head is on the side chain and finalized is on the original chain.
+		{HeadBlockHash: side[2].Hash(), FinalizedBlockHash: blocks[0].Hash()},
+
+		// Finalized is a descendant of the requested head on the canonical chain.
+		{HeadBlockHash: blocks[1].Hash(), FinalizedBlockHash: blocks[2].Hash()},
+
+		// Finalized is on the head's chain. Safe is on the original chain.
+		{HeadBlockHash: side[2].Hash(), SafeBlockHash: initial.SafeBlockHash, FinalizedBlockHash: side[0].Hash()},
+	} {
+		_, err := api.ForkchoiceUpdatedV2(update, nil)
+		var apiErr *engine.EngineAPIError
+		if !errors.As(err, &apiErr) || apiErr.ErrorCode() != engine.InvalidForkChoiceState.ErrorCode() {
+			t.Fatalf("unexpected forkchoice error: have %v, want %v", err, engine.InvalidForkChoiceState)
+		}
+		checkState(initial)
+	}
+	valid := engine.ForkchoiceStateV1{
+		HeadBlockHash:      side[2].Hash(),
+		SafeBlockHash:      side[1].Hash(),
+		FinalizedBlockHash: side[0].Hash(),
+	}
+	if resp, err := api.ForkchoiceUpdatedV2(valid, nil); err != nil || resp.PayloadStatus.Status != engine.VALID {
+		t.Fatalf("valid forkchoice update: status %s, error %v", resp.PayloadStatus.Status, err)
+	}
+	checkState(valid)
 }
 
 func TestFullAPI(t *testing.T) {
@@ -687,8 +756,7 @@ func TestNewPayloadOnInvalidChain(t *testing.T) {
 				t.Fatalf("error preparing payload, invalid status: %v", resp.PayloadStatus.Status)
 			}
 			// give the payload some time to be built
-			time.Sleep(50 * time.Millisecond)
-			if payload, err = api.GetPayloadV2(*resp.PayloadID); err != nil {
+			if payload, err = api.getPayload(*resp.PayloadID, true); err != nil {
 				t.Fatalf("can't get payload: %v", err)
 			}
 			if len(payload.ExecutionPayload.Transactions) > 0 {

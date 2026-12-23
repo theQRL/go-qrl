@@ -33,9 +33,7 @@ import (
 	"github.com/theQRL/go-qrl/accounts/keystore"
 	"github.com/theQRL/go-qrl/cmd/utils"
 	"github.com/theQRL/go-qrl/common"
-	"github.com/theQRL/go-qrl/common/hexutil"
 	"github.com/theQRL/go-qrl/internal/flags"
-	"github.com/theQRL/go-qrl/internal/qrlapi"
 	"github.com/theQRL/go-qrl/internal/version"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/metrics"
@@ -117,7 +115,7 @@ func defaultNodeConfig() node.Config {
 	cfg.Version = version.WithCommit(git.Commit, git.Date)
 	cfg.HTTPModules = append(cfg.HTTPModules, "qrl")
 	cfg.WSModules = append(cfg.WSModules, "qrl")
-	cfg.IPCPath = "gqrl.ipc"
+	cfg.IPCPath = clientIdentifier + ".ipc"
 	return cfg
 }
 
@@ -165,7 +163,7 @@ func makeConfigNode(ctx *cli.Context) (*node.Node, gqrlConfig) {
 }
 
 // makeFullNode loads gqrl configuration and creates the QRL backend.
-func makeFullNode(ctx *cli.Context) (*node.Node, qrlapi.Backend) {
+func makeFullNode(ctx *cli.Context) *node.Node {
 	stack, cfg := makeConfigNode(ctx)
 
 	// Start metrics export if enabled
@@ -202,17 +200,17 @@ func makeFullNode(ctx *cli.Context) (*node.Node, qrlapi.Backend) {
 
 	// Configure full-sync tester service if requested
 	if ctx.IsSet(utils.SyncTargetFlag.Name) {
-		hex := hexutil.MustDecode(ctx.String(utils.SyncTargetFlag.Name))
-		if len(hex) != common.Hash512Length {
-			utils.Fatalf("invalid sync target length: have %d, want %d", len(hex), common.Hash512Length)
+		target := ctx.String(utils.SyncTargetFlag.Name)
+		if !common.IsHexEncodedHash512(target) {
+			utils.Fatalf("sync target hash is not a valid hex hash: %s", target)
 		}
-		utils.RegisterFullSyncTester(stack, qrl, common.BytesToHash512(hex))
+		utils.RegisterFullSyncTester(stack, qrl, common.HexToHash512(target))
 	}
 
 	// Start the dev mode if requested, or launch the engine API for
 	// interacting with external consensus client.
 	if ctx.Bool(utils.DeveloperFlag.Name) {
-		simBeacon, err := catalyst.NewSimulatedBeacon(ctx.Uint64(utils.DeveloperPeriodFlag.Name), qrl)
+		simBeacon, err := catalyst.NewSimulatedBeacon(ctx.Uint64(utils.DeveloperPeriodFlag.Name), cfg.QRL.Miner.PendingFeeRecipient, qrl)
 		if err != nil {
 			utils.Fatalf("failed to register dev mode catalyst service: %v", err)
 		}
@@ -224,7 +222,7 @@ func makeFullNode(ctx *cli.Context) (*node.Node, qrlapi.Backend) {
 			utils.Fatalf("failed to register catalyst service: %v", err)
 		}
 	}
-	return stack, backend
+	return stack
 }
 
 // dumpConfig is the dumpconfig command.
@@ -321,6 +319,10 @@ func applyMetricConfig(ctx *cli.Context, cfg *gqrlConfig) {
 
 func deprecated(field string) bool {
 	switch field {
+	case "p2p.Config.DiscoveryV4",
+		"p2p.Config.DiscoveryV5",
+		"p2p.Config.BootstrapNodesV5":
+		return true
 	default:
 		return false
 	}

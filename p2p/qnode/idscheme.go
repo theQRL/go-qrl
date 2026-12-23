@@ -17,124 +17,164 @@
 package qnode
 
 import (
-	"crypto/ecdsa"
+	"errors"
 	"fmt"
 	"io"
 
-	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/qnr"
 	"github.com/theQRL/go-qrl/rlp"
-	"golang.org/x/crypto/sha3"
+	"github.com/theQRL/go-qrllib/crypto/mlkem1024"
 )
 
 // ValidSchemes is a List of known secure identity schemes.
 var ValidSchemes = qnr.SchemeMap{
-	"v4": V4ID{},
+	"falcon1024": Falcon1024ID{},
 }
 
 // ValidSchemesForTesting is a List of identity schemes for testing.
 var ValidSchemesForTesting = qnr.SchemeMap{
-	"v4":   V4ID{},
-	"null": NullID{},
+	"falcon1024": Falcon1024ID{},
+	"null":       NullID{},
 }
 
-// V4ID is the "v4" identity scheme.
-type V4ID struct{}
+const (
+	// recordSigDomain is the domain tag of the signature on a node record.
+	recordSigDomain = "QRL node record v1"
 
-// SignV4 signs a record using the v4 scheme.
-func SignV4(r *qnr.Record, privkey *ecdsa.PrivateKey) error {
+	// nodeIDDomain prefixes the public key when the node ID is derived from it,
+	// so that the ID is not the hash any other protocol takes of the same key.
+	nodeIDDomain = "QRL node ID v1"
+)
+
+var (
+	errNoKEMKey      = errors.New("record has no ML-KEM-1024 key")
+	errInvalidKEMKey = errors.New("invalid ML-KEM-1024 key in record")
+)
+
+// Falcon1024ID is the "falcon1024" identity scheme.
+//
+// A record of this scheme carries the node's Falcon-1024 public key in the "falcon1024"
+// entry and its ML-KEM-1024 key in the "mlkem1024" entry. The signature is a Falcon-1024
+// signature of the record content. The node ID is the Keccak-512 hash of the public key,
+// taken under a domain prefix.
+type Falcon1024ID struct{}
+
+// Sign signs a record using the falcon1024 scheme.
+func Sign(r *qnr.Record, privkey *nodekey.PrivateKey) error {
 	// Copy r to avoid modifying it if signing fails.
 	cpy := *r
-	cpy.Set(qnr.ID("v4"))
-	cpy.Set(Secp256k1(privkey.PublicKey))
+	cpy.Set(qnr.IDFalcon1024)
+	cpy.Set(Falcon1024{privkey.Public()})
+	cpy.Set(MLKEM1024(privkey.KEM().EncapsulationKey().Bytes()))
 
-	h := sha3.NewLegacyKeccak256()
-	rlp.Encode(h, cpy.AppendElements(nil))
-	sig, err := crypto.Sign(h.Sum(nil), privkey)
+	content, err := rlp.EncodeToBytes(cpy.AppendElements(nil))
 	if err != nil {
 		return err
 	}
-	sig = sig[:len(sig)-1] // remove v
-	if err = cpy.SetSig(V4ID{}, sig); err == nil {
+	sig, err := privkey.Sign(recordSigDomain, content)
+	if err != nil {
+		return err
+	}
+	if err = cpy.SetSig(Falcon1024ID{}, sig); err == nil {
 		*r = cpy
 	}
 	return err
 }
 
-func (V4ID) Verify(r *qnr.Record, sig []byte) error {
-	var entry s256raw
+func (Falcon1024ID) Verify(r *qnr.Record, sig []byte) error {
+	var entry falcon1024raw
 	if err := r.Load(&entry); err != nil {
 		return err
-	} else if len(entry) != 33 {
-		return fmt.Errorf("invalid public key")
+	}
+	pubkey, err := nodekey.ParsePublicKey(entry)
+	if err != nil {
+		return fmt.Errorf("invalid public key: %w", err)
+	}
+	// The key agreement key is part of the identity: a record without a usable
+	// one is not a valid record of this scheme.
+	var kem MLKEM1024
+	if err := r.Load(&kem); err != nil {
+		return errNoKEMKey
+	}
+	if _, err := mlkem1024.NewEncapsulationKey(kem); err != nil {
+		return errInvalidKEMKey
 	}
 
-	h := sha3.NewLegacyKeccak256()
-	rlp.Encode(h, r.AppendElements(nil))
-	if !crypto.VerifySignature(entry, h.Sum(nil), sig) {
+	content, err := rlp.EncodeToBytes(r.AppendElements(nil))
+	if err != nil {
+		return err
+	}
+	if !pubkey.Verify(recordSigDomain, content, sig) {
 		return qnr.ErrInvalidSig
 	}
 	return nil
 }
 
-func (V4ID) NodeAddr(r *qnr.Record) []byte {
-	var pubkey Secp256k1
-	err := r.Load(&pubkey)
-	if err != nil {
+func (Falcon1024ID) NodeAddr(r *qnr.Record) []byte {
+	var entry falcon1024raw
+	if err := r.Load(&entry); err != nil || len(entry) != nodekey.PublicKeySize {
 		return nil
 	}
-	buf := make([]byte, 64)
-	math.ReadBits(pubkey.X, buf[:32])
-	math.ReadBits(pubkey.Y, buf[32:])
-	return crypto.Keccak256(buf)
+	return crypto.Keccak512([]byte(nodeIDDomain), entry)
 }
 
-// Secp256k1 is the "secp256k1" key, which holds a public key.
-type Secp256k1 ecdsa.PublicKey
+// PubkeyToID derives the node ID that belongs to the given public key.
+func PubkeyToID(key *nodekey.PublicKey) ID {
+	return ID(crypto.Keccak512Hash([]byte(nodeIDDomain), key.Bytes()))
+}
 
-func (v Secp256k1) QNRKey() string { return "secp256k1" }
+// Falcon1024 is the "falcon1024" key, which holds the public key of the node.
+type Falcon1024 struct {
+	Key *nodekey.PublicKey
+}
+
+func (v Falcon1024) QNRKey() string { return "falcon1024" }
 
 // EncodeRLP implements rlp.Encoder.
-func (v Secp256k1) EncodeRLP(w io.Writer) error {
-	return rlp.Encode(w, crypto.CompressPubkey((*ecdsa.PublicKey)(&v)))
+func (v Falcon1024) EncodeRLP(w io.Writer) error {
+	return rlp.Encode(w, v.Key.Bytes())
 }
 
 // DecodeRLP implements rlp.Decoder.
-func (v *Secp256k1) DecodeRLP(s *rlp.Stream) error {
+func (v *Falcon1024) DecodeRLP(s *rlp.Stream) error {
 	buf, err := s.Bytes()
 	if err != nil {
 		return err
 	}
-	pk, err := crypto.DecompressPubkey(buf)
+	pk, err := nodekey.ParsePublicKey(buf)
 	if err != nil {
 		return err
 	}
-	*v = (Secp256k1)(*pk)
+	v.Key = pk
 	return nil
 }
 
-// s256raw is an unparsed secp256k1 public key entry.
-type s256raw []byte
+// falcon1024raw is an unparsed Falcon-1024 public key entry.
+type falcon1024raw []byte
 
-func (s256raw) QNRKey() string { return "secp256k1" }
+func (falcon1024raw) QNRKey() string { return "falcon1024" }
 
-// v4CompatID is a weaker and insecure version of the "v4" scheme which only checks for the
-// presence of a secp256k1 public key, but doesn't verify the signature.
-type v4CompatID struct {
-	V4ID
-}
+// MLKEM1024 is the "mlkem1024" key, which holds the ML-KEM-1024 encapsulation key of the
+// node. Other nodes use it to agree on a secret with the node.
+type MLKEM1024 []byte
 
-func (v4CompatID) Verify(r *qnr.Record, sig []byte) error {
-	var pubkey Secp256k1
-	return r.Load(&pubkey)
-}
+func (MLKEM1024) QNRKey() string { return "mlkem1024" }
 
-func signV4Compat(r *qnr.Record, pubkey *ecdsa.PublicKey) {
-	r.Set((*Secp256k1)(pubkey))
-	if err := r.SetSig(v4CompatID{}, []byte{}); err != nil {
-		panic(err)
+// unsignedID is the identity scheme of nodes that are known by their ID and endpoint
+// only, see NewUnsigned. Their record carries no key and an empty signature.
+type unsignedID struct{}
+
+func (unsignedID) Verify(r *qnr.Record, sig []byte) error {
+	if len(sig) != 0 {
+		return qnr.ErrInvalidSig
 	}
+	return nil
+}
+
+func (unsignedID) NodeAddr(r *qnr.Record) []byte {
+	return nil
 }
 
 // NullID is the "null" QNR identity scheme. This scheme stores the node

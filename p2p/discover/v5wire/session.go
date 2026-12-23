@@ -17,14 +17,12 @@
 package v5wire
 
 import (
-	"crypto/ecdsa"
 	crand "crypto/rand"
 	"encoding/binary"
 	"time"
 
 	"github.com/theQRL/go-qrl/common/lru"
 	"github.com/theQRL/go-qrl/common/mclock"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/p2p/qnode"
 )
 
@@ -38,9 +36,8 @@ type SessionCache struct {
 	clock      mclock.Clock
 
 	// hooks for overriding randomness.
-	nonceGen        func(uint32) (Nonce, error)
-	maskingIVGen    func([]byte) error
-	ephemeralKeyGen func() (*ecdsa.PrivateKey, error)
+	nonceGen     func(uint32) (Nonce, error)
+	maskingIVGen func([]byte) error
 }
 
 // sessionID identifies a session or handshake.
@@ -54,21 +51,29 @@ type session struct {
 	writeKey     []byte
 	readKey      []byte
 	nonceCounter uint32
+
+	// prevReadKey is the read key of the session which this session replaced.
+	//
+	// Two nodes which start a handshake with each other at the same time both
+	// complete it. Each of them then holds the session of the handshake which
+	// the other node started, since that one arrived last, and encrypts with it.
+	// What it receives is therefore encrypted for the session it started itself,
+	// which is the one it has just replaced.
+	prevReadKey []byte
 }
 
 // keysFlipped returns a copy of s with the read and write keys flipped.
 func (s *session) keysFlipped() *session {
-	return &session{s.readKey, s.writeKey, s.nonceCounter}
+	return &session{writeKey: s.readKey, readKey: s.writeKey, nonceCounter: s.nonceCounter}
 }
 
 func NewSessionCache(maxItems int, clock mclock.Clock) *SessionCache {
 	return &SessionCache{
-		sessions:        lru.NewBasicLRU[sessionID, *session](maxItems),
-		handshakes:      make(map[sessionID]*Whoareyou),
-		clock:           clock,
-		nonceGen:        generateNonce,
-		maskingIVGen:    generateMaskingIV,
-		ephemeralKeyGen: crypto.GenerateKey,
+		sessions:     lru.NewBasicLRU[sessionID, *session](maxItems),
+		handshakes:   make(map[sessionID]*Whoareyou),
+		clock:        clock,
+		nonceGen:     generateNonce,
+		maskingIVGen: generateMaskingIV,
 	}
 }
 
@@ -103,9 +108,23 @@ func (sc *SessionCache) readKey(id qnode.ID, addr string) []byte {
 	return nil
 }
 
-// storeNewSession stores new encryption keys in the cache.
+// prevReadKey returns the read key of the session which the current session of
+// the given node replaced, if any.
+func (sc *SessionCache) prevReadKey(id qnode.ID, addr string) []byte {
+	if s := sc.session(id, addr); s != nil {
+		return s.prevReadKey
+	}
+	return nil
+}
+
+// storeNewSession stores new encryption keys in the cache. The read key of the
+// session which they replace is kept with them.
 func (sc *SessionCache) storeNewSession(id qnode.ID, addr string, s *session) {
-	sc.sessions.Add(sessionID{id, addr}, s)
+	sid := sessionID{id, addr}
+	if old, ok := sc.sessions.Get(sid); ok && old != s {
+		s.prevReadKey = old.readKey
+	}
+	sc.sessions.Add(sid, s)
 }
 
 // getHandshake gets the handshake challenge we previously sent to the given remote node.

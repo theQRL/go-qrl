@@ -79,6 +79,59 @@ func TestShake256Gas(t *testing.T) {
 	}
 }
 
+func TestSha512Hash(t *testing.T) {
+	tests := []struct {
+		input string
+		want  string
+	}{
+		{"", "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e"},
+		{"abc", "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"},
+	}
+	precompile := PrecompiledContractsZond[common.BytesToAddress([]byte{8})]
+	for _, test := range tests {
+		want, err := hex.DecodeString(test.want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := precompile.Run([]byte(test.input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("unexpected SHA512 output for %q: got %x, want %x", test.input, got, want)
+		}
+	}
+}
+
+func TestSha512Gas(t *testing.T) {
+	precompile := PrecompiledContractsZond[common.BytesToAddress([]byte{8})]
+	tests := []struct {
+		length int
+		gas    uint64
+	}{
+		{length: 0, gas: 60},
+		{length: 1, gas: 72},
+		{length: 64, gas: 72},
+		{length: 65, gas: 84},
+		{length: 128, gas: 84},
+	}
+	for _, test := range tests {
+		if got := precompile.RequiredGas(make([]byte, test.length)); got != test.gas {
+			t.Errorf("length %d: got %d gas, want %d", test.length, got, test.gas)
+		}
+	}
+
+	if _, _, err := RunPrecompiledContract(precompile, nil, params.Sha512BaseGas-1); err != ErrOutOfGas {
+		t.Fatalf("got %v, want %v", err, ErrOutOfGas)
+	}
+	// The largest input is 2^58 words of 64 bytes, so the cost is
+	// 2^58 * 12 + 60 and does not wrap.
+	const largest = uint64(3458764513820540988)
+	if got := sha512Gas(math.MaxUint64); got != largest {
+		t.Fatalf("largest input gas: got %d, want %d", got, largest)
+	}
+}
+
 func TestZondPrecompileRegistry(t *testing.T) {
 	verifyAddress := common.BytesToAddress([]byte{3})
 	if _, ok := PrecompiledContractsZond[verifyAddress].(*mldsa87Verify); !ok {
@@ -92,14 +145,18 @@ func TestZondPrecompileRegistry(t *testing.T) {
 	if _, ok := PrecompiledContractsZond[xmssAddress].(*xmssVerify); !ok {
 		t.Fatal("Zond precompile slot 7 must be XMSS")
 	}
+	sha512Address := common.BytesToAddress([]byte{8})
+	if _, ok := PrecompiledContractsZond[sha512Address].(*sha512hash); !ok {
+		t.Fatal("Zond precompile slot 8 must be SHA512")
+	}
 }
 
 func TestZondPrecompileRegistryConsistency(t *testing.T) {
-	if len(PrecompiledContractsZond) != 7 {
-		t.Fatalf("Zond precompile count: got %d, want 7", len(PrecompiledContractsZond))
+	if len(PrecompiledContractsZond) != 8 {
+		t.Fatalf("Zond precompile count: got %d, want 8", len(PrecompiledContractsZond))
 	}
 	var want []common.Address
-	for slot := byte(1); slot <= 7; slot++ {
+	for slot := byte(1); slot <= 8; slot++ {
 		address := common.BytesToAddress([]byte{slot})
 		if _, ok := PrecompiledContractsZond[address]; !ok {
 			t.Errorf("Zond precompile slot %d is missing", slot)

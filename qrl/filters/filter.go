@@ -24,8 +24,10 @@ import (
 	"sort"
 
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/bloombits"
 	"github.com/theQRL/go-qrl/core/types"
+	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/rpc"
 )
 
@@ -158,7 +160,7 @@ func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) err
 			return nil, err
 		}
 		if header == nil {
-			return nil, errors.New("unknown block")
+			return nil, errUnknownBlock
 		}
 		logs, err := f.blockLogs(ctx, header)
 		if err != nil {
@@ -217,7 +219,10 @@ func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) err
 		return hdr.Number.Int64(), nil
 	}
 
-	var err error
+	var (
+		err       error
+		endLatest = f.end == rpc.LatestBlockNumber.Int64()
+	)
 	// range query need to resolve the special begin/end block number
 	if f.begin, err = resolveSpecial(f.begin); err != nil {
 		return nil, err
@@ -237,6 +242,11 @@ func (f *Filter) LogsWithBudget(ctx context.Context, accept func(*types.Log) err
 		if err := reserveScan(uint64(f.end) - uint64(f.begin) + 1); err != nil {
 			return nil, err
 		}
+	}
+	// A range whose begin lies after its end is invalid. An end of "latest"
+	// is open: a begin beyond the current head still yields no logs.
+	if !endLatest && f.begin > f.end {
+		return nil, errInvalidBlockRange
 	}
 
 	subCtx, cancel := context.WithCancel(ctx)
@@ -410,7 +420,6 @@ func (f *Filter) blockLogs(ctx context.Context, header *types.Header) ([]*types.
 
 // checkMatches checks if the receipts belonging to the given header contain any log events that
 // match the filter criteria. This function is called when the bloom filter signals a potential match.
-// skipFilter signals all logs of the given block are requested.
 func (f *Filter) checkMatches(ctx context.Context, header *types.Header) ([]*types.Log, error) {
 	hash := header.Hash()
 	// Logs in cache are partially filled with context data
@@ -513,4 +522,71 @@ func bloomFilter(bloom types.Bloom, addresses []common.Address, topics [][]commo
 		}
 	}
 	return true
+}
+
+// ReceiptWithTx contains a receipt and its corresponding transaction
+type ReceiptWithTx struct {
+	Receipt     *types.Receipt
+	Transaction *types.Transaction
+}
+
+// filterReceipts returns the receipts matching the given criteria
+// In addition to returning receipts, it also returns the corresponding transactions.
+// This is because receipts only contain low-level data, while user-facing data
+// may require additional information from the Transaction.
+func filterReceipts(txHashes []common.Hash512, ev core.ChainEvent) []*ReceiptWithTx {
+	var ret []*ReceiptWithTx
+
+	receipts := ev.Receipts
+	txs := ev.Transactions
+
+	if len(receipts) != len(txs) {
+		log.Warn("Receipts and transactions length mismatch", "receipts", len(receipts), "transactions", len(txs))
+		return ret
+	}
+
+	if len(txHashes) == 0 {
+		// No filter, send all receipts with their transactions.
+		ret = make([]*ReceiptWithTx, len(receipts))
+		for i, receipt := range receipts {
+			ret[i] = &ReceiptWithTx{
+				Receipt:     receipt,
+				Transaction: txs[i],
+			}
+		}
+	} else if len(txHashes) == 1 {
+		// Filter by single transaction hash.
+		// This is a common case, so we distinguish it from filtering by multiple tx hashes and made a small optimization.
+		for i, receipt := range receipts {
+			if receipt.TxHash == txHashes[0] {
+				ret = append(ret, &ReceiptWithTx{
+					Receipt:     receipt,
+					Transaction: txs[i],
+				})
+				break
+			}
+		}
+	} else {
+		// Filter by multiple transaction hashes.
+		txHashMap := make(map[common.Hash512]bool, len(txHashes))
+		for _, hash := range txHashes {
+			txHashMap[hash] = true
+		}
+
+		for i, receipt := range receipts {
+			if txHashMap[receipt.TxHash] {
+				ret = append(ret, &ReceiptWithTx{
+					Receipt:     receipt,
+					Transaction: txs[i],
+				})
+
+				// Early exit if all receipts are found
+				if len(ret) == len(txHashes) {
+					break
+				}
+			}
+		}
+	}
+
+	return ret
 }

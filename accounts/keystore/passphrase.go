@@ -97,6 +97,7 @@ func (ks keyStorePassphrase) GetKey(addr common.Address, filename, auth string) 
 	}
 	// Make sure we're really operating on the requested key (no swap attacks)
 	if key.Address != addr {
+		zeroWallet(&key.Wallet)
 		return nil, fmt.Errorf("key content mismatch: have account %x, want %x", key.Address, addr)
 	}
 	return key, nil
@@ -104,7 +105,10 @@ func (ks keyStorePassphrase) GetKey(addr common.Address, filename, auth string) 
 
 // StoreKey generates a key, encrypts with 'auth' and stores in the given directory
 func StoreKey(dir, auth string, argon2idT, argon2idM uint32, argon2idP uint8) (accounts.Account, error) {
-	_, a, err := storeNewKey(&keyStorePassphrase{dir, argon2idT, argon2idM, argon2idP, false}, auth)
+	key, a, err := storeNewKey(&keyStorePassphrase{dir, argon2idT, argon2idM, argon2idP, false}, auth)
+	if key != nil {
+		zeroWallet(&key.Wallet)
+	}
 	return a, err
 }
 
@@ -120,7 +124,7 @@ func (ks keyStorePassphrase) StoreKey(filename string, key *Key, auth string) er
 	}
 	if !ks.skipKeyFileVerification {
 		// Verify that we can decrypt the file with the given password.
-		_, err = ks.GetKey(key.Address, tmpName, auth)
+		verified, err := ks.GetKey(key.Address, tmpName, auth)
 		if err != nil {
 			msg := "An error was encountered when saving and verifying the keystore file. \n" +
 				"This indicates that the keystore is corrupted. \n" +
@@ -131,6 +135,7 @@ func (ks keyStorePassphrase) StoreKey(filename string, key *Key, auth string) er
 			//lint:ignore ST1005 This is a message for the user
 			return fmt.Errorf(msg, tmpName, err)
 		}
+		zeroWallet(&verified.Wallet)
 	}
 	return os.Rename(tmpName, filename)
 }
@@ -142,7 +147,7 @@ func (ks keyStorePassphrase) JoinPath(filename string) string {
 	return filepath.Join(ks.keysDirPath, filename)
 }
 
-// Encryptdata encrypts the data given as 'data' with the password 'auth'.
+// EncryptDataV1 encrypts the data given as 'data' with the password 'auth'.
 func EncryptDataV1(data, auth []byte, argon2idT, argon2idM uint32, argon2idP uint8) (CryptoJSON, error) {
 	salt := make([]byte, 32)
 	if _, err := io.ReadFull(rand.Reader, salt); err != nil {
@@ -156,6 +161,7 @@ func EncryptDataV1(data, auth []byte, argon2idT, argon2idM uint32, argon2idP uin
 
 	derivedKey := argon2.IDKey(auth, salt, argon2idT, argon2idM, argon2idP, argon2idDKLen)
 	cipherText, err := cipher.EncryptGCM(nil, derivedKey, iv, data, nil)
+	clear(derivedKey)
 	if err != nil {
 		return CryptoJSON{}, err
 	}
@@ -187,7 +193,9 @@ func EncryptKey(key *Key, auth string, argon2idT, argo2idM uint32, argo2idP uint
 	if err != nil {
 		return nil, err
 	}
-	cryptoStruct, err := EncryptDataV1(seed.ToBytes(), []byte(auth), argon2idT, argo2idM, argo2idP)
+	seedBytes := seed.ToBytes()
+	cryptoStruct, err := EncryptDataV1(seedBytes, []byte(auth), argon2idT, argo2idM, argo2idP)
+	clear(seedBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -225,6 +233,7 @@ func DecryptKey(keyjson []byte, auth string) (*Key, error) {
 	}
 
 	w, err := wallet.RestoreFromSeedBytes(seedBytes)
+	clear(seedBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -261,6 +270,7 @@ func DecryptDataV1(cryptoJson CryptoJSON, auth string) ([]byte, error) {
 	}
 
 	plainText, err := cipher.DecryptGCM(derivedKey, iv, cipherText, nil)
+	clear(derivedKey)
 	if err != nil {
 		return nil, ErrDecrypt
 	}

@@ -20,13 +20,15 @@ package catalyst
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/theQRL/go-qrl/beacon/engine"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/hexutil"
-	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/miner"
@@ -71,15 +73,6 @@ const (
 	// the beacon client is offline.
 	beaconUpdateWarnFrequency = 5 * time.Minute
 )
-
-// All methods provided over the engine endpoint.
-var caps = []string{
-	"engine_forkchoiceUpdatedV2",
-	"engine_getPayloadV2",
-	"engine_newPayloadV2",
-	"engine_getPayloadBodiesByHashV1",
-	"engine_getPayloadBodiesByRangeV1",
-}
 
 type ConsensusAPI struct {
 	qrl *qrl.QRL
@@ -151,9 +144,6 @@ func newConsensusAPIWithoutHeartbeat(qrl *qrl.QRL) *ConsensusAPI {
 //
 // We try to set our blockchain to the headBlock.
 //
-// If the method is called with an empty head block: we return success, which can be used
-// to check if the engine API is enabled.
-//
 // If the finalizedBlockHash is set: we check if we have the finalizedBlockHash in our db,
 // if not we start a sync.
 //
@@ -161,7 +151,7 @@ func newConsensusAPIWithoutHeartbeat(qrl *qrl.QRL) *ConsensusAPI {
 // and return its payloadID.
 // ForkchoiceUpdatedV2 is equivalent to V1 with the addition of withdrawals in the payload attributes.
 func (api *ConsensusAPI) ForkchoiceUpdatedV2(update engine.ForkchoiceStateV1, params *engine.PayloadAttributes) (engine.ForkChoiceResponse, error) {
-	return api.forkchoiceUpdated(update, params, api.verifyAttributesV2, false)
+	return api.forkchoiceUpdated(update, params, api.verifyAttributesV2)
 }
 
 // verifyAttributesV2 checks the payload attributes given to forkchoiceUpdatedV2.
@@ -179,7 +169,7 @@ func (api *ConsensusAPI) verifyAttributesV2(params *engine.PayloadAttributes) er
 
 // forkchoiceUpdated applies the forkchoice state, then checks the payload
 // attributes with verify (if set) and starts building a payload.
-func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payloadAttributes *engine.PayloadAttributes, verify func(*engine.PayloadAttributes) error, simulatorMode bool) (engine.ForkChoiceResponse, error) {
+func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payloadAttributes *engine.PayloadAttributes, verify func(*engine.PayloadAttributes) error) (engine.ForkChoiceResponse, error) {
 	api.forkchoiceLock.Lock()
 	defer api.forkchoiceLock.Unlock()
 
@@ -196,18 +186,16 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 	// Check whether we have the block yet in our database or not. If not, we'll
 	// need to either trigger a sync, or to reject this forkchoice update for a
 	// reason.
-	block := api.qrl.BlockChain().GetBlockByHash(update.HeadBlockHash)
+	chain := api.qrl.BlockChain()
+	block := chain.GetBlockByHash(update.HeadBlockHash)
 	if block == nil {
 		// If this block was previously invalidated, keep rejecting it here too
 		if res := api.checkInvalidAncestor(update.HeadBlockHash, update.HeadBlockHash); res != nil {
 			return engine.ForkChoiceResponse{PayloadStatus: *res, PayloadID: nil}, nil
 		}
-		// If the head hash is unknown (was not given to us in a newPayload request),
-		// we cannot resolve the header, so not much to do. This could be extended in
-		// the future to resolve from the `qrl` network, but it's an unexpected case
-		// that should be fixed, not papered over.
 		header := api.remoteBlocks.get(update.HeadBlockHash)
 		if header == nil {
+			// The head hash is unknown locally, try to resolve it from the `qrl` network
 			log.Warn("Fetching the unknown forkchoice head from network", "hash", update.HeadBlockHash)
 			retrievedHead, err := api.qrl.Downloader().GetHeader(update.HeadBlockHash)
 			if err != nil {
@@ -220,7 +208,9 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 		// If the finalized hash is known, we can direct the downloader to move
 		// potentially more data to the freezer from the get go.
 		finalized := api.remoteBlocks.get(update.FinalizedBlockHash)
-
+		if finalized == nil {
+			finalized = api.qrl.BlockChain().GetHeaderByHash(update.FinalizedBlockHash)
+		}
 		// Header advertised via a past newPayload request. Start syncing to it.
 		context := []any{"number", header.Number, "hash", header.Hash()}
 		if update.FinalizedBlockHash != (common.Hash512{}) {
@@ -243,23 +233,26 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 			PayloadID:     id,
 		}
 	}
-	if rawdb.ReadCanonicalHash(api.qrl.ChainDb(), block.NumberU64()) != update.HeadBlockHash {
-		// Block is not canonical, set head.
-		if latestValid, err := api.qrl.BlockChain().SetCanonical(block); err != nil {
-			return engine.ForkChoiceResponse{PayloadStatus: engine.PayloadStatusV1{Status: engine.INVALID, LatestValidHash: &latestValid}}, err
-		}
-	} else if api.qrl.BlockChain().CurrentBlock().Hash() == update.HeadBlockHash {
-		// If the specified head matches with our local head, do nothing and keep
-		// generating the payload. It's a special corner case that a few slots are
-		// missing and we are requested to generate the payload in slot.
-	} else {
-		if finalized := api.qrl.BlockChain().CurrentFinalBlock(); finalized != nil && block.NumberU64() < finalized.Number.Uint64() {
+	var (
+		// canonical whether the specified head block is already canonical
+		canonical = chain.GetCanonicalHash(block.NumberU64()) == update.HeadBlockHash
+
+		// moveHead whether the chain head move is required:
+		// - new head is on a side chain
+		// - new head is canonical, but is different with current head
+		moveHead = !canonical || chain.CurrentBlock().Hash() != update.HeadBlockHash
+	)
+	// The specified head block is already canonicalized and it's different
+	// with the current chain head (above or below), check if the movement
+	// is allowed.
+	if canonical && moveHead {
+		if finalized := chain.CurrentFinalBlock(); finalized != nil && block.NumberU64() < finalized.Number.Uint64() {
 			log.Info("Skipping beacon update to finalized ancestor", "number", block.NumberU64(), "hash", update.HeadBlockHash)
 			return valid(nil), nil
 		}
 		// A canonical block above the current head (the index outlived a head
 		// rewind, e.g. after an unclean shutdown) is a forward move, not a reorg.
-		if current := api.qrl.BlockChain().CurrentBlock().Number.Uint64(); block.NumberU64() < current {
+		if current := chain.CurrentBlock().Number.Uint64(); block.NumberU64() < current {
 			depth := current - block.NumberU64()
 			if api.maxReorgDepth > 0 && depth > api.maxReorgDepth {
 				log.Warn("Refusing too deep reorg", "depth", depth, "head", update.HeadBlockHash)
@@ -270,41 +263,29 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 			log.Info("Ignoring beacon update to old head while syncing", "number", block.NumberU64(), "hash", update.HeadBlockHash)
 			return valid(nil), nil
 		}
-		if latestValid, err := api.qrl.BlockChain().SetCanonical(block); err != nil {
+	}
+	// Check finalized and safe against the requested head before applying the update.
+	finalBlock, err := checkForkchoiceBlock(chain, block, update.FinalizedBlockHash, "final")
+	if err != nil {
+		return engine.STATUS_INVALID, err
+	}
+	safeBlock, err := checkForkchoiceBlock(chain, block, update.SafeBlockHash, "safe")
+	if err != nil {
+		return engine.STATUS_INVALID, err
+	}
+	if moveHead {
+		if latestValid, err := chain.SetCanonical(block); err != nil {
 			log.Error("Error setting canonical", "number", block.NumberU64(), "hash", update.HeadBlockHash, "error", err)
 			return engine.ForkChoiceResponse{PayloadStatus: engine.PayloadStatusV1{Status: engine.INVALID, LatestValidHash: &latestValid}}, err
 		}
 	}
 	api.qrl.SetSynced()
 
-	// If the beacon client also advertised a finalized block, mark the local
-	// chain final.
-	if update.FinalizedBlockHash != (common.Hash512{}) {
-		// If the finalized block is not in our canonical tree, something is wrong
-		finalBlock := api.qrl.BlockChain().GetBlockByHash(update.FinalizedBlockHash)
-		if finalBlock == nil {
-			log.Warn("Final block not available in database", "hash", update.FinalizedBlockHash)
-			return engine.STATUS_INVALID, engine.InvalidForkChoiceState.With(errors.New("final block not available in database"))
-		} else if rawdb.ReadCanonicalHash(api.qrl.ChainDb(), finalBlock.NumberU64()) != update.FinalizedBlockHash {
-			log.Warn("Final block not in canonical chain", "number", block.NumberU64(), "hash", update.HeadBlockHash)
-			return engine.STATUS_INVALID, engine.InvalidForkChoiceState.With(errors.New("final block not in canonical chain"))
-		}
-		// Set the finalized block
-		api.qrl.BlockChain().SetFinalized(finalBlock.Header())
+	if finalBlock != nil {
+		chain.SetFinalized(finalBlock.Header())
 	}
-	// Check if the safe block hash is in our canonical tree, if not something is wrong
-	if update.SafeBlockHash != (common.Hash512{}) {
-		safeBlock := api.qrl.BlockChain().GetBlockByHash(update.SafeBlockHash)
-		if safeBlock == nil {
-			log.Warn("Safe block not available in database")
-			return engine.STATUS_INVALID, engine.InvalidForkChoiceState.With(errors.New("safe block not available in database"))
-		}
-		if rawdb.ReadCanonicalHash(api.qrl.ChainDb(), safeBlock.NumberU64()) != update.SafeBlockHash {
-			log.Warn("Safe block not in canonical chain")
-			return engine.STATUS_INVALID, engine.InvalidForkChoiceState.With(errors.New("safe block not in canonical chain"))
-		}
-		// Set the safe block
-		api.qrl.BlockChain().SetSafe(safeBlock.Header())
+	if safeBlock != nil {
+		chain.SetSafe(safeBlock.Header())
 	}
 	// If payload generation was requested, create a new block to be potentially
 	// sealed by the beacon client. The payload will be requested later, and we
@@ -330,19 +311,6 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 		if api.localBlocks.has(id) {
 			return valid(&id), nil
 		}
-		// If the beacon chain is ran by a simulator, then transaction insertion,
-		// block insertion and block production will happen without any timing
-		// delay between them. This will cause flaky simulator executions due to
-		// the transaction pool running its internal reset operation on a back-
-		// ground thread. To avoid the racey behavior - in simulator mode - the
-		// pool will be explicitly blocked on its reset before continuing to the
-		// block production below.
-		if simulatorMode {
-			if err := api.qrl.TxPool().Sync(); err != nil {
-				log.Error("Failed to sync transaction pool", "err", err)
-				return valid(nil), engine.InvalidPayloadAttributes.With(err)
-			}
-		}
 		payload, err := api.qrl.Miner().BuildPayload(args)
 		if err != nil {
 			log.Error("Failed to build payload", "err", err)
@@ -352,6 +320,38 @@ func (api *ConsensusAPI) forkchoiceUpdated(update engine.ForkchoiceStateV1, payl
 		return valid(&id), nil
 	}
 	return valid(nil), nil
+}
+
+// checkForkchoiceBlock resolves an optional forkchoice block on the head chain.
+func checkForkchoiceBlock(chain *core.BlockChain, head *types.Block, hash common.Hash512, name string) (*types.Block, error) {
+	if hash == (common.Hash512{}) {
+		return nil, nil
+	}
+	block := chain.GetBlockByHash(hash)
+	if block == nil {
+		log.Warn("Forkchoice block not available in database", "type", name, "hash", hash)
+		return nil, engine.InvalidForkChoiceState.With(fmt.Errorf("%s block not available in database", name))
+	}
+	if !blockOnChain(chain, head, block) {
+		log.Warn("Forkchoice block not on head chain", "type", name, "number", block.NumberU64(), "hash", hash)
+		return nil, engine.InvalidForkChoiceState.With(fmt.Errorf("%s block not in canonical chain", name))
+	}
+	return block, nil
+}
+
+// blockOnChain reports whether block belongs to the chain ending at head.
+func blockOnChain(chain *core.BlockChain, head, block *types.Block) bool {
+	headNumber, number := head.NumberU64(), block.NumberU64()
+	if number >= headNumber {
+		return number == headNumber && block.Hash() == head.Hash()
+	}
+	// Start from the known parent link and walk only until the canonical index
+	// can answer the lookup, or until we reach the requested height.
+	parentNumber := headNumber - 1
+	distance := parentNumber - number
+	maxNonCanonical := distance
+	hash, _ := chain.GetAncestor(head.ParentHash(), parentNumber, distance, &maxNonCanonical)
+	return hash == block.Hash()
 }
 
 // GetPayloadV2 returns a cached payload by id.
@@ -449,22 +449,26 @@ func (api *ConsensusAPI) newPayload(params engine.ExecutableData) (engine.Payloa
 	// We have an existing parent, do some sanity checks to avoid the beacon client
 	// triggering too early
 	if block.Time() <= parent.Time() {
-		log.Warn("Invalid timestamp", "parent", block.Time(), "block", block.Time())
+		log.Warn("Invalid timestamp", "parent", parent.Time(), "block", block.Time())
 		return api.invalid(errors.New("invalid timestamp"), parent.Header()), nil
 	}
-	// Another cornercase: if the node is in snap sync mode, but the CL client
+	// Another corner case: if the node is in snap sync mode, but the CL client
 	// tries to make it import a block. That should be denied as pushing something
 	// into the database directly will conflict with the assumptions of snap sync
 	// that it has an empty db that it can fill itself.
 	if api.qrl.SyncMode() != downloader.FullSync {
-		return api.delayPayloadImport(block), nil
+		// If the client is started at genesis of a test network with snap sync
+		// enabled, just try to import the block since there is nothing to sync.
+		if block.NumberU64() != 1 {
+			return api.delayPayloadImport(block), nil
+		}
 	}
 	if !api.qrl.BlockChain().HasBlockAndState(block.ParentHash(), block.NumberU64()-1) {
 		api.remoteBlocks.put(block.Hash(), block.Header())
 		log.Warn("State not available, ignoring new payload")
 		return engine.PayloadStatusV1{Status: engine.ACCEPTED}, nil
 	}
-	log.Trace("Inserting block without sethead", "hash", block.Hash(), "number", block.Number)
+	log.Trace("Inserting block without sethead", "hash", block.Hash(), "number", block.Number())
 	if err := api.qrl.BlockChain().InsertBlockWithoutSetHead(block); err != nil {
 		log.Warn("NewPayloadV1: inserting block failed", "error", err)
 
@@ -546,7 +550,7 @@ func (api *ConsensusAPI) checkInvalidAncestor(check common.Hash512, head common.
 
 	api.invalidBlocksHits[badHash]++
 	if api.invalidBlocksHits[badHash] >= invalidBlockHitEviction {
-		log.Warn("Too many bad block import attempt, trying", "number", invalid.Number, "hash", badHash)
+		log.Error("Too many bad block import attempt, trying", "number", invalid.Number, "hash", badHash)
 		delete(api.invalidBlocksHits, badHash)
 
 		for descendant, badHeader := range api.invalidTipsets {
@@ -632,6 +636,15 @@ func (api *ConsensusAPI) heartbeat() {
 
 // ExchangeCapabilities returns the current methods provided by this node.
 func (api *ConsensusAPI) ExchangeCapabilities([]string) []string {
+	valueT := reflect.TypeOf(api)
+	caps := make([]string, 0, valueT.NumMethod())
+	for i := 0; i < valueT.NumMethod(); i++ {
+		name := []rune(valueT.Method(i).Name)
+		if string(name) == "ExchangeCapabilities" {
+			continue
+		}
+		caps = append(caps, "engine_"+string(unicode.ToLower(name[0]))+string(name[1:]))
+	}
 	return caps
 }
 
@@ -681,8 +694,7 @@ func getBody(block *types.Block) *engine.ExecutionPayloadBodyV1 {
 	)
 
 	for j, tx := range body.Transactions {
-		data, _ := tx.MarshalBinary()
-		txs[j] = hexutil.Bytes(data)
+		txs[j], _ = tx.MarshalBinary()
 	}
 
 	// Withdrawals MUST be an empty slice instead of nil

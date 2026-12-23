@@ -35,6 +35,7 @@ import (
 	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/trie"
+	"github.com/theQRL/go-qrl/triedb"
 )
 
 type mockBackend struct {
@@ -121,6 +122,7 @@ func minerTestGenesisBlock(gasLimit uint64, faucet common.Address) *core.Genesis
 			common.BytesToAddress([]byte{5}): {Balance: big.NewInt(1)}, // ModExp
 			common.BytesToAddress([]byte{6}): {Balance: big.NewInt(1)}, // SHAKE256
 			common.BytesToAddress([]byte{7}): {Balance: big.NewInt(1)}, // XMSSVerify
+			common.BytesToAddress([]byte{8}): {Balance: big.NewInt(1)}, // SHA512
 			faucet:                           {Balance: new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(9))},
 		},
 	}
@@ -133,7 +135,7 @@ func createMiner(t *testing.T) *Miner {
 	}
 	// Create chainConfig
 	chainDB := rawdb.NewMemoryDatabase()
-	triedb := trie.NewDatabase(chainDB, nil)
+	triedb := triedb.NewDatabase(chainDB, nil)
 	faucet := common.MustParseAddress("Q00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000012345")
 	genesis := minerTestGenesisBlock(11_500_000, faucet)
 	chainConfig, _, err := core.SetupGenesisBlock(chainDB, triedb, genesis)

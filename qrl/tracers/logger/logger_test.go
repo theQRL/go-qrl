@@ -24,10 +24,12 @@ import (
 	"testing"
 
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/common/uint512"
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
+	"github.com/theQRL/go-qrl/core/vm/runtime"
 	"github.com/theQRL/go-qrl/params"
 )
 
@@ -79,6 +81,107 @@ func TestStoreCapture(t *testing.T) {
 	exp := common.BytesToStorageValue64(common.BigToHash512(big.NewInt(1)).Bytes())
 	if logger.storage[contract.Address()][index] != exp {
 		t.Errorf("expected %x, got %x", exp, logger.storage[contract.Address()][index])
+	}
+}
+
+// Tests that a halted SSTORE records no storage on its step and that the
+// attempted value does not enter the storage snapshot of the logger.
+func TestHaltedStoreCapture(t *testing.T) {
+	var (
+		logger     = NewStructLogger(nil)
+		statedb, _ = state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+		env        = vm.NewQRVM(vm.BlockContext{}, vm.TxContext{}, &dummyStatedb{StateDB: *statedb}, params.TestChainConfig, vm.Config{Tracer: logger})
+		// The gas is below the reentrancy sentry, so the SSTORE halts before it runs.
+		contract = vm.NewContract(&dummyContractRef{}, &dummyContractRef{}, new(big.Int), 100)
+	)
+	statedb.AddAddressToAccessList(contract.Address())
+	contract.Code = []byte{byte(vm.PUSH1), 0x1, byte(vm.PUSH1), 0x0, byte(vm.SSTORE)}
+	logger.CaptureStart(env, common.Address{}, contract.Address(), false, nil, 0, nil)
+	if _, err := env.Interpreter().Run(contract, []byte{}, false); err == nil {
+		t.Fatal("expected SSTORE to halt")
+	}
+	if len(logger.logs) == 0 {
+		t.Fatal("no steps were logged")
+	}
+	last := logger.logs[len(logger.logs)-1]
+	if last.Op != vm.SSTORE || last.Err == nil {
+		t.Fatalf("expected last step to be a halted SSTORE, got %v (err %v)", last.Op, last.Err)
+	}
+	if last.Storage != nil {
+		t.Errorf("halted SSTORE must not record storage, got %v", last.Storage)
+	}
+	if n := len(logger.storage[contract.Address()]); n != 0 {
+		t.Errorf("halted SSTORE must not enter the storage snapshot, got %d entries", n)
+	}
+}
+
+// Tests that the refund counter of a step is the one before the opcode is
+// metered: an SSTORE changes the counter while its gas is computed.
+func TestStructLoggerRefundBeforeOpcode(t *testing.T) {
+	const clearRefund = params.SstoreClearsScheduleRefundEIP3529
+	const restoreRefund = params.SstoreResetGasEIP2200 - params.ColdSloadCostEIP2929 - params.WarmStorageReadCostEIP2929
+
+	for _, tt := range []struct {
+		name  string
+		code  []byte
+		gas   uint64
+		err   error
+		wants []uint64
+	}{
+		{
+			name: "clear and restore",
+			code: []byte{
+				byte(vm.PUSH1), 0, byte(vm.PUSH1), 0, byte(vm.SSTORE),
+				byte(vm.PUSH1), 1, byte(vm.PUSH1), 0, byte(vm.SSTORE),
+				byte(vm.STOP),
+			},
+			gas:   100_000,
+			wants: []uint64{0, 0, 0, clearRefund, clearRefund, clearRefund, restoreRefund},
+		},
+		{
+			name: "out of gas on second clear",
+			code: []byte{
+				byte(vm.PUSH1), 0, byte(vm.PUSH1), 0, byte(vm.SSTORE),
+				byte(vm.PUSH1), 0, byte(vm.PUSH1), 1, byte(vm.SSTORE),
+			},
+			// The second clear passes the gas sentry and tentatively credits a
+			// refund, but cannot pay for the write to the second cold slot.
+			gas:   8_000,
+			err:   vm.ErrOutOfGas,
+			wants: []uint64{0, 0, 0, clearRefund, clearRefund, clearRefund},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			addr := common.BytesToAddress([]byte{0xc0, 0xde})
+			statedb, err := state.New(types.EmptyRootHash, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			one := common.BytesToStorageValue64([]byte{1})
+			statedb.SetCode(addr, tt.code)
+			statedb.SetState(addr, common.Hash512{}, one)
+			statedb.SetState(addr, common.BigToHash512(big.NewInt(1)), one)
+			statedb.Finalise(false)
+
+			logger := NewStructLogger(nil)
+			_, _, err = runtime.Call(addr, nil, &runtime.Config{
+				State:      statedb,
+				GasLimit:   tt.gas,
+				QRVMConfig: vm.Config{Tracer: logger},
+			})
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("execution error %v, want %v", err, tt.err)
+			}
+			logs := logger.StructLogs()
+			if len(logs) != len(tt.wants) {
+				t.Fatalf("got %d steps, want %d", len(logs), len(tt.wants))
+			}
+			for i, want := range tt.wants {
+				if logs[i].RefundCounter != want {
+					t.Errorf("step %d (%s): refund %d, want %d", i, logs[i].Op, logs[i].RefundCounter, want)
+				}
+			}
+		})
 	}
 }
 
@@ -148,5 +251,36 @@ func TestStructLogMarshalingOmitEmpty(t *testing.T) {
 				t.Fatalf("mismatched results\n\thave: %v\n\twant: %v", have, want)
 			}
 		})
+	}
+}
+
+// Tests that the stack is written as hex strings in the JSON form of a log, and
+// is read back from that form.
+func TestStructLogMarshalingStack(t *testing.T) {
+	max := new(uint512.Int).Not(new(uint512.Int))
+	log := &StructLog{Stack: []uint512.Int{{}, *uint512.NewInt(3), *max}}
+	want := `{"pc":0,"op":0,"gas":"0x0","gasCost":"0x0","memSize":0,"stack":["0x0","0x3","0x` + strings.Repeat("f", 128) + `"],"depth":0,"refund":0,"opName":"STOP"}`
+
+	blob, err := json.Marshal(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if have := string(blob); have != want {
+		t.Fatalf("mismatched results\n\thave: %v\n\twant: %v", have, want)
+	}
+	var dec StructLog
+	if err := json.Unmarshal(blob, &dec); err != nil {
+		t.Fatal(err)
+	}
+	if len(dec.Stack) != len(log.Stack) {
+		t.Fatalf("stack size mismatch: have %d, want %d", len(dec.Stack), len(log.Stack))
+	}
+	for i := range log.Stack {
+		if !dec.Stack[i].Eq(&log.Stack[i]) {
+			t.Errorf("stack item %d mismatch: have %s, want %s", i, dec.Stack[i].Hex(), log.Stack[i].Hex())
+		}
+	}
+	if err := json.Unmarshal([]byte(`{"stack":[[3,0,0,0,0,0,0,0]]}`), &dec); err == nil {
+		t.Error("expected an error for a stack item which is not a hex string")
 	}
 }

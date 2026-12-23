@@ -31,6 +31,7 @@ import (
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrl/tracers"
 	"github.com/theQRL/go-qrl/trie"
+	"github.com/theQRL/go-qrl/triedb"
 )
 
 // noopReleaser is returned in case there is no operation expected
@@ -41,9 +42,13 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 	var (
 		current  *types.Block
 		database state.Database
-		triedb   *trie.Database
+		tdb      *triedb.Database
 		report   = true
 		origin   = block.NumberU64()
+
+		// The hashes of the blocks to re-execute, starting from the target and
+		// walking back along its ancestry, which need not be canonical.
+		hashes = []common.Hash512{block.Hash()}
 	)
 	// The state is only for reading purposes, check the state presence in
 	// live database.
@@ -67,14 +72,14 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 			// the internal junks created by tracing will be persisted into the disk.
 			// TODO(rjl493456442), clean cache is disabled to prevent memory leak,
 			// please re-enable it for better performance.
-			database = state.NewDatabaseWithConfig(qrl.chainDb, trie.HashDefaults)
+			database = state.NewDatabaseWithConfig(qrl.chainDb, triedb.HashDefaults)
 			if statedb, err = state.New(block.Root(), database, nil); err == nil {
 				log.Info("Found disk backend for state trie", "root", block.Root(), "number", block.Number())
 				return statedb, noopReleaser, nil
 			}
 		}
 		// The optional base statedb is given, mark the start point as parent block
-		statedb, database, triedb, report = base, base.Database(), base.Database().TrieDB(), false
+		statedb, database, tdb, report = base, base.Database(), base.Database().TrieDB(), false
 		current = qrl.blockchain.GetBlock(block.ParentHash(), block.NumberU64()-1)
 	} else {
 		// Otherwise, try to reexec blocks until we find a state or reach our limit
@@ -84,8 +89,8 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 		// the internal junks created by tracing will be persisted into the disk.
 		// TODO(rjl493456442), clean cache is disabled to prevent memory leak,
 		// please re-enable it for better performance.
-		triedb = trie.NewDatabase(qrl.chainDb, trie.HashDefaults)
-		database = state.NewDatabaseWithNodeDB(qrl.chainDb, triedb)
+		tdb = triedb.NewDatabase(qrl.chainDb, triedb.HashDefaults)
+		database = state.NewDatabaseWithNodeDB(qrl.chainDb, tdb)
 
 		// If we didn't check the live database, do check state over ephemeral database,
 		// otherwise we would rewind past a persisted block (specific corner case is
@@ -109,6 +114,7 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 				return nil, nil, fmt.Errorf("missing block %v %d", current.ParentHash(), current.NumberU64()-1)
 			}
 			current = parent
+			hashes = append(hashes, current.Hash())
 
 			statedb, err = state.New(current.Root(), database, nil)
 			if err == nil {
@@ -142,7 +148,7 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 		}
 		// Retrieve the next block to regenerate and process it
 		next := current.NumberU64() + 1
-		if current = qrl.blockchain.GetBlockByNumber(next); current == nil {
+		if current = qrl.blockchain.GetBlock(hashes[origin-next], next); current == nil {
 			return nil, nil, fmt.Errorf("block #%d not found", next)
 		}
 		_, _, _, err := qrl.blockchain.Processor().Process(current, statedb, vm.Config{})
@@ -161,17 +167,17 @@ func (qrl *QRL) hashState(ctx context.Context, block *types.Block, reexec uint64
 		}
 		// Hold the state reference and also drop the parent state
 		// to prevent accumulating too many nodes in memory.
-		triedb.Reference(root, common.Hash512{})
+		tdb.Reference(root, common.Hash512{})
 		if parent != (common.Hash512{}) {
-			triedb.Dereference(parent)
+			tdb.Dereference(parent)
 		}
 		parent = root
 	}
 	if report {
-		_, nodes, imgs := triedb.Size() // all memory is contained within the nodes return in hashdb
+		_, nodes, imgs := tdb.Size() // all memory is contained within the nodes return in hashdb
 		log.Info("Historical state regenerated", "block", current.NumberU64(), "elapsed", time.Since(start), "nodes", nodes, "preimages", imgs)
 	}
-	return statedb, func() { triedb.Dereference(block.Root()) }, nil
+	return statedb, func() { tdb.Dereference(block.Root()) }, nil
 }
 
 func (qrl *QRL) pathState(block *types.Block) (*state.StateDB, func(), error) {
@@ -215,8 +221,13 @@ func (qrl *QRL) stateAtBlock(ctx context.Context, block *types.Block, reexec uin
 	return qrl.pathState(block)
 }
 
-// stateAtTransaction returns the execution environment of a certain transaction.
-func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIndex int, reexec uint64) (*core.Message, vm.BlockContext, *state.StateDB, tracers.StateReleaseFunc, error) {
+// stateAtTransaction returns the execution environment of a certain
+// transaction.
+//
+// Note: when a block is empty and the state for tx index 0 is requested, this
+// function will return the state of the parent block together with the block
+// context of the requested block.
+func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIndex int, reexec uint64) (_ *core.Message, _ vm.BlockContext, _ *state.StateDB, _ tracers.StateReleaseFunc, err error) {
 	// Short circuit if it's genesis block.
 	if block.NumberU64() == 0 {
 		return nil, vm.BlockContext{}, nil, nil, errors.New("no transaction in genesis")
@@ -232,24 +243,45 @@ func (qrl *QRL) stateAtTransaction(ctx context.Context, block *types.Block, txIn
 	if err != nil {
 		return nil, vm.BlockContext{}, nil, nil, err
 	}
+	defer func() {
+		if err != nil {
+			release()
+		}
+	}()
 	if txIndex == 0 && len(block.Transactions()) == 0 {
-		return nil, vm.BlockContext{}, statedb, release, nil
+		return nil, core.NewQRVMBlockContext(block.Header(), qrl.blockchain, nil), statedb, release, nil
 	}
 	// Recompute transactions up to the target index.
 	signer := types.NewZondSigner(qrl.blockchain.Config().ChainID)
 	for idx, tx := range block.Transactions() {
 		// Assemble the transaction call message and return if the requested offset
-		msg, _ := core.TransactionToMessage(tx, signer, block.BaseFee())
+		msg, err := core.TransactionToMessage(tx, signer, block.BaseFee())
+		if err != nil {
+			return nil, vm.BlockContext{}, nil, nil, fmt.Errorf("transaction %#x: %w", tx.Hash(), err)
+		}
 		txContext := core.NewQRVMTxContext(msg)
-		context := core.NewQRVMBlockContext(block.Header(), qrl.blockchain, nil)
+		vmctx := core.NewQRVMBlockContext(block.Header(), qrl.blockchain, nil)
 		if idx == txIndex {
-			return msg, context, statedb, release, nil
+			return msg, vmctx, statedb, release, nil
 		}
 		// Not yet the searched for transaction, execute on top of the current state
-		vmenv := vm.NewQRVM(context, txContext, statedb, qrl.blockchain.Config(), vm.Config{})
+		vmenv := vm.NewQRVM(vmctx, txContext, statedb, qrl.blockchain.Config(), vm.Config{})
 		statedb.SetTxContext(tx.Hash(), idx)
-		if _, err := core.ApplyMessage(vmenv, msg, new(core.GasPool).AddGas(tx.Gas())); err != nil {
-			return nil, vm.BlockContext{}, nil, nil, fmt.Errorf("transaction %#x failed: %v", tx.Hash(), err)
+
+		// Abort the replay when the request is cancelled.
+		stop := context.AfterFunc(ctx, vmenv.Cancel)
+		_, err = core.ApplyMessage(vmenv, msg, new(core.GasPool).AddGas(tx.Gas()))
+		stop()
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, vm.BlockContext{}, nil, nil, ctxErr
+		}
+		// A failed state read can cause the transaction to fail, so it takes
+		// precedence.
+		if stateErr := statedb.Error(); stateErr != nil {
+			return nil, vm.BlockContext{}, nil, nil, stateErr
+		}
+		if err != nil {
+			return nil, vm.BlockContext{}, nil, nil, fmt.Errorf("transaction %#x failed: %w", tx.Hash(), err)
 		}
 		// Ensure any modifications are committed to the state
 		statedb.Finalise(true)

@@ -25,7 +25,7 @@ import (
 	"github.com/theQRL/go-qrl/core/rawdb"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/params"
-	"github.com/theQRL/go-qrl/trie/triedb/pathdb"
+	"github.com/theQRL/go-qrl/triedb/pathdb"
 )
 
 func TestEnableSyncedFeaturesPreservesLowerPathDBBufferSize(t *testing.T) {

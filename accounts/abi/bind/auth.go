@@ -52,7 +52,7 @@ func NewTransactorWithChainID(keyin io.Reader, passphrase string, chainID *big.I
 }
 
 // NewKeyStoreTransactorWithChainID is a utility method to easily create a transaction signer from
-// an decrypted key from a keystore.
+// a decrypted key from a keystore.
 func NewKeyStoreTransactorWithChainID(keystore *keystore.KeyStore, account accounts.Account, chainID *big.Int) (*TransactOpts, error) {
 	if chainID == nil {
 		return nil, ErrNoChainID
@@ -86,10 +86,10 @@ func NewKeyStoreTransactorWithChainID(keystore *keystore.KeyStore, account accou
 // NewKeyedTransactorWithChainID is a utility method to easily create a transaction signer
 // from a single wallet.
 func NewKeyedTransactorWithChainID(w wallet.Wallet, chainID *big.Int) (*TransactOpts, error) {
-	keyAddr := w.GetAddress()
 	if chainID == nil {
 		return nil, ErrNoChainID
 	}
+	keyAddr := w.GetAddress()
 	signer := types.NewZondSigner(chainID)
 	return &TransactOpts{
 		From: keyAddr,

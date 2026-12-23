@@ -27,7 +27,7 @@ type MinerAPI struct {
 	q *QRL
 }
 
-// NewMinerAPI create a new MinerAPI instance.
+// NewMinerAPI creates a new MinerAPI instance.
 func NewMinerAPI(q *QRL) *MinerAPI {
 	return &MinerAPI{q}
 }

@@ -42,6 +42,8 @@ import (
 
 // TestSetFeeDefaults tests the logic for filling in default fee values works as expected.
 func TestSetFeeDefaults(t *testing.T) {
+	t.Parallel()
+
 	type test struct {
 		name string
 		in   *TransactionArgs
@@ -52,6 +54,7 @@ func TestSetFeeDefaults(t *testing.T) {
 
 	var (
 		b        = newBackendMock()
+		zero     = (*hexutil.Big)(big.NewInt(0))
 		fortytwo = (*hexutil.Big)(big.NewInt(42))
 		maxFee   = (*hexutil.Big)(new(big.Int).Add(new(big.Int).Mul(b.current.BaseFee, big.NewInt(2)), fortytwo.ToInt()))
 		al       = &types.AccessList{types.AccessTuple{Address: common.Address{0xaa}, StorageKeys: []common.StorageKey{{0x01}}}}
@@ -91,6 +94,13 @@ func TestSetFeeDefaults(t *testing.T) {
 			&TransactionArgs{MaxFeePerGas: (*hexutil.Big)(big.NewInt(7))},
 			nil,
 			errors.New("maxFeePerGas (0x7) < maxPriorityFeePerGas (0x2a)"),
+			nil,
+		},
+		{
+			"dynamic fee tx, zero max fee",
+			&TransactionArgs{MaxFeePerGas: zero, MaxPriorityFeePerGas: zero},
+			nil,
+			errors.New("maxFeePerGas must be non-zero"),
 			nil,
 		},
 		{
@@ -135,7 +145,7 @@ func TestSetFeeDefaults(t *testing.T) {
 				BaseFee:  big.NewInt(10),
 			}
 		}
-		err := got.setFeeDefaults(t.Context(), b)
+		err := got.setFeeDefaults(t.Context(), b, b.CurrentHeader())
 		if test.err != nil {
 			if err == nil {
 				t.Fatalf("test %d (%s): expected error %q, got nil", i, test.name, test.err)
@@ -248,8 +258,8 @@ func (b *backendMock) SubscribeChainHeadEvent(ch chan<- core.ChainHeadEvent) eve
 	return nil
 }
 func (b *backendMock) SendTx(ctx context.Context, signedTx *types.Transaction) error { return nil }
-func (b *backendMock) GetTransaction(ctx context.Context, txHash common.Hash512) (*types.Transaction, common.Hash512, uint64, uint64, error) {
-	return nil, common.Hash512{}, 0, 0, nil
+func (b *backendMock) GetTransaction(ctx context.Context, txHash common.Hash512) (bool, *types.Transaction, common.Hash512, uint64, uint64, error) {
+	return false, nil, common.Hash512{}, 0, 0, nil
 }
 func (b *backendMock) GetPoolTransactions() (types.Transactions, error)            { return nil, nil }
 func (b *backendMock) GetPoolTransaction(txHash common.Hash512) *types.Transaction { return nil }

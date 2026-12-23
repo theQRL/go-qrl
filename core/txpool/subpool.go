@@ -89,6 +89,9 @@ type SubPool interface {
 	// to this particular subpool.
 	Filter(tx *types.Transaction) bool
 
+	// FilterType returns whether the subpool supports the given transaction type.
+	FilterType(kind byte) bool
+
 	// Init sets the base parameters of the subpool, allowing it to load any saved
 	// transactions from disk and also permitting internal maintenance routines to
 	// start up.
@@ -113,6 +116,9 @@ type SubPool interface {
 	// Has returns an indicator whether subpool has a transaction cached with the
 	// given hash.
 	Has(hash common.Hash512) bool
+
+	// GetRLP returns an RLP-encoded transaction if it is contained in the pool.
+	GetRLP(hash common.Hash512) []byte
 
 	// Get returns a transaction if it is contained in the pool, or nil otherwise.
 	Get(hash common.Hash512) *types.Transaction
@@ -156,4 +162,7 @@ type SubPool interface {
 	// Status returns the known status (unknown/pending/queued) of a transaction
 	// identified by their hashes.
 	Status(hash common.Hash512) TxStatus
+
+	// Clear removes all tracked transactions from the pool
+	Clear()
 }

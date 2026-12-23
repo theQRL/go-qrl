@@ -262,6 +262,13 @@ func storageRangeAt(statedb *state.StateDB, root common.Hash512, address common.
 		next := common.BytesToHash512(it.Key)
 		result.NextKey = &next
 	}
+	// Iterator.Next returns false on both exhaustion and error, so a failure to
+	// resolve a trie node mid-range would otherwise be reported as a complete
+	// result (a nil NextKey claims all keys were returned). Surface the error
+	// instead of silently truncating.
+	if it.Err != nil {
+		return StorageRangeResult{}, it.Err
+	}
 	return result, nil
 }
 
@@ -353,6 +360,12 @@ func (api *DebugAPI) getModifiedAccounts(startBlock, endBlock *types.Block) ([]c
 		}
 		dirty = append(dirty, common.BytesToAddress(key))
 	}
+	// Iterator.Next returns false on both exhaustion and error, so a failure to
+	// resolve a trie node mid-traversal would otherwise be reported as a complete
+	// set of modified accounts. Surface the error instead of silently truncating.
+	if iter.Err != nil {
+		return nil, iter.Err
+	}
 	return dirty, nil
 }
 
@@ -442,4 +455,16 @@ func (api *DebugAPI) GetTrieFlushInterval() (string, error) {
 		return "", errors.New("trie flush interval is undefined for path-based scheme")
 	}
 	return api.qrl.blockchain.GetTrieFlushInterval().String(), nil
+}
+
+// ClearTxpool clears all transactions from the transaction pool.
+// This method removes all pending and queued transactions from the
+// legacy transaction pool.
+//
+// Note: This operation invokes Sync() internally and should be used with
+// caution as it can be susceptible to DoS vectors. It's primarily intended
+// for testing and debugging purposes.
+func (api *DebugAPI) ClearTxpool() error {
+	api.qrl.TxPool().Clear()
+	return nil
 }

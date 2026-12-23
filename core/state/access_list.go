@@ -49,24 +49,21 @@ func (al *accessList) Contains(address common.Address, slot common.Hash512) (add
 	return true, slotPresent
 }
 
-// newAccessList creates a new accessList.
-func newAccessList() *accessList {
+// newAccessList returns an access list with room for n addresses.
+func newAccessList(n int) *accessList {
 	return &accessList{
-		addresses: make(map[common.Address]int),
+		addresses: make(map[common.Address]int, n),
 	}
 }
 
 // Copy creates an independent copy of an accessList.
 func (al *accessList) Copy() *accessList {
-	cp := newAccessList()
-	maps.Copy(cp.addresses, al.addresses)
-	cp.slots = make([]map[common.Hash512]struct{}, len(al.slots))
+	cp := &accessList{
+		addresses: maps.Clone(al.addresses),
+		slots:     make([]map[common.Hash512]struct{}, len(al.slots)),
+	}
 	for i, slotMap := range al.slots {
-		newSlotmap := make(map[common.Hash512]struct{}, len(slotMap))
-		for k := range slotMap {
-			newSlotmap[k] = struct{}{}
-		}
-		cp.slots[i] = newSlotmap
+		cp.slots[i] = maps.Clone(slotMap)
 	}
 	return cp
 }

@@ -29,15 +29,14 @@ var MainnetBootnodes = []string{
 // BetaNet test network.
 var BetaNetBootnodes = []string{}
 
-var TestnetBootnodes = []string{
-	"qnode://a236febea3d7795166a80912a61b7d892ec5db37ce64f412cfe1a149b371ff98a797f25b2a121fabab50608e366c4c643eea9c26ee80707347a95e2a8409bab8@35.178.202.23:30303",
-	"qnode://c787514869780bc361d1931e602344700366f9c5a741688da4cc5264a4058416260bdcc3c127a3259d099dca7ac3e49942608748c5d4f9a525a5809b3f7326dc@13.41.66.82:30303",
-}
-
-// TODO(now.youtrack.cloud/issue/TGZ-21)
-var V5Bootnodes = []string{
-	// QRL bootnodes
-}
+// TestnetBootnodes are the qnode URLs of the P2P bootstrap nodes running on the
+// test network.
+//
+// TODO: the list is empty. A node URL contains the ID of the node, which is the hash of
+// its Falcon-1024 node key. The bootstrap nodes of the test network, 35.178.202.23:30303
+// and 13.41.66.82:30303, were listed with their secp256k1 keys. Their URLs have to be
+// added here once the nodes run with new node keys.
+var TestnetBootnodes = []string{}
 
 // TODO(now.youtrack.cloud/issue/TGZ-21)
 // const dnsPrefix = "qnrtree://AKA3AM6LPBYEUDMVNU3BSVQJ5AD45Y7YPOHJLEF6W26QOE4VTUDPE@"

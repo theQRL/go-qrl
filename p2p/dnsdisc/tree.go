@@ -18,46 +18,52 @@ package dnsdisc
 
 import (
 	"bytes"
-	"crypto/ecdsa"
 	"encoding/base32"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/url"
 	"slices"
 	"strings"
 
-	"github.com/theQRL/go-qrl/crypto"
+	"github.com/theQRL/go-qrl/crypto/nodekey"
 	"github.com/theQRL/go-qrl/p2p/qnode"
-	"github.com/theQRL/go-qrl/p2p/qnr"
-	"github.com/theQRL/go-qrl/rlp"
 	"golang.org/x/crypto/sha3"
 )
 
-// Tree is a merkle tree of node records.
+// Tree is a merkle tree of nodes.
+//
+// The tree is signed with a Falcon-1024 key. The public key is an entry of the signed
+// tree, and the URL of the tree contains the hash of that entry. The leaves of the tree
+// are node URLs: the record of a node is too large for a DNS TXT record, so a node is
+// listed with its ID and endpoint.
 type Tree struct {
 	root    *rootEntry
+	key     *keyEntry // public key of the signature, nil if the tree is not signed
 	entries map[string]entry
 }
 
 // Sign signs the tree with the given private key and sets the sequence number.
-func (t *Tree) Sign(key *ecdsa.PrivateKey, domain string) (url string, err error) {
+func (t *Tree) Sign(key *nodekey.PrivateKey, domain string) (url string, err error) {
 	root := *t.root
-	sig, err := crypto.Sign(root.sigHash(), key)
+	sig, err := key.Sign(rootSigDomain, root.sigText())
 	if err != nil {
 		return "", err
 	}
 	root.sig = sig
 	t.root = &root
-	link := newLinkEntry(domain, &key.PublicKey)
+	t.key = &keyEntry{key.Public()}
+	link := newLinkEntry(domain, key.Public())
 	return link.String(), nil
 }
 
 // SetSignature verifies the given signature and assigns it as the tree's current
 // signature if valid.
-func (t *Tree) SetSignature(pubkey *ecdsa.PublicKey, signature string) error {
+func (t *Tree) SetSignature(pubkey *nodekey.PublicKey, signature string) error {
 	sig, err := b64format.DecodeString(signature)
-	if err != nil || len(sig) != crypto.SignatureLength {
+	if err != nil || len(sig) == 0 || len(sig) > nodekey.MaxSignatureSize {
 		return errInvalidSig
 	}
 	root := *t.root
@@ -66,7 +72,22 @@ func (t *Tree) SetSignature(pubkey *ecdsa.PublicKey, signature string) error {
 		return errInvalidSig
 	}
 	t.root = &root
+	t.key = &keyEntry{pubkey}
 	return nil
+}
+
+// URL returns the URL of a tree which is published at the given domain and signed
+// with the given key.
+func URL(domain string, pubkey *nodekey.PublicKey) string {
+	return newLinkEntry(domain, pubkey).String()
+}
+
+// PublicKey returns the key the tree is signed with. It is nil if the tree is not signed.
+func (t *Tree) PublicKey() *nodekey.PublicKey {
+	if t.key == nil {
+		return nil
+	}
+	return t.key.pubkey
 }
 
 // Seq returns the sequence number of the tree.
@@ -82,12 +103,14 @@ func (t *Tree) Signature() string {
 // ToTXT returns all DNS TXT records required for the tree.
 func (t *Tree) ToTXT(domain string) map[string]string {
 	records := map[string]string{domain: t.root.String()}
+	add := func(e entry) {
+		records[entryName(subdomain(e), domain)] = e.String()
+	}
 	for _, e := range t.entries {
-		sd := subdomain(e)
-		if domain != "" {
-			sd = sd + "." + domain
-		}
-		records[sd] = e.String()
+		add(e)
+	}
+	if t.key != nil {
+		add(t.key)
 	}
 	return records
 }
@@ -107,7 +130,7 @@ func (t *Tree) Links() []string {
 func (t *Tree) Nodes() []*qnode.Node {
 	var nodes []*qnode.Node
 	for _, e := range t.entries {
-		if ee, ok := e.(*qnrEntry); ok {
+		if ee, ok := e.(*nodeEntry); ok {
 			nodes = append(nodes, ee.node)
 		}
 	}
@@ -115,62 +138,50 @@ func (t *Tree) Nodes() []*qnode.Node {
 }
 
 /*
-We want to keep the UDP size below 512 bytes. The UDP size is roughly:
-UDP length = 8 + UDP payload length ( 229 )
-UPD Payload length:
-  - dns.id 2
-  - dns.flags 2
-  - dns.count.queries 2
-  - dns.count.answers 2
-  - dns.count.auth_rr 2
-  - dns.count.add_rr 2
-  - queries (query-size + 6)
-  - answers :
-  - dns.resp.name 2
-  - dns.resp.type 2
-  - dns.resp.class 2
-  - dns.resp.ttl 4
-  - dns.resp.len 2
-  - dns.txt.length 1
-  - dns.txt resp_data_size
+The entries of the tree are addressed by their hash, which is 64 bytes and takes 103
+characters in base32. A label of a DNS name holds at most 63 characters, so the name of
+an entry consists of two labels below the domain of the tree, see entryName.
 
-So the total size is roughly a fixed overhead of `39`, and the size of the query (domain
-name) and response. The query size is, for example,
-FVY6INQ6LZ33WLCHO3BPR3FH6Y.snap.mainnet.ethdisco.net (52)
+The root entry and the key entry are larger than a DNS response over UDP can be, and
+resolvers fetch them over TCP. A root entry is about 1950 characters, a key entry is
+about 2400.
 
-We also have some static data in the response, such as `qnrtree-branch:`, and potentially
-splitting the response up with `" "`, leaving us with a size of roughly `400` that we need
-to stay below.
-
-The number `370` is used to have some margin for extra overhead (for example, the dns
-query may be larger - more subdomains).
+The other entries are kept small. A DNS response with one of them fits into 512 bytes,
+the size which every resolver handles over UDP. The response is a fixed overhead of
+about 45 bytes, the name, which is the 104 characters of the hash, a dot and the domain
+name of the tree, and the entry itself. A branch entry with three children has 326
+characters, which fits for a domain name of up to 36 characters. A node entry has at
+most 200 characters.
 */
 const (
-	hashAbbrevSize = 1 + 16*13/8          // Size of an encoded hash (plus comma)
-	maxChildren    = 370 / hashAbbrevSize // 13 children
-	minHashLength  = 12
+	hashSize     = 64                   // size of the hash of an entry
+	hashStrSize  = (hashSize*8 + 4) / 5 // size of the hash in base32
+	hashLabelLen = 52                   // size of the first label of an entry's name
+	maxChildren  = 3
 )
 
 // MakeTree creates a tree containing the given nodes and links.
 func MakeTree(seq uint, nodes []*qnode.Node, links []string) (*Tree, error) {
-	// Sort records by ID and ensure all nodes have a valid record.
+	// Sort nodes by ID and ensure all of them have an endpoint. The tree lists a
+	// node with its ID and endpoint, also when the node is given with its record.
 	records := make([]*qnode.Node, len(nodes))
 
 	copy(records, nodes)
 	sortByID(records)
-	for _, n := range records {
-		if len(n.Record().Signature()) == 0 {
-			return nil, fmt.Errorf("can't add node %v: unsigned node record", n.ID())
+	qnrEntries := make([]entry, len(records))
+	for i, n := range records {
+		if n.Incomplete() {
+			return nil, fmt.Errorf("can't add node %v: no IP address", n.ID())
 		}
-		if err := checkRecordPorts(n.Record()); err != nil {
+		if n.TCP() == 0 && n.UDP() == 0 {
+			return nil, fmt.Errorf("can't add node %v: no port", n.ID())
+		}
+		e := &nodeEntry{qnode.NewUnsigned(n.ID(), n.IP(), n.TCP(), n.UDP())}
+		// Check that the entry can be read back.
+		if _, err := parseNode(e.String()); err != nil {
 			return nil, fmt.Errorf("can't add node %v: %v", n.ID(), err)
 		}
-	}
-
-	// Create the leaf list.
-	qnrEntries := make([]entry, len(records))
-	for i, r := range records {
-		qnrEntries[i] = &qnrEntry{r}
+		qnrEntries[i] = e
 	}
 	linkEntries := make([]entry, len(links))
 	for i, l := range links {
@@ -237,13 +248,16 @@ type (
 	branchEntry struct {
 		children []string
 	}
-	qnrEntry struct {
-		node *qnode.Node
+	nodeEntry struct {
+		node *qnode.Node // has ID and endpoint, no record
 	}
 	linkEntry struct {
-		str    string
-		domain string
-		pubkey *ecdsa.PublicKey
+		str     string
+		domain  string
+		keyHash string // hash of the key entry of the tree
+	}
+	keyEntry struct {
+		pubkey *nodekey.PublicKey
 	}
 )
 
@@ -255,62 +269,86 @@ var (
 )
 
 const (
-	rootPrefix   = "qnrtree-root:v1"
+	rootPrefix   = "qnrtree-root:v2"
 	linkPrefix   = "qnrtree://"
 	branchPrefix = "qnrtree-branch:"
-	qnrPrefix    = "qnr:"
+	keyPrefix    = "qnrtree-key:"
+	nodePrefix   = "qnode://"
+
+	// rootSigDomain is the domain of the signature of the root entry.
+	rootSigDomain = "QRL node list root v2"
 )
 
+// subdomain returns the hash of an entry, by which other entries refer to it and from
+// which its DNS name is made. The hash has 512 bits, which gives 256 bits of security
+// against two entries with the same hash.
 func subdomain(e entry) string {
-	h := sha3.NewLegacyKeccak256()
+	h := sha3.NewLegacyKeccak512()
 	io.WriteString(h, e.String())
-	return b32format.EncodeToString(h.Sum(nil)[:16])
+	return b32format.EncodeToString(h.Sum(nil))
+}
+
+// entryName returns the DNS name of the entry with the given hash in the tree at
+// domain. The hash is longer than a label of a DNS name can be, and is split into two
+// labels.
+func entryName(hash, domain string) string {
+	name := hash
+	if len(hash) > hashLabelLen {
+		name = hash[:hashLabelLen] + "." + hash[hashLabelLen:]
+	}
+	if domain != "" {
+		name = name + "." + domain
+	}
+	return name
 }
 
 func (e *rootEntry) String() string {
 	return fmt.Sprintf(rootPrefix+" e=%s l=%s seq=%d sig=%s", e.eroot, e.lroot, e.seq, b64format.EncodeToString(e.sig))
 }
 
-func (e *rootEntry) sigHash() []byte {
-	h := sha3.NewLegacyKeccak256()
-	fmt.Fprintf(h, rootPrefix+" e=%s l=%s seq=%d", e.eroot, e.lroot, e.seq)
-	return h.Sum(nil)
+// sigText returns the part of the root entry which is signed.
+func (e *rootEntry) sigText() []byte {
+	return fmt.Appendf(nil, rootPrefix+" e=%s l=%s seq=%d", e.eroot, e.lroot, e.seq)
 }
 
-func (e *rootEntry) verifySignature(pubkey *ecdsa.PublicKey) bool {
-	sig := e.sig[:crypto.RecoveryIDOffset] // remove recovery id
-	enckey := crypto.FromECDSAPub(pubkey)
-	return crypto.VerifySignature(enckey, e.sigHash(), sig)
+func (e *rootEntry) verifySignature(pubkey *nodekey.PublicKey) bool {
+	return pubkey.Verify(rootSigDomain, e.sigText(), e.sig)
 }
 
 func (e *branchEntry) String() string {
 	return branchPrefix + strings.Join(e.children, ",")
 }
 
-func (e *qnrEntry) String() string {
-	return e.node.String()
+func (e *nodeEntry) String() string {
+	return e.node.URL()
 }
 
 func (e *linkEntry) String() string {
 	return linkPrefix + e.str
 }
 
-func newLinkEntry(domain string, pubkey *ecdsa.PublicKey) *linkEntry {
-	key := b32format.EncodeToString(crypto.CompressPubkey(pubkey))
-	str := key + "@" + domain
-	return &linkEntry{str, domain, pubkey}
+func (e *keyEntry) String() string {
+	return keyPrefix + b64format.EncodeToString(e.pubkey.Bytes())
+}
+
+func newLinkEntry(domain string, pubkey *nodekey.PublicKey) *linkEntry {
+	keyHash := subdomain(&keyEntry{pubkey})
+	str := keyHash + "@" + domain
+	return &linkEntry{str, domain, keyHash}
 }
 
 // Entry Parsing
 
-func parseEntry(e string, validSchemes qnr.IdentityScheme) (entry, error) {
+func parseEntry(e string) (entry, error) {
 	switch {
 	case strings.HasPrefix(e, linkPrefix):
 		return parseLinkEntry(e)
 	case strings.HasPrefix(e, branchPrefix):
 		return parseBranch(e)
-	case strings.HasPrefix(e, qnrPrefix):
-		return parseQNR(e, validSchemes)
+	case strings.HasPrefix(e, nodePrefix):
+		return parseNode(e)
+	case strings.HasPrefix(e, keyPrefix):
+		return parseKey(e)
 	default:
 		return nil, errUnknownEntry
 	}
@@ -326,7 +364,7 @@ func parseRoot(e string) (rootEntry, error) {
 		return rootEntry{}, entryError{"root", errInvalidChild}
 	}
 	sigb, err := b64format.DecodeString(sig)
-	if err != nil || len(sigb) != crypto.SignatureLength {
+	if err != nil || len(sigb) == 0 || len(sigb) > nodekey.MaxSignatureSize {
 		return rootEntry{}, entryError{"root", errInvalidSig}
 	}
 	return rootEntry{eroot, lroot, seq, sigb}, nil
@@ -346,19 +384,14 @@ func parseLink(e string) (*linkEntry, error) {
 	}
 	e = e[len(linkPrefix):]
 
-	keystring, domain, found := strings.Cut(e, "@")
+	keyHash, domain, found := strings.Cut(e, "@")
 	if !found {
 		return nil, entryError{"link", errNoPubkey}
 	}
-	keybytes, err := b32format.DecodeString(keystring)
-	if err != nil {
+	if !isValidHash(keyHash) {
 		return nil, entryError{"link", errBadPubkey}
 	}
-	key, err := crypto.DecompressPubkey(keybytes)
-	if err != nil {
-		return nil, entryError{"link", errBadPubkey}
-	}
-	return &linkEntry{e, domain, key}, nil
+	return &linkEntry{e, domain, keyHash}, nil
 }
 
 func parseBranch(e string) (entry, error) {
@@ -376,72 +409,53 @@ func parseBranch(e string) (entry, error) {
 	return &branchEntry{hashes}, nil
 }
 
-func parseQNR(e string, validSchemes qnr.IdentityScheme) (entry, error) {
-	e = e[len(qnrPrefix):]
-	enc, err := b64format.DecodeString(e)
+// parseNode parses a node entry, which is the URL of the node. The URL has the ID of
+// the node and its endpoint, and it is in the form which Node.URL returns.
+func parseNode(e string) (entry, error) {
+	// The host must be an IP address. A host name would be looked up.
+	u, err := url.Parse(e)
+	if err != nil || net.ParseIP(u.Hostname()) == nil {
+		return nil, entryError{"node", errInvalidNode}
+	}
+	n, err := qnode.ParseURL(e)
 	if err != nil {
-		return nil, entryError{"qnr", errInvalidQNR}
+		return nil, entryError{"node", err}
 	}
-	var rec qnr.Record
-	if err := rlp.DecodeBytes(enc, &rec); err != nil {
-		return nil, entryError{"qnr", err}
+	if n.URL() != e {
+		return nil, entryError{"node", errInvalidNode}
 	}
-	n, err := qnode.New(validSchemes, &rec)
+	return &nodeEntry{n}, nil
+}
+
+func parseKey(e string) (entry, error) {
+	enc, err := b64format.DecodeString(e[len(keyPrefix):])
 	if err != nil {
-		return nil, entryError{"qnr", err}
+		return nil, entryError{"key", errBadPubkey}
 	}
-	return &qnrEntry{n}, nil
-}
-
-var portKeys = []string{
-	qnr.TCP(0).QNRKey(), qnr.TCP6(0).QNRKey(),
-	qnr.UDP(0).QNRKey(), qnr.UDP6(0).QNRKey(),
-}
-
-// checkRecordPorts verifies that port entries, if present, decode as a uint16.
-// qnr.Record keeps undecodable pairs as raw RLP, so an out-of-range port in a record
-// from an external source would otherwise round-trip into a signed tree and fail to
-// decode for consumers that read the port strictly.
-func checkRecordPorts(r *qnr.Record) error {
-	for _, key := range portKeys {
-		var port uint16
-		err := r.Load(qnr.WithEntry(key, &port))
-		if qnr.IsNotFound(err) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
+	pubkey, err := nodekey.ParsePublicKey(enc)
+	if err != nil {
+		return nil, entryError{"key", errBadPubkey}
 	}
-	return nil
+	return &keyEntry{pubkey}, nil
 }
 
+// isValidHash checks that s is the base32 encoding of a hash.
 func isValidHash(s string) bool {
-	dlen := b32format.DecodedLen(len(s))
-	if dlen < minHashLength || dlen > 32 || strings.ContainsAny(s, "\n\r") {
+	if len(s) != hashStrSize {
 		return false
 	}
-	buf := make([]byte, 32)
-	_, err := b32format.Decode(buf, []byte(s))
-	return err == nil
-}
-
-// truncateHash truncates the given base32 hash string to the minimum acceptable length.
-func truncateHash(hash string) string {
-	maxLen := b32format.EncodedLen(minHashLength)
-	if len(hash) < maxLen {
-		panic(fmt.Errorf("dnsdisc: hash %q is too short", hash))
-	}
-	return hash[:maxLen]
+	h, err := b32format.DecodeString(s)
+	return err == nil && len(h) == hashSize
 }
 
 // URL encoding
 
-// ParseURL parses a qnrtree:// URL and returns its components.
-func ParseURL(url string) (domain string, pubkey *ecdsa.PublicKey, err error) {
+// ParseURL parses a qnrtree:// URL and returns its components. The URL has the domain
+// of the tree and the hash of the tree's key entry, see URL.
+func ParseURL(url string) (domain string, keyHash string, err error) {
 	le, err := parseLink(url)
 	if err != nil {
-		return "", nil, err
+		return "", "", err
 	}
-	return le.domain, le.pubkey, nil
+	return le.domain, le.keyHash, nil
 }
