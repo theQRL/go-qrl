@@ -565,7 +565,7 @@ var Vectors = []Vector{
 	// The first access to an account costs 2600 gas and every later one 100.
 	// The accounts in the access list when the code starts are warm from the
 	// start. Other than the origin and the contract, these are the
-	// precompiles (vm.ActivePrecompiles: 0x01 to 0x07) and the coinbase, which
+	// precompiles (vm.ActivePrecompiles: 0x01 to 0x08) and the coinbase, which
 	// the runner leaves as the zero address. The addresses after the last
 	// precompile are as cold as any other: a runtime or a test host that
 	// treats a different range as precompiles is off by 2500 gas here.
@@ -576,19 +576,13 @@ var Vectors = []Vector{
 		ExpectedGasUsed:   118,
 	},
 	{
-		Name:              "BALANCE of the last precompile (0x07) -> warm",
-		BytecodeHex:       "6007" + "31" + storeAndReturn64,
+		Name:              "BALANCE of the last precompile (0x08) -> warm",
+		BytecodeHex:       "6008" + "31" + storeAndReturn64,
 		ExpectedReturnHex: expectedWord("00"),
 		ExpectedGasUsed:   118,
 	},
 	{
-		Name:              "BALANCE of 0x08, after the last precompile -> cold",
-		BytecodeHex:       "6008" + "31" + storeAndReturn64,
-		ExpectedReturnHex: expectedWord("00"),
-		ExpectedGasUsed:   2618,
-	},
-	{
-		Name:              "BALANCE of 0x09 -> cold",
+		Name:              "BALANCE of 0x09, after the last precompile -> cold",
 		BytecodeHex:       "6009" + "31" + storeAndReturn64,
 		ExpectedReturnHex: expectedWord("00"),
 		ExpectedGasUsed:   2618,
@@ -600,9 +594,15 @@ var Vectors = []Vector{
 		ExpectedGasUsed:   2618,
 	},
 	{
+		Name:              "BALANCE of 0x0b -> cold",
+		BytecodeHex:       "600b" + "31" + storeAndReturn64,
+		ExpectedReturnHex: expectedWord("00"),
+		ExpectedGasUsed:   2618,
+	},
+	{
 		// POP drops the first balance; the second access is warm.
-		Name:              "BALANCE of 0x08 twice -> cold, then warm",
-		BytecodeHex:       "6008" + "31" + "50" + "6008" + "31" + storeAndReturn64,
+		Name:              "BALANCE of 0x09 twice -> cold, then warm",
+		BytecodeHex:       "6009" + "31" + "50" + "6009" + "31" + storeAndReturn64,
 		ExpectedReturnHex: expectedWord("00"),
 		ExpectedGasUsed:   2723,
 	},
@@ -613,14 +613,14 @@ var Vectors = []Vector{
 		ExpectedGasUsed:   118,
 	},
 	{
-		Name:              "EXTCODESIZE of the last precompile (0x07) -> warm",
-		BytecodeHex:       "6007" + "3b" + storeAndReturn64,
+		Name:              "EXTCODESIZE of the last precompile (0x08) -> warm",
+		BytecodeHex:       "6008" + "3b" + storeAndReturn64,
 		ExpectedReturnHex: expectedWord("00"),
 		ExpectedGasUsed:   118,
 	},
 	{
-		Name:              "EXTCODESIZE of 0x08, after the last precompile -> cold",
-		BytecodeHex:       "6008" + "3b" + storeAndReturn64,
+		Name:              "EXTCODESIZE of 0x09, after the last precompile -> cold",
+		BytecodeHex:       "6009" + "3b" + storeAndReturn64,
 		ExpectedReturnHex: expectedWord("00"),
 		ExpectedGasUsed:   2618,
 	},

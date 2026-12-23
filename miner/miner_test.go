@@ -122,6 +122,7 @@ func minerTestGenesisBlock(gasLimit uint64, faucet common.Address) *core.Genesis
 			common.BytesToAddress([]byte{5}): {Balance: big.NewInt(1)}, // ModExp
 			common.BytesToAddress([]byte{6}): {Balance: big.NewInt(1)}, // SHAKE256
 			common.BytesToAddress([]byte{7}): {Balance: big.NewInt(1)}, // XMSSVerify
+			common.BytesToAddress([]byte{8}): {Balance: big.NewInt(1)}, // SHA512
 			faucet:                           {Balance: new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(9))},
 		},
 	}

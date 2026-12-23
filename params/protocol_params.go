@@ -92,6 +92,8 @@ const (
 	MLDSA87VerifyGas   uint64 = 125000 // Gas cost for one ML-DSA-87 verification
 	Shake256BaseGas    uint64 = 240    // Base price for a SHAKE256 operation
 	Shake256PerWordGas uint64 = 48     // Per-word price for a SHAKE256 operation
+	Sha512BaseGas      uint64 = 60     // Base price for a SHA512 operation
+	Sha512PerWordGas   uint64 = 12     // Per-word price for a SHA512 operation
 	// XMSSVerifyHashGas prices one of the hashes an XMSS signature verification performs like a
 	// SHA256 precompile call over its at most 160-byte (three-word) input.
 	XMSSVerifyHashGas uint64 = Sha256BaseGas + 3*Sha256PerWordGas

@@ -27,7 +27,6 @@ import (
 	"math/big"
 
 	pkgerrors "github.com/pkg/errors"
-	ssz "github.com/prysmaticlabs/fastssz"
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/common/math"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto"
@@ -57,6 +56,7 @@ var PrecompiledContractsZond = map[common.Address]PrecompiledContract{
 	common.BytesToAddress([]byte{5}): &bigModExp{},
 	common.BytesToAddress([]byte{6}): &shake256hash{},
 	common.BytesToAddress([]byte{7}): &xmssVerify{},
+	common.BytesToAddress([]byte{8}): &sha512hash{},
 }
 
 var (
@@ -101,6 +101,9 @@ type depositroot struct{}
 // randao_commitment is the top layer of the validator's RANDAO hash onion
 // (SHA-512 chain); the beacon chain stores it in the validator record and
 // checks each RANDAO reveal against it.
+//
+// The output is the 64-byte SSZ hash tree root of the container, as the beacon
+// chain computes it: SHA-512 over 64-byte chunks.
 const (
 	depositPublicKeyLength           = pqcrypto.MLDSA87PublicKeyLength
 	depositWithdrawalRecipientLength = common.AddressLength
@@ -351,48 +354,79 @@ type depositdata struct {
 	Signature           []byte
 }
 
-// HashTreeRoot ssz hashes the Deposit_Data object
-func (d *depositdata) HashTreeRoot() ([32]byte, error) {
-	return ssz.HashWithDefaultHasher(d)
+// sszChunkSize is the size of a leaf and of a root of the beacon chain's SSZ
+// hash tree, which is built with SHA-512.
+const sszChunkSize = sha512.Size
+
+// HashTreeRoot returns the SSZ hash tree root of the Deposit_Data object.
+func (d *depositdata) HashTreeRoot() ([sszChunkSize]byte, error) {
+	if size := len(d.PublicKey); size != depositPublicKeyLength {
+		return [sszChunkSize]byte{}, sszBytesLengthError("Pubkey", size, depositPublicKeyLength)
+	}
+	if size := len(d.WithdrawalRecipient); size != depositWithdrawalRecipientLength {
+		return [sszChunkSize]byte{}, sszBytesLengthError("WithdrawalRecipient", size, depositWithdrawalRecipientLength)
+	}
+	if size := len(d.RandaoCommitment); size != depositRandaoCommitmentLength {
+		return [sszChunkSize]byte{}, sszBytesLengthError("RandaoCommitment", size, depositRandaoCommitmentLength)
+	}
+	if size := len(d.Signature); size != depositSignatureLength {
+		return [sszChunkSize]byte{}, sszBytesLengthError("Signature", size, depositSignatureLength)
+	}
+	var amount [depositAmountLength]byte
+	binary.LittleEndian.PutUint64(amount[:], d.Amount)
+
+	// One leaf per field, in field order. A field longer than one chunk
+	// contributes the root of its own chunks.
+	fields := [][sszChunkSize]byte{
+		sszMerkleize(sszPack(d.PublicKey)),
+		sszMerkleize(sszPack(d.WithdrawalRecipient)),
+		sszMerkleize(sszPack(amount[:])),
+		sszMerkleize(sszPack(d.RandaoCommitment)),
+		sszMerkleize(sszPack(d.Signature)),
+	}
+	return sszMerkleize(fields), nil
 }
 
-// HashTreeRootWith ssz hashes the Deposit_Data object with a hasher
-func (d *depositdata) HashTreeRootWith(hh *ssz.Hasher) (err error) {
-	indx := hh.Index()
+func sszBytesLengthError(field string, got, want int) error {
+	return pkgerrors.Errorf("deposit data: %s is %d bytes, want %d", field, got, want)
+}
 
-	// Field (0) 'Pubkey'
-	if size := len(d.PublicKey); size != depositPublicKeyLength {
-		err = ssz.ErrBytesLengthFn("--.Pubkey", size, depositPublicKeyLength)
-		return
+// sszPack splits data into chunks. The last chunk is padded with zero bytes.
+func sszPack(data []byte) [][sszChunkSize]byte {
+	chunks := make([][sszChunkSize]byte, (len(data)+sszChunkSize-1)/sszChunkSize)
+	for i := range chunks {
+		copy(chunks[i][:], data[i*sszChunkSize:])
 	}
-	hh.PutBytes(d.PublicKey)
+	return chunks
+}
 
-	// Field (1) 'WithdrawalRecipient'
-	if size := len(d.WithdrawalRecipient); size != depositWithdrawalRecipientLength {
-		err = ssz.ErrBytesLengthFn("--.WithdrawalRecipient", size, depositWithdrawalRecipientLength)
-		return
+// sszMerkleize returns the root of the Merkle tree over the chunks, padded
+// with zero chunks to the next power of two. It overwrites the chunks. The
+// root of no chunks is the zero chunk.
+func sszMerkleize(chunks [][sszChunkSize]byte) [sszChunkSize]byte {
+	if len(chunks) == 0 {
+		return [sszChunkSize]byte{}
 	}
-	hh.PutBytes(d.WithdrawalRecipient)
-
-	// Field (2) 'Amount'
-	hh.PutUint64(d.Amount)
-
-	// Field (3) 'RandaoCommitment'
-	if size := len(d.RandaoCommitment); size != depositRandaoCommitmentLength {
-		err = ssz.ErrBytesLengthFn("--.RandaoCommitment", size, depositRandaoCommitmentLength)
-		return
+	var (
+		// zero is the root of a subtree of zero chunks at the current height.
+		zero [sszChunkSize]byte
+		pair [2 * sszChunkSize]byte
+	)
+	for len(chunks) > 1 {
+		if len(chunks)%2 == 1 {
+			chunks = append(chunks, zero)
+		}
+		for i := 0; i < len(chunks); i += 2 {
+			copy(pair[:sszChunkSize], chunks[i][:])
+			copy(pair[sszChunkSize:], chunks[i+1][:])
+			chunks[i/2] = sha512.Sum512(pair[:])
+		}
+		chunks = chunks[:len(chunks)/2]
+		copy(pair[:sszChunkSize], zero[:])
+		copy(pair[sszChunkSize:], zero[:])
+		zero = sha512.Sum512(pair[:])
 	}
-	hh.PutBytes(d.RandaoCommitment)
-
-	// Field (4) 'Signature'
-	if size := len(d.Signature); size != depositSignatureLength {
-		err = ssz.ErrBytesLengthFn("--.Signature", size, depositSignatureLength)
-		return
-	}
-	hh.PutBytes(d.Signature)
-
-	hh.Merkleize(indx)
-	return
+	return chunks[0]
 }
 
 // SHA256 implemented as a native contract.
@@ -428,6 +462,27 @@ func shake256Gas(inputLength uint64) uint64 {
 
 func (*shake256hash) Run(input []byte) ([]byte, error) {
 	return sha3.SumSHAKE256(input, 64), nil
+}
+
+// SHA512 implemented as a native contract.
+type sha512hash struct{}
+
+// RequiredGas returns the gas required to execute the precompiled contract.
+func (*sha512hash) RequiredGas(input []byte) uint64 {
+	return sha512Gas(uint64(len(input)))
+}
+
+func sha512Gas(inputLength uint64) uint64 {
+	words := toWordSize(inputLength)
+	if words > (gomath.MaxUint64-params.Sha512BaseGas)/params.Sha512PerWordGas {
+		return gomath.MaxUint64
+	}
+	return words*params.Sha512PerWordGas + params.Sha512BaseGas
+}
+
+func (*sha512hash) Run(input []byte) ([]byte, error) {
+	h := sha512.Sum512(input)
+	return h[:], nil
 }
 
 // data copy implemented as a native contract.
