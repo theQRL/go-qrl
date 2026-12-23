@@ -63,11 +63,7 @@ func (al *accessList) Copy() *accessList {
 		slots:     make([]map[common.Hash512]struct{}, len(al.slots)),
 	}
 	for i, slotMap := range al.slots {
-		newSlotmap := make(map[common.Hash512]struct{}, len(slotMap))
-		for k := range slotMap {
-			newSlotmap[k] = struct{}{}
-		}
-		cp.slots[i] = newSlotmap
+		cp.slots[i] = maps.Clone(slotMap)
 	}
 	return cp
 }

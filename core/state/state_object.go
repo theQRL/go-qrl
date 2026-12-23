@@ -50,9 +50,7 @@ func (s Storage) String() (str string) {
 }
 
 func (s Storage) Copy() Storage {
-	cpy := make(Storage, len(s))
-	maps.Copy(cpy, s)
-	return cpy
+	return maps.Clone(s)
 }
 
 // stateObject represents a QRL account which is being modified.
