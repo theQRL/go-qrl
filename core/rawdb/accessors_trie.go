@@ -18,13 +18,11 @@ package rawdb
 
 import (
 	"fmt"
-	"sync"
 
 	"github.com/theQRL/go-qrl/common"
 	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/qrldb"
-	"golang.org/x/crypto/sha3"
 )
 
 // HashScheme is the legacy hash-based state scheme with which trie nodes are
@@ -46,25 +44,6 @@ const HashScheme = "hash"
 // on extra state diffs to survive deep reorg.
 const PathScheme = "path"
 
-// hasher is used to compute the Keccak-512 hash of the provided data.
-type hasher struct{ sha crypto.KeccakState }
-
-var hasherPool = sync.Pool{
-	New: func() any { return &hasher{sha: sha3.NewLegacyKeccak512().(crypto.KeccakState)} },
-}
-
-func newHasher() *hasher {
-	return hasherPool.Get().(*hasher)
-}
-
-func (h *hasher) hash(data []byte) common.Hash512 {
-	return crypto.HashData512(h.sha, data)
-}
-
-func (h *hasher) release() {
-	hasherPool.Put(h)
-}
-
 // ReadAccountTrieNode retrieves the account trie node and the associated node
 // hash with the specified node path.
 func ReadAccountTrieNode(db qrldb.KeyValueReader, path []byte) ([]byte, common.Hash512) {
@@ -72,9 +51,7 @@ func ReadAccountTrieNode(db qrldb.KeyValueReader, path []byte) ([]byte, common.H
 	if err != nil {
 		return nil, common.Hash512{}
 	}
-	h := newHasher()
-	defer h.release()
-	return data, h.hash(data)
+	return data, crypto.Keccak512Hash(data)
 }
 
 // HasAccountTrieNode checks the account trie node presence with the specified
@@ -84,9 +61,7 @@ func HasAccountTrieNode(db qrldb.KeyValueReader, path []byte, hash common.Hash51
 	if err != nil {
 		return false
 	}
-	h := newHasher()
-	defer h.release()
-	return h.hash(data) == hash
+	return crypto.Keccak512Hash(data) == hash
 }
 
 // ExistsAccountTrieNode checks the presence of the account trie node with the
@@ -120,9 +95,7 @@ func ReadStorageTrieNode(db qrldb.KeyValueReader, accountHash common.Hash512, pa
 	if err != nil {
 		return nil, common.Hash512{}
 	}
-	h := newHasher()
-	defer h.release()
-	return data, h.hash(data)
+	return data, crypto.Keccak512Hash(data)
 }
 
 // HasStorageTrieNode checks the storage trie node presence with the provided
@@ -132,9 +105,7 @@ func HasStorageTrieNode(db qrldb.KeyValueReader, accountHash common.Hash512, pat
 	if err != nil {
 		return false
 	}
-	h := newHasher()
-	defer h.release()
-	return h.hash(data) == hash
+	return crypto.Keccak512Hash(data) == hash
 }
 
 // ExistsStorageTrieNode checks the presence of the storage trie node with the
