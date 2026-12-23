@@ -36,6 +36,7 @@ func initGqrl(t *testing.T) string {
 
 // TestExport does a basic test of "gqrl export", exporting the test-genesis.
 func TestExport(t *testing.T) {
+	t.Parallel()
 	outfile := fmt.Sprintf("%v/testExport.out", t.TempDir())
 	gqrl := runGqrl(t, "--datadir", initGqrl(t), "export", outfile)
 	gqrl.WaitExit()

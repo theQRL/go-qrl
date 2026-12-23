@@ -49,6 +49,7 @@ func runMinimalGqrl(t *testing.T, args ...string) *testgqrl {
 // Tests that a node embedded within a console can be started up properly and
 // then terminated by closing the input stream.
 func TestConsoleWelcome(t *testing.T) {
+	t.Parallel()
 	// Start a gqrl console, make sure it's cleaned up and terminate the console
 	gqrl := runMinimalGqrl(t, "console")
 

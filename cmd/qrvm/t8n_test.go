@@ -263,6 +263,7 @@ var t8nTestCases = []t8nTestCase{
 }
 
 func TestT8n(t *testing.T) {
+	t.Parallel()
 	tt := new(testT8n)
 	tt.TestCmd = cmdtest.NewTestCmd(t, tt)
 	for i, tc := range t8nTestCases {
@@ -365,6 +366,7 @@ var t9nTestCases = []t9nTestCase{
 }
 
 func TestT9n(t *testing.T) {
+	t.Parallel()
 	tt := new(testT8n)
 	tt.TestCmd = cmdtest.NewTestCmd(t, tt)
 	for i, tc := range t9nTestCases {
@@ -457,6 +459,7 @@ var b11rTestCases = []b11rTestCase{
 }
 
 func TestB11r(t *testing.T) {
+	t.Parallel()
 	tt := new(testT8n)
 	tt.TestCmd = cmdtest.NewTestCmd(t, tt)
 	for i, tc := range b11rTestCases {
