@@ -18,6 +18,7 @@ package trie
 
 import (
 	"bytes"
+	"encoding/binary"
 	"math/big"
 	"testing"
 
@@ -397,4 +398,28 @@ func TestStackTrieErrors(t *testing.T) {
 	assert.Nil(t, s.Update([]byte{0xab}, []byte{0xa}))
 	assert.NotNil(t, s.Update([]byte{0x10}, []byte{0xb}), "out of order insert")
 	assert.NotNil(t, s.Update([]byte{0xaa}, []byte{0xb}), "repeat insert same key")
+}
+
+func BenchmarkInsert100K(b *testing.B) {
+	var num = 100_000
+	var key = make([]byte, 8)
+	var val = make([]byte, 20)
+	var hash common.Hash512
+	b.ReportAllocs()
+	for b.Loop() {
+		s := NewStackTrie(nil)
+		var k uint64
+		for range num {
+			binary.BigEndian.PutUint64(key, k)
+			if err := s.Update(key, val); err != nil {
+				b.Fatal(err)
+			}
+			k += 1024
+		}
+		if hash == (common.Hash512{}) {
+			hash = s.Hash()
+		} else if got := s.Hash(); hash != got {
+			b.Fatalf("hash wrong, have %x want %x", got, hash)
+		}
+	}
 }
