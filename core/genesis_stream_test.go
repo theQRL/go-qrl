@@ -412,3 +412,85 @@ func TestStreamGenesisLarge(t *testing.T) {
 	}
 	t.Logf("Persisted and reopened genesis %s with state root %s", hash, block.Root())
 }
+
+func TestGenesisSupplyLimit(t *testing.T) {
+	limit := new(big.Int).Mul(big.NewInt(105_000_000), big.NewInt(1e18))
+	for _, streamed := range []bool{false, true} {
+		for _, over := range []bool{false, true} {
+			t.Run(fmt.Sprintf("streamed=%v/over=%v", streamed, over), func(t *testing.T) {
+				db := rawdb.NewMemoryDatabase()
+				defer db.Close()
+				tdb := triedb.NewDatabase(db, triedb.HashDefaults)
+				defer tdb.Close()
+				balance := new(big.Int).Set(limit)
+				if !over {
+					balance.Sub(balance, big.NewInt(1))
+				}
+				g := &Genesis{Config: params.TestnetChainConfig, GasLimit: 30_000_000, Alloc: GenesisAlloc{
+					{1}: {Balance: balance},
+					{2}: {Balance: big.NewInt(1)},
+				}}
+				var err error
+				if streamed {
+					data, marshalErr := json.Marshal(g)
+					if marshalErr != nil {
+						t.Fatal(marshalErr)
+					}
+					_, _, err = SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), t.TempDir())
+				} else {
+					_, err = g.Commit(db, tdb)
+				}
+				if over {
+					if !errors.Is(err, errGenesisSupply) || rawdb.ReadCanonicalHash(db, 0) != (common.Hash512{}) {
+						t.Fatalf("expected rejection before committing genesis, got %v", err)
+					}
+				} else if err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+	}
+}
+
+func TestDeveloperGenesisSupply(t *testing.T) {
+	faucet := common.BytesToAddress([]byte{0xff})
+	g := DeveloperGenesisBlock(30_000_000, faucet)
+	db := rawdb.NewMemoryDatabase()
+	defer db.Close()
+	tdb := triedb.NewDatabase(db, triedb.HashDefaults)
+	defer tdb.Close()
+	_, hash, err := SetupGenesisBlock(db, tdb, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, got, err := SetupGenesisBlock(db, tdb, nil); err != nil || got != hash {
+		t.Fatalf("restart failed: %v", err)
+	}
+	if err := CommitGenesisState(db, tdb, hash); err != nil {
+		t.Fatal(err)
+	}
+	// Even a byte-for-byte JSON export of the faucet is an untrusted import,
+	// including its chain ID 1337 and isDev flag.
+	data, err := json.Marshal(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded Genesis
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := SetupGenesisBlock(db, tdb, &decoded); !errors.Is(err, errGenesisSupply) {
+		t.Fatalf("in-memory dev import: %v", err)
+	}
+	if _, _, err := SetupGenesisBlockFromJSON(db, tdb, bytes.NewReader(data), t.TempDir()); !errors.Is(err, errGenesisSupply) {
+		t.Fatalf("streamed dev import: %v", err)
+	}
+	g.Alloc[common.Address{}] = GenesisAccount{Balance: big.NewInt(1)}
+	if _, err := g.Commit(db, tdb); !errors.Is(err, errGenesisSupply) {
+		t.Fatalf("modified developer allocation: %v", err)
+	}
+	g = &Genesis{Config: params.TestnetChainConfig, Alloc: GenesisAlloc{{1}: {Balance: big.NewInt(-1)}}}
+	if _, err := g.Commit(db, tdb); err == nil {
+		t.Fatal("accepted negative allocation")
+	}
+}

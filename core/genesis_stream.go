@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"os"
 	"path/filepath"
 
@@ -156,11 +157,17 @@ func (s *streamedGenesis) buildState(preimages bool) (common.Hash512, error) {
 	})
 	it := s.index.NewIterator([]byte{'a'}, nil)
 	defer it.Release()
+	// Count the final indexed accounts once. Genesis.Alloc stays nil on
+	// this path, and no state is published until this entire pass succeeds.
+	var total big.Int
 	for it.Next() {
 		owner := common.BytesToHash512(it.Key()[1:])
 		address := common.BytesToAddress(it.Value()[:common.AddressLength])
 		var account GenesisAccount
 		if err := json.Unmarshal(it.Value()[common.AddressLength:], &account); err != nil {
+			return common.Hash512{}, err
+		}
+		if err := addGenesisBalance(&total, account.Balance); err != nil {
 			return common.Hash512{}, err
 		}
 		storageRoot, err := s.buildStorage(owner, writeNode, batch, preimages, &writeErr)

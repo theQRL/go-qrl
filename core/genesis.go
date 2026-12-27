@@ -26,6 +26,7 @@ import (
 	"maps"
 	"math/big"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/theQRL/go-qrl/common"
@@ -46,6 +47,24 @@ import (
 //go:generate go run github.com/fjl/gencodec -type GenesisAccount -field-override genesisAccountMarshaling -out gen_genesis_account.go
 
 var errGenesisNoConfig = errors.New("genesis has no chain configuration")
+var errGenesisSupply = errors.New("genesis allocation exceeds 105000000 quanta")
+
+// Genesis balances are in planck. Neither the limit nor a running total fits
+// in uint64. Check each balance before adding it to prevent negative offsets.
+var maxGenesisSupply = new(big.Int).Mul(big.NewInt(105_000_000), big.NewInt(params.Quanta))
+
+func addGenesisBalance(total, balance *big.Int) error {
+	if balance == nil {
+		return nil // In-memory code-only accounts have zero balance.
+	}
+	if balance.Sign() < 0 {
+		return errors.New("negative genesis balance")
+	}
+	if total.Add(total, balance).Cmp(maxGenesisSupply) > 0 {
+		return errGenesisSupply
+	}
+	return nil
+}
 
 // Genesis specifies the header fields, state of a genesis block. It also defines hard
 // fork switch-over blocks through the chain configuration.
@@ -67,6 +86,22 @@ type Genesis struct {
 
 	// Used only during a streamed import; Alloc remains nil in that path.
 	stream *streamedGenesis
+
+	// Only the built-in --dev constructor sets this, never JSON or chain ID.
+	devFaucet *common.Address
+}
+
+func (g *Genesis) validateSupply() error {
+	if g.devFaucet != nil && reflect.DeepEqual(g, DeveloperGenesisBlock(g.GasLimit, *g.devFaucet)) {
+		return nil
+	}
+	var total big.Int
+	for _, account := range g.Alloc {
+		if err := addGenesisBalance(&total, account.Balance); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func ReadGenesis(db qrldb.Database) (*Genesis, error) {
@@ -238,7 +273,30 @@ func CommitGenesisState(db qrldb.Database, triedb *triedb.Database, blockhash co
 			return errors.New("not found")
 		}
 	}
+	if err := (&Genesis{Alloc: alloc}).validateSupply(); err != nil && !storedDeveloperGenesis(db, blockhash, alloc) {
+		return err
+	}
 	return alloc.flush(db, triedb, blockhash)
+}
+
+// The private faucet marker isn't serialized. On database recovery require
+// the exact built-in allocation and header, including the original gas limit.
+func storedDeveloperGenesis(db qrldb.Database, hash common.Hash512, alloc GenesisAlloc) bool {
+	cfg := rawdb.ReadChainConfig(db, hash)
+	if !reflect.DeepEqual(cfg, params.AllDevChainProtocolChanges) {
+		return false
+	}
+	header := rawdb.ReadHeader(db, hash, 0)
+	if header == nil {
+		return false
+	}
+	for addr, account := range alloc {
+		if account.Balance != nil && account.Balance.Cmp(maxGenesisSupply) > 0 {
+			dev := DeveloperGenesisBlock(header.GasLimit, addr)
+			return reflect.DeepEqual(dev.Alloc, alloc) && dev.ToBlock().Hash() == hash
+		}
+	}
+	return false
 }
 
 // GenesisAccount is an account in the state of the genesis block.
@@ -372,6 +430,11 @@ func SetupGenesisBlockWithOverride(db qrldb.Database, triedb *triedb.Database, g
 			return genesis.Config, common.Hash512{}, err
 		}
 		return genesis.Config, block.Hash(), nil
+	}
+	if genesis != nil {
+		if err := genesis.validateSupply(); err != nil {
+			return genesis.Config, common.Hash512{}, err
+		}
 	}
 	// The genesis block is present(perhaps in ancient database) while the
 	// state database is not initialized yet. It can happen that the node
@@ -526,6 +589,9 @@ func (g *Genesis) ToBlock() *types.Block {
 // Commit writes the block and state of a genesis specification to the database.
 // The block is committed as the canonical head block.
 func (g *Genesis) Commit(db qrldb.Database, triedb *triedb.Database) (*types.Block, error) {
+	if err := g.validateSupply(); err != nil {
+		return nil, err
+	}
 	block := g.ToBlock()
 	if block.Number().Sign() != 0 {
 		return nil, errors.New("can't commit genesis block with number > 0")
@@ -615,9 +681,10 @@ func DeveloperGenesisBlock(gasLimit uint64, faucet common.Address) *Genesis {
 
 	// Assemble and return the genesis with the precompiles and faucet pre-funded
 	return &Genesis{
-		Config:   &config,
-		GasLimit: gasLimit,
-		BaseFee:  big.NewInt(params.InitialBaseFee),
+		devFaucet: &faucet,
+		Config:    &config,
+		GasLimit:  gasLimit,
+		BaseFee:   big.NewInt(params.InitialBaseFee),
 		Alloc: map[common.Address]GenesisAccount{
 			common.BytesToAddress([]byte{1}): {Balance: big.NewInt(1)}, // DepositRoot
 			common.BytesToAddress([]byte{2}): {Balance: big.NewInt(1)}, // SHA256
