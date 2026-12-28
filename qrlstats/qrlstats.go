@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"net/url"
 	"runtime"
 	"strconv"
 	"strings"
@@ -38,6 +39,7 @@ import (
 	"github.com/theQRL/go-qrl/core"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/event"
+	"github.com/theQRL/go-qrl/internal/pqtls"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/node"
 	"github.com/theQRL/go-qrl/p2p"
@@ -147,16 +149,23 @@ func (w *connWrapper) Close() error {
 }
 
 // parseQRLstatsURL parses the netstats connection url.
-// URL argument should be of the form <nodename:secret@host:port>
+// URL argument should be of the form <nodename:secret@host:port>.
 // If non-erroring, the returned slice contains 3 elements: [nodename, pass, host]
-func parseQRLstatsURL(url string) (parts []string, err error) {
-	err = fmt.Errorf("invalid netstats url: \"%s\", should be nodename:secret@host:port", url)
-
-	hostIndex := strings.LastIndex(url, "@")
-	if hostIndex == -1 || hostIndex == len(url)-1 {
-		return nil, err
+func parseQRLstatsURL(raw string) (parts []string, err error) {
+	hostIndex := strings.LastIndex(raw, "@")
+	if hostIndex == -1 || hostIndex == len(raw)-1 {
+		return nil, errors.New("invalid QRL Stats URL, expected nodename:secret@host:port")
 	}
-	preHost, host := url[:hostIndex], url[hostIndex+1:]
+	preHost, host := raw[:hostIndex], raw[hostIndex+1:]
+	// The login carries a secret. Require WSS even on reconnect.
+	if !strings.Contains(host, "://") {
+		host = "wss://" + host
+	}
+	u, err := url.Parse(host)
+	if err != nil || u.Scheme != "wss" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return nil, errors.New("QRL Stats requires a WSS endpoint")
+	}
+	host = strings.TrimSuffix(u.String(), "/")
 
 	passIndex := strings.LastIndex(preHost, ":")
 	if passIndex == -1 {
@@ -212,6 +221,13 @@ func (s *Service) Stop() error {
 	return nil
 }
 
+func statsDialer() *websocket.Dialer {
+	return &websocket.Dialer{
+		HandshakeTimeout: 5 * time.Second,
+		TLSClientConfig:  pqtls.ClientConfig(),
+	}
+}
+
 // loop keeps trying to connect to the netstats server, reporting chain events
 // until termination.
 func (s *Service) loop(chainHeadCh chan core.ChainHeadEvent, txEventCh chan core.NewTxsEvent) {
@@ -256,14 +272,9 @@ func (s *Service) loop(chainHeadCh chan core.ChainHeadEvent, txEventCh chan core
 		close(quitCh)
 	}()
 
-	// Resolve the URL, defaulting to TLS, but falling back to none too
-	path := fmt.Sprintf("%s/api", s.host)
-	urls := []string{path}
-
-	// url.Parse and url.IsAbs is unsuitable (https://github.com/golang/go/issues/19779)
-	if !strings.Contains(path, "://") {
-		urls = []string{"wss://" + path, "ws://" + path}
-	}
+	dialer := statsDialer()
+	header := make(http.Header)
+	header.Set("origin", "http://localhost")
 
 	errTimer := time.NewTimer(0)
 	defer errTimer.Stop()
@@ -273,27 +284,13 @@ func (s *Service) loop(chainHeadCh chan core.ChainHeadEvent, txEventCh chan core
 		case <-quitCh:
 			return
 		case <-errTimer.C:
-			// Establish a websocket connection to the server on any supported URL
-			var (
-				conn *connWrapper
-				err  error
-			)
-			dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second}
-			header := make(http.Header)
-			header.Set("origin", "http://localhost")
-			for _, url := range urls {
-				c, _, e := dialer.Dial(url, header)
-				err = e
-				if err == nil {
-					conn = newConnectionWrapper(c)
-					break
-				}
-			}
+			c, _, err := dialer.Dial(s.host+"/api", header)
 			if err != nil {
 				log.Warn("Stats server unreachable", "err", err)
 				errTimer.Reset(10 * time.Second)
 				continue
 			}
+			conn := newConnectionWrapper(c)
 			// Authenticate the client with the server
 			if err = s.login(conn); err != nil {
 				log.Warn("Stats login failed", "err", err)

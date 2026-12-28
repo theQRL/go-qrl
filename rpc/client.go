@@ -207,7 +207,10 @@ func DialOptions(ctx context.Context, rawurl string, options ...ClientOption) (*
 	var reconnect reconnectFunc
 	switch u.Scheme {
 	case "http", "https":
-		reconnect = newClientTransportHTTP(rawurl, cfg)
+		reconnect, err = newClientTransportHTTP(u, cfg)
+		if err != nil {
+			return nil, err
+		}
 	case "ws", "wss":
 		rc, err := newClientTransportWS(rawurl, cfg)
 		if err != nil {
@@ -300,6 +303,8 @@ func (c *Client) SupportedModules() (map[string]string, error) {
 // Close closes the client, aborting any in-flight requests.
 func (c *Client) Close() {
 	if c.isHTTP {
+		// Each HTTP RPC client has a private copy of the standard transport.
+		c.writeConn.(*httpConn).client.CloseIdleConnections()
 		return
 	}
 	select {

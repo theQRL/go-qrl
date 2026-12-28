@@ -87,6 +87,11 @@ type Config struct {
 	// relative), then that specific path is enforced. An empty path disables IPC.
 	IPCPath string
 
+	// RPCTLSCert and RPCTLSKey enable post-quantum TLS on all HTTP, WebSocket
+	// and Engine API listeners. Without them only loopback listeners are allowed.
+	RPCTLSCert string `toml:",omitempty"`
+	RPCTLSKey  string `toml:",omitempty"`
+
 	// HTTPHost is the host interface on which to start the HTTP RPC server. If this
 	// field is empty, no HTTP API endpoint will be started.
 	HTTPHost string

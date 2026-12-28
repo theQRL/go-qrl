@@ -17,23 +17,38 @@
 package node
 
 import (
+	"crypto/tls"
+	"fmt"
 	"net"
 	"net/http"
 	"time"
 
+	"github.com/theQRL/go-qrl/internal/pqtls"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/rpc"
 )
 
-// StartHTTPEndpoint starts the HTTP RPC endpoint.
+// StartHTTPEndpoint starts a loopback-only HTTP RPC endpoint.
 func StartHTTPEndpoint(endpoint string, timeouts rpc.HTTPTimeouts, handler http.Handler) (*http.Server, net.Addr, error) {
-	// start the HTTP listener
-	var (
-		listener net.Listener
-		err      error
-	)
-	if listener, err = net.Listen("tcp", endpoint); err != nil {
+	return StartRPCEndpoint(endpoint, timeouts, handler, "", "")
+}
+
+// StartRPCEndpoint serves RPC over post-quantum TLS when a key pair is supplied.
+func StartRPCEndpoint(endpoint string, timeouts rpc.HTTPTimeouts, handler http.Handler, certFile, keyFile string) (*http.Server, net.Addr, error) {
+	tlsConfig, err := pqtls.LoadServer(certFile, keyFile)
+	if err != nil {
 		return nil, nil, err
+	}
+	// start the HTTP listener
+	listener, err := net.Listen("tcp", endpoint)
+	if err != nil {
+		return nil, nil, err
+	}
+	if tlsConfig != nil {
+		listener = tls.NewListener(listener, tlsConfig)
+	} else if !listener.Addr().(*net.TCPAddr).IP.IsLoopback() {
+		listener.Close()
+		return nil, nil, fmt.Errorf("RPC on %s requires --rpc.tlscert and --rpc.tlskey", endpoint)
 	}
 	// make sure timeout values are meaningful
 	CheckTimeouts(&timeouts)

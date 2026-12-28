@@ -475,6 +475,16 @@ var (
 		Value:    qrlconfig.Defaults.EngineMaxReorgDepth,
 		Category: flags.APICategory,
 	}
+	RPCTLSCertFlag = &flags.DirectoryFlag{
+		Name:     "rpc.tlscert",
+		Usage:    "PEM certificate chain for post-quantum TLS on HTTP, WebSocket and Engine RPC (required off loopback)",
+		Category: flags.APICategory,
+	}
+	RPCTLSKeyFlag = &flags.DirectoryFlag{
+		Name:     "rpc.tlskey",
+		Usage:    "PEM ML-DSA-87 private key matching --rpc.tlscert",
+		Category: flags.APICategory,
+	}
 	// Authenticated RPC HTTP settings
 	AuthListenFlag = &cli.StringFlag{
 		Name:     "authrpc.addr",
@@ -503,7 +513,7 @@ var (
 	// Logging and debug settings
 	QRLStatsURLFlag = &cli.StringFlag{
 		Name:     "qrlstats",
-		Usage:    "Reporting URL of a qrlstats service (nodename:secret@host:port)",
+		Usage:    "QRL Stats reporting URL (nodename:secret@host:port, post-quantum WSS only)",
 		Category: flags.MetricsCategory,
 	}
 	NoCompactionFlag = &cli.BoolFlag{
@@ -803,7 +813,7 @@ Please note that --` + MetricsHTTPFlag.Name + ` must be set to start the server.
 	}
 	MetricsInfluxDBEndpointFlag = &cli.StringFlag{
 		Name:     "metrics.influxdb.endpoint",
-		Usage:    "InfluxDB API endpoint to report metrics to",
+		Usage:    "InfluxDB API endpoint (post-quantum HTTPS required off loopback)",
 		Value:    metrics.DefaultConfig.InfluxDBEndpoint,
 		Category: flags.MetricsCategory,
 	}
@@ -1022,6 +1032,13 @@ func setHTTP(ctx *cli.Context, cfg *node.Config) {
 
 	if ctx.IsSet(HTTPPortFlag.Name) {
 		cfg.HTTPPort = ctx.Int(HTTPPortFlag.Name)
+	}
+
+	if ctx.IsSet(RPCTLSCertFlag.Name) {
+		cfg.RPCTLSCert = ctx.String(RPCTLSCertFlag.Name)
+	}
+	if ctx.IsSet(RPCTLSKeyFlag.Name) {
+		cfg.RPCTLSKey = ctx.String(RPCTLSKeyFlag.Name)
 	}
 
 	if ctx.IsSet(AuthListenFlag.Name) {

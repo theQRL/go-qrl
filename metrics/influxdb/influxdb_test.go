@@ -27,7 +27,6 @@ import (
 	"strings"
 	"testing"
 
-	influxdb2 "github.com/influxdata/influxdb-client-go/v2"
 	"github.com/theQRL/go-qrl/metrics"
 	"github.com/theQRL/go-qrl/metrics/internal"
 )
@@ -92,9 +91,10 @@ func TestExampleV2(t *testing.T) {
 		endpoint:  ts.URL,
 		namespace: "goth.",
 	}
-	rep.client = influxdb2.NewClient(rep.endpoint, rep.token)
+	if err := rep.makeClient(); err != nil {
+		t.Fatal(err)
+	}
 	defer rep.client.Close()
-	rep.write = rep.client.WriteAPI(rep.organization, rep.bucket)
 
 	rep.send(978307200)
 
@@ -106,6 +106,58 @@ func TestExampleV2(t *testing.T) {
 	if have != want {
 		t.Errorf("\nhave:\n%v\nwant:\n%v\n", have, want)
 		t.Logf("have vs want:\n%v", findFirstDiffPos(have, want))
+	}
+}
+
+func TestRejectPlaintextRemote(t *testing.T) {
+	for _, endpoint := range []string{"http://metrics.example", "http://127.0.0.1.example", "http://[::]", "http://", "ws://localhost"} {
+		u, err := url.Parse(endpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v1 := reporter{url: *u}
+		if err := v1.makeClient(); err == nil {
+			v1.client.Close()
+			t.Errorf("v1 accepted %q", endpoint)
+		}
+		v2 := v2Reporter{endpoint: endpoint}
+		if err := v2.makeClient(); err == nil {
+			v2.client.Close()
+			t.Errorf("v2 accepted %q", endpoint)
+		}
+	}
+}
+
+func TestInfluxDBRedirects(t *testing.T) {
+	dst := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("redirect followed by a metrics client")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer dst.Close()
+	src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, dst.URL, http.StatusTemporaryRedirect)
+	}))
+	defer src.Close()
+
+	u, _ := url.Parse(src.URL)
+	v1 := reporter{url: *u, username: "user", password: "secret", reg: internal.ExampleMetrics()}
+	if err := v1.makeClient(); err != nil {
+		t.Fatal(err)
+	}
+	defer v1.client.Close()
+	if err := v1.send(978307200); err == nil {
+		t.Error("v1 write accepted a redirect")
+	}
+	if _, _, err := v1.client.Ping(0); err == nil {
+		t.Error("v1 ping accepted a redirect")
+	}
+	v2 := v2Reporter{endpoint: src.URL, token: "secret"}
+	if err := v2.makeClient(); err != nil {
+		t.Fatal(err)
+	}
+	defer v2.client.Close()
+	if err := v2.client.WriteAPIBlocking("org", "bucket").WriteRecord(t.Context(), "metric value=1"); err == nil {
+		t.Error("v2 write accepted a redirect")
 	}
 }
 

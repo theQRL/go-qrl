@@ -35,6 +35,24 @@ import (
 	"github.com/urfave/cli/v2"
 )
 
+func TestRPCTLSFlags(t *testing.T) {
+	set := flag.NewFlagSet("rpc", flag.ContinueOnError)
+	cert, key := *RPCTLSCertFlag, *RPCTLSKeyFlag
+	for _, f := range []cli.Flag{&cert, &key} {
+		if err := f.Apply(set); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := set.Parse([]string{"--rpc.tlscert=server.pem", "--rpc.tlskey=key.pem"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := node.DefaultConfig
+	setHTTP(cli.NewContext(nil, set, nil), &cfg)
+	if cfg.RPCTLSCert != "server.pem" || cfg.RPCTLSKey != "key.pem" {
+		t.Fatal("RPC TLS credentials were not applied independently of --http")
+	}
+}
+
 func TestGraphQLResourceFlags(t *testing.T) {
 	for _, value := range []string{"default", "0", "12"} {
 		t.Run(value, func(t *testing.T) {

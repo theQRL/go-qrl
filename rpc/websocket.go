@@ -30,6 +30,7 @@ import (
 
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/gorilla/websocket"
+	"github.com/theQRL/go-qrl/internal/pqtls"
 	"github.com/theQRL/go-qrl/log"
 )
 
@@ -204,6 +205,13 @@ func DialWebsocket(ctx context.Context, endpoint, origin string) (*Client, error
 }
 
 func newClientTransportWS(endpoint string, cfg *clientConfig) (reconnectFunc, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	if u.Hostname() == "" || (u.Scheme != "wss" && (u.Scheme != "ws" || !pqtls.IsLoopback(u.Hostname()))) {
+		return nil, fmt.Errorf("remote WebSocket RPC requires a wss:// endpoint")
+	}
 	dialer := cfg.wsDialer
 	if dialer == nil {
 		dialer = &websocket.Dialer{
@@ -212,6 +220,16 @@ func newClientTransportWS(endpoint string, cfg *clientConfig) (reconnectFunc, er
 			WriteBufferPool: wsBufferPool,
 			Proxy:           http.ProxyFromEnvironment,
 		}
+	} else {
+		clone := *dialer
+		dialer = &clone
+	}
+	if u.Scheme == "wss" {
+		dialer.TLSClientConfig = pqtls.ConfigureClient(dialer.TLSClientConfig)
+	} else {
+		dialer.Proxy = nil
+		pqtls.PinLocalhost(u)
+		endpoint = u.String()
 	}
 
 	dialURL, header, err := wsClientHeaders(endpoint, "")
