@@ -14,7 +14,6 @@ require (
 	github.com/cockroachdb/pebble v1.1.5
 	github.com/davecgh/go-spew v1.1.1
 	github.com/deckarep/golang-set/v2 v2.6.0
-	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.0.1
 	github.com/dop251/goja v0.0.0-20230605162241-28ee0ee714f3
 	github.com/fatih/color v1.16.0
 	github.com/fsnotify/fsnotify v1.6.0

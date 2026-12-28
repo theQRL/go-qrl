@@ -31,7 +31,6 @@ import (
 	"github.com/theQRL/go-qrl/core/txpool/legacypool"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
-	"github.com/theQRL/go-qrl/crypto"
 	"github.com/theQRL/go-qrl/event"
 	"github.com/theQRL/go-qrl/params"
 	"github.com/theQRL/go-qrl/trie"
@@ -110,10 +109,9 @@ func minerTestGenesisBlock(gasLimit uint64, faucet common.Address) *core.Genesis
 
 	// Assemble and return the genesis with the precompiles and faucet pre-funded
 	return &core.Genesis{
-		Config:    &config,
-		ExtraData: append(append(make([]byte, 32), faucet[:]...), make([]byte, crypto.SignatureLength)...),
-		GasLimit:  gasLimit,
-		BaseFee:   big.NewInt(params.InitialBaseFee),
+		Config:   &config,
+		GasLimit: gasLimit,
+		BaseFee:  big.NewInt(params.InitialBaseFee),
 		Alloc: map[common.Address]core.GenesisAccount{
 			common.BytesToAddress([]byte{1}): {Balance: big.NewInt(1)}, // Deposit
 			common.BytesToAddress([]byte{2}): {Balance: big.NewInt(1)}, // SHA256
