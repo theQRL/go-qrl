@@ -42,6 +42,7 @@ func StartQNRUpdater(chain *core.BlockChain, ln *qnode.LocalNode) {
 	var newHead = make(chan core.ChainHeadEvent, 10)
 	sub := chain.SubscribeChainHeadEvent(newHead)
 
+	ln.Set(currentQNREntry(chain))
 	go func() {
 		defer sub.Unsubscribe()
 		for {

@@ -19,13 +19,16 @@ package qrltest
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/golang-jwt/jwt/v4"
 	"github.com/theQRL/go-qrl/beacon/engine"
 	"github.com/theQRL/go-qrl/common"
+	"github.com/theQRL/go-qrl/internal/pqtls"
 )
 
 // EngineClient is a wrapper around engine-related data.
@@ -36,14 +39,33 @@ type EngineClient struct {
 	http  *http.Client
 }
 
-// NewEngineClient creates a new engine client.
-func NewEngineClient(url, jwtSecret string, chain *Chain) *EngineClient {
+// NewEngineClient requires post-quantum HTTPS except for loopback HTTP.
+func NewEngineClient(endpoint, jwtSecret string, chain *Chain) (*EngineClient, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Hostname() == "" || u.User != nil {
+		return nil, errors.New("invalid Engine API endpoint")
+	}
+	transport := &http.Transport{}
+	switch {
+	case u.Scheme == "https":
+		transport.TLSClientConfig = pqtls.ClientConfig()
+		transport.Proxy = http.ProxyFromEnvironment
+	case u.Scheme == "http" && pqtls.IsLoopback(u.Hostname()):
+		// Keep plaintext JWTs on loopback, without DNS or a proxy.
+		pqtls.PinLocalhost(u)
+	default:
+		return nil, errors.New("Engine API requires HTTPS outside loopback")
+	}
 	return &EngineClient{
-		url:   url,
+		url:   u.String(),
 		jwt:   common.HexToHash(jwtSecret),
 		chain: chain,
-		http:  &http.Client{Timeout: 10 * time.Second},
-	}
+		http: &http.Client{
+			Transport:     transport,
+			CheckRedirect: pqtls.CheckRedirect,
+			Timeout:       10 * time.Second,
+		},
+	}, nil
 }
 
 // token returns the jwt claim token for authorization.
@@ -76,8 +98,11 @@ func (ec *EngineClient) call(method string, params ...any) error {
 	req.Header.Set("content-type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+ec.token())
 
-	_, err = ec.http.Do(req)
-	return err
+	resp, err := ec.http.Do(req)
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
 }
 
 // sendForkchoiceUpdated sends an fcu for the head of the generated chain.

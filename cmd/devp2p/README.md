@@ -124,7 +124,11 @@ with our test chain. The chain files are located in `./cmd/devp2p/internal/qrlte
         --verbosity 5                  \
         --authrpc.jwtsecret jwt.secret
 
-Note that the tests also require access to the engine API.
+The tests also require access to the Engine API. For a remote node, use an
+`https://` URL with TLS 1.3, ML-KEM-1024 and an ML-DSA-87 certificate chain
+trusted by the test machine. HTTP is allowed only on loopback. Supply the
+final endpoint because the client rejects redirects.
+
 The test suite can now be executed using the devp2p tool.
 
     devp2p rlpx qrl-test \

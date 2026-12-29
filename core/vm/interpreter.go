@@ -39,6 +39,11 @@ type ScopeContext struct {
 	Contract *Contract
 }
 
+// ContractCode returns the code of the contract being executed.
+func (ctx *ScopeContext) ContractCode() []byte {
+	return ctx.Contract.Code
+}
+
 // QRVMInterpreter represents a QRVM interpreter
 type QRVMInterpreter struct {
 	qrvm  *QRVM
@@ -110,10 +115,11 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 	}
 
 	var (
-		op          OpCode        // current opcode
-		mem         = NewMemory() // bound memory
-		stack       = newstack()  // local stack
-		callContext = &ScopeContext{
+		op          OpCode     // current opcode
+		jumpTable   *JumpTable = in.table
+		mem                    = NewMemory() // bound memory
+		stack                  = newstack()  // local stack
+		callContext            = &ScopeContext{
 			Memory:   mem,
 			Stack:    stack,
 			Contract: contract,
@@ -135,6 +141,7 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 	// they are returned to the pools
 	defer func() {
 		returnStack(stack)
+		mem.Free()
 	}()
 	contract.Input = input
 
@@ -152,6 +159,7 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 	// The Interpreter main run loop (contextual). This loop runs until either an
 	// explicit STOP or RETURN is executed, an error occurred during the execution
 	// of one of the operations or until the done flag is set by the parent context.
+	_ = jumpTable[0] // nil-check the jumpTable out of the loop
 	for {
 		if debug {
 			// Capture pre-execution values for tracing.
@@ -161,7 +169,7 @@ func (in *QRVMInterpreter) Run(contract *Contract, input []byte, readOnly bool) 
 		// Get the operation from the jump table and validate the stack to ensure there are
 		// enough stack items available to perform the operation.
 		op = contract.GetOp(pc)
-		operation := in.table[op]
+		operation := jumpTable[op]
 		cost = operation.constantGas // For tracing
 		// Validate stack
 		if sLen := stack.len(); sLen < operation.minStack {

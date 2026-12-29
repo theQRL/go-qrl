@@ -114,18 +114,18 @@ func (h *hasher) hashFullNodeChildren(n *fullNode) (collapsed *fullNode, cached 
 	collapsed = n.copy()
 	if h.parallel {
 		var wg sync.WaitGroup
-		wg.Add(16)
 		for i := range 16 {
-			go func(i int) {
-				hasher := newHasher(false)
-				if child := n.Children[i]; child != nil {
+			if child := n.Children[i]; child != nil {
+				wg.Add(1)
+				go func(i int) {
+					hasher := newHasher(false)
 					collapsed.Children[i], cached.Children[i] = hasher.hash(child, false)
-				} else {
-					collapsed.Children[i] = nilValueNode
-				}
-				returnHasherToPool(hasher)
-				wg.Done()
-			}(i)
+					returnHasherToPool(hasher)
+					wg.Done()
+				}(i)
+			} else {
+				collapsed.Children[i] = nilValueNode
+			}
 		}
 		wg.Wait()
 	} else {

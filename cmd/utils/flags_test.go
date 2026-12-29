@@ -35,6 +35,24 @@ import (
 	"github.com/urfave/cli/v2"
 )
 
+func TestRPCTLSFlags(t *testing.T) {
+	set := flag.NewFlagSet("rpc", flag.ContinueOnError)
+	cert, key := *RPCTLSCertFlag, *RPCTLSKeyFlag
+	for _, f := range []cli.Flag{&cert, &key} {
+		if err := f.Apply(set); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := set.Parse([]string{"--rpc.tlscert=server.pem", "--rpc.tlskey=key.pem"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := node.DefaultConfig
+	setHTTP(cli.NewContext(nil, set, nil), &cfg)
+	if cfg.RPCTLSCert != "server.pem" || cfg.RPCTLSKey != "key.pem" {
+		t.Fatal("RPC TLS credentials were not applied independently of --http")
+	}
+}
+
 func TestGraphQLResourceFlags(t *testing.T) {
 	for _, value := range []string{"default", "0", "12"} {
 		t.Run(value, func(t *testing.T) {
@@ -245,6 +263,23 @@ func TestParseStateScheme(t *testing.T) {
 			t.Errorf("test %d: unexpected error: %v", i, err)
 		} else if have != tt.want {
 			t.Errorf("test %d: have scheme %q, want %q", i, have, tt.want)
+		}
+	}
+}
+
+func TestRedactURL(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		in, want string
+	}{
+		{"http://localhost:8545", "http://localhost:8545"},
+		{"https://user:secret@example.com/rpc", "https://user:xxxxx@example.com/rpc"},
+		{"ws://user@example.com", "ws://user@example.com"},
+		{"/path/to/gqrl.ipc", "/path/to/gqrl.ipc"},
+	}
+	for _, tt := range tests {
+		if got := redactURL(tt.in); got != tt.want {
+			t.Errorf("redactURL(%q) = %q, want %q", tt.in, got, tt.want)
 		}
 	}
 }

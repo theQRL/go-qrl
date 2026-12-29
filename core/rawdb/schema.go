@@ -109,8 +109,8 @@ var (
 	skeletonHeaderPrefix  = []byte("S") // skeletonHeaderPrefix + num (uint64 big endian) -> header
 
 	// Path-based storage scheme of merkle patricia trie.
-	trieNodeAccountPrefix = []byte("A") // trieNodeAccountPrefix + hexPath -> trie node
-	trieNodeStoragePrefix = []byte("O") // trieNodeStoragePrefix + accountHash + hexPath -> trie node
+	TrieNodeAccountPrefix = []byte("A") // TrieNodeAccountPrefix + hexPath -> trie node
+	TrieNodeStoragePrefix = []byte("O") // TrieNodeStoragePrefix + accountHash + hexPath -> trie node
 	stateIDPrefix         = []byte("L") // stateIDPrefix + state root -> state id
 
 	PreimagePrefix = []byte("secure-key-")  // PreimagePrefix + hash -> preimage
@@ -251,15 +251,15 @@ func stateIDKey(root common.Hash512) []byte {
 	return append(stateIDPrefix, root.Bytes()...)
 }
 
-// accountTrieNodeKey = trieNodeAccountPrefix + nodePath.
+// accountTrieNodeKey = TrieNodeAccountPrefix + nodePath.
 func accountTrieNodeKey(path []byte) []byte {
-	return append(trieNodeAccountPrefix, path...)
+	return append(TrieNodeAccountPrefix, path...)
 }
 
-// storageTrieNodeKey = trieNodeStoragePrefix + accountHash + nodePath.
+// storageTrieNodeKey = TrieNodeStoragePrefix + accountHash + nodePath.
 func storageTrieNodeKey(accountHash common.Hash512, path []byte) []byte {
-	buf := make([]byte, len(trieNodeStoragePrefix)+common.Hash512Length+len(path))
-	n := copy(buf, trieNodeStoragePrefix)
+	buf := make([]byte, len(TrieNodeStoragePrefix)+common.Hash512Length+len(path))
+	n := copy(buf, TrieNodeStoragePrefix)
 	n += copy(buf[n:], accountHash.Bytes())
 	copy(buf[n:], path)
 	return buf
@@ -280,16 +280,16 @@ func IsLegacyTrieNode(key []byte, val []byte) bool {
 // account trie node in path-based state scheme, and returns the resolved
 // node path if so.
 func ResolveAccountTrieNodeKey(key []byte) (bool, []byte) {
-	if !bytes.HasPrefix(key, trieNodeAccountPrefix) {
+	if !bytes.HasPrefix(key, TrieNodeAccountPrefix) {
 		return false, nil
 	}
 	// The remaining key should only consist a hex node path
 	// whose length is in the range 0 to 128 (128 is excluded
 	// since leaves are always wrapped with shortNode).
-	if len(key) >= len(trieNodeAccountPrefix)+common.Hash512Length*2 {
+	if len(key) >= len(TrieNodeAccountPrefix)+common.Hash512Length*2 {
 		return false, nil
 	}
-	return true, key[len(trieNodeAccountPrefix):]
+	return true, key[len(TrieNodeAccountPrefix):]
 }
 
 // IsAccountTrieNode reports whether a provided database entry is an account
@@ -303,20 +303,20 @@ func IsAccountTrieNode(key []byte) bool {
 // trie node in path-based state scheme, and returns the resolved account hash
 // and node path if so.
 func ResolveStorageTrieNode(key []byte) (bool, common.Hash512, []byte) {
-	if !bytes.HasPrefix(key, trieNodeStoragePrefix) {
+	if !bytes.HasPrefix(key, TrieNodeStoragePrefix) {
 		return false, common.Hash512{}, nil
 	}
 	// The remaining key consists of 2 parts:
 	// - 64 bytes account hash
 	// - hex node path whose length is in the range 0 to 128
-	if len(key) < len(trieNodeStoragePrefix)+common.Hash512Length {
+	if len(key) < len(TrieNodeStoragePrefix)+common.Hash512Length {
 		return false, common.Hash512{}, nil
 	}
-	if len(key) >= len(trieNodeStoragePrefix)+common.Hash512Length+common.Hash512Length*2 {
+	if len(key) >= len(TrieNodeStoragePrefix)+common.Hash512Length+common.Hash512Length*2 {
 		return false, common.Hash512{}, nil
 	}
-	accountHash := common.BytesToHash512(key[len(trieNodeStoragePrefix) : len(trieNodeStoragePrefix)+common.Hash512Length])
-	return true, accountHash, key[len(trieNodeStoragePrefix)+common.Hash512Length:]
+	accountHash := common.BytesToHash512(key[len(TrieNodeStoragePrefix) : len(TrieNodeStoragePrefix)+common.Hash512Length])
+	return true, accountHash, key[len(TrieNodeStoragePrefix)+common.Hash512Length:]
 }
 
 // IsStorageTrieNode reports whether a provided database entry is a storage

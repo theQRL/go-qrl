@@ -182,7 +182,7 @@ func testAccessList(t *testing.T, client *rpc.Client) {
 		From:      testAddr,
 		To:        &common.Address{},
 		Gas:       21000,
-		GasFeeCap: big.NewInt(100000000000),
+		GasFeeCap: big.NewInt(87500000000),
 		Value:     big.NewInt(1),
 	}
 	al, gas, vmErr, err := zc.CreateAccessList(t.Context(), msg)

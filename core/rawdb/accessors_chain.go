@@ -570,6 +570,14 @@ func WriteReceipts(db qrldb.KeyValueWriter, hash common.Hash512, number uint64, 
 	}
 }
 
+// WriteRawReceipts stores all the transaction receipts belonging to a block.
+func WriteRawReceipts(db qrldb.KeyValueWriter, hash common.Hash512, number uint64, receipts rlp.RawValue) {
+	// Store the flattened receipt slice
+	if err := db.Put(blockReceiptsKey(number, hash), receipts); err != nil {
+		log.Crit("Failed to store block receipts", "err", err)
+	}
+}
+
 // DeleteReceipts removes all receipt data associated with a block hash.
 func DeleteReceipts(db qrldb.KeyValueWriter, hash common.Hash512, number uint64) {
 	if err := db.Delete(blockReceiptsKey(number, hash)); err != nil {

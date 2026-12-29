@@ -140,7 +140,3 @@ compile_fuzzer github.com/theQRL/go-qrl/qrl/protocols/snap \
 compile_fuzzer github.com/theQRL/go-qrl/tests/fuzzers/txfetcher \
   Fuzz fuzzTxfetcher \
   $repo/tests/fuzzers/txfetcher/txfetcher_test.go
-
-compile_fuzzer github.com/theQRL/go-qrl/tests/fuzzers/secp256k1 \
-  Fuzz fuzzSecp256k1\
-  $repo/tests/fuzzers/secp256k1/secp_test.go

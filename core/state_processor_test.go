@@ -28,6 +28,7 @@ import (
 	"github.com/theQRL/go-qrl/consensus/beacon"
 	"github.com/theQRL/go-qrl/consensus/misc/eip1559"
 	"github.com/theQRL/go-qrl/core/rawdb"
+	"github.com/theQRL/go-qrl/core/state"
 	"github.com/theQRL/go-qrl/core/types"
 	"github.com/theQRL/go-qrl/core/vm"
 	"github.com/theQRL/go-qrl/crypto/pqcrypto/wallet"
@@ -442,4 +443,44 @@ func GenerateBadBlock(parent *types.Block, engine consensus.Engine, txs types.Tr
 	// Assemble and return the final block for sealing
 	body := &types.Body{Transactions: txs, Withdrawals: []*types.Withdrawal{}}
 	return types.NewBlock(header, body, receipts, trie.NewStackTrie(nil))
+}
+
+// TestEmissionBaseFeeBurn uses the same vector as Qrysm's full and blinded
+// payload tests. Only gas actually charged contributes to the emission pool.
+func TestEmissionBaseFeeBurn(t *testing.T) {
+	db := rawdb.NewMemoryDatabase()
+	defer db.Close()
+	st, err := state.New(types.EmptyRootHash, state.NewDatabase(db), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sender, recipient, proposer := common.Address{1}, common.Address{2}, common.Address{3}
+	initial := big.NewInt(params.Quanta)
+	st.AddBalance(sender, initial)
+	st.SetCode(recipient, []byte{byte(vm.PUSH0), byte(vm.PUSH0), byte(vm.SSTORE)})
+	st.SetState(recipient, common.Hash512{}, common.StorageValue64{1})
+	st.Finalise(false)
+	header := &types.Header{Number: big.NewInt(1), GasLimit: 200_000, BaseFee: big.NewInt(1_000_000_001)}
+	tip := big.NewInt(17)
+	price := new(big.Int).Add(header.BaseFee, tip)
+	// 21,000 intrinsic + 78,796 calldata + 4 pushes + 5,000 storage,
+	// less the 4,800 refund for clearing a nonzero slot.
+	msg := &Message{From: sender, To: &recipient, Value: new(big.Int), GasLimit: header.GasLimit,
+		GasPrice: price, GasFeeCap: price, GasTipCap: tip, Data: make([]byte, 19_699)}
+	env := vm.NewQRVM(NewQRVMBlockContext(header, nil, &proposer), NewQRVMTxContext(msg), st, params.TestChainConfig, vm.Config{})
+	result, err := ApplyMessage(env, msg, new(GasPool).AddGas(header.GasLimit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Err != nil || result.UsedGas != 100_000 || st.GetRefund() != 4800 {
+		t.Fatalf("unexpected execution result %+v, refund %d", result, st.GetRefund())
+	}
+	if got := st.GetBalance(proposer); got.Cmp(big.NewInt(1_700_000)) != 0 {
+		t.Fatalf("proposer tip %v", got)
+	}
+	burned := new(big.Int).Sub(initial, st.GetBalance(sender))
+	burned.Sub(burned, st.GetBalance(proposer))
+	if burned.Cmp(big.NewInt(100_000_000_100_000)) != 0 {
+		t.Fatalf("base fee burn %v", burned)
+	}
 }

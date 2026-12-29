@@ -66,16 +66,12 @@ var (
 		// don't relicense vendored sources
 		"common/bitutil/bitutil",
 		"common/prque/",
-		"crypto/ecies/",
 		"graphql/graphiql.go",
 		"internal/jsre/deps",
 		"log/",
 		"metrics/",
 		"signer/rules/deps",
 		"internal/reexec",
-
-		// skip special licenses
-		"crypto/secp256k1", // Relicensed to BSD-3 via https://github.com/ethereum/go-ethereum/pull/17225
 	}
 
 	// paths with this prefix are licensed as GPL. all other files are LGPL.

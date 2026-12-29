@@ -287,6 +287,12 @@ func (t *jsTracer) CaptureStart(env *vm.QRVM, from common.Address, to common.Add
 		return
 	}
 	t.ctx["gasPrice"] = gasPriceBig
+	coinbase, err := t.toBuf(t.vm, env.Context.Coinbase.Bytes())
+	if err != nil {
+		cancel(err)
+		return
+	}
+	t.ctx["coinbase"] = t.vm.ToValue(coinbase)
 	valueBig, err := t.toBig(t.vm, value.String())
 	if err != nil {
 		cancel(err)

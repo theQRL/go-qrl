@@ -506,8 +506,6 @@ var (
 	big0    = big.NewInt(0)
 	big1    = big.NewInt(1)
 	big7    = big.NewInt(7)
-	big8    = big.NewInt(8)
-	big16   = big.NewInt(16)
 	big32   = big.NewInt(32)
 	big1024 = big.NewInt(1024)
 )
@@ -547,7 +545,7 @@ func (c *bigModExp) RequiredGas(input []byte) uint64 {
 	adjExpLen := new(big.Int)
 	if expLen.Cmp(big32) > 0 {
 		adjExpLen.Sub(expLen, big32)
-		adjExpLen.Mul(big16, adjExpLen)
+		adjExpLen.Lsh(adjExpLen, 4)
 	}
 	adjExpLen.Add(adjExpLen, big.NewInt(int64(msb)))
 	// Calculate the gas cost of the operation
@@ -565,8 +563,8 @@ func (c *bigModExp) RequiredGas(input []byte) uint64 {
 	if gas.Cmp(big32) <= 0 {
 		gas.SetUint64(16)
 	} else {
-		gas = gas.Add(gas, big7)
-		gas = gas.Div(gas, big8)
+		gas.Add(gas, big7)
+		gas.Rsh(gas, 3)
 		gas.Mul(gas, gas)
 		gas.Lsh(gas, 1)
 	}

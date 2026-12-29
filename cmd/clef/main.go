@@ -276,6 +276,8 @@ func init() {
 		utils.IPCDisabledFlag,
 		utils.IPCPathFlag,
 		utils.HTTPEnabledFlag,
+		utils.RPCTLSCertFlag,
+		utils.RPCTLSKeyFlag,
 		rpcPortFlag,
 		signerSecretFlag,
 		customDBFlag,
@@ -757,11 +759,16 @@ func signer(c *cli.Context) error {
 
 		// start http server
 		httpEndpoint := net.JoinHostPort(c.String(utils.HTTPListenAddrFlag.Name), fmt.Sprintf("%d", port))
-		httpServer, addr, err := node.StartHTTPEndpoint(httpEndpoint, rpc.DefaultHTTPTimeouts, handler)
+		certFile, keyFile := c.String(utils.RPCTLSCertFlag.Name), c.String(utils.RPCTLSKeyFlag.Name)
+		httpServer, addr, err := node.StartRPCEndpoint(httpEndpoint, rpc.DefaultHTTPTimeouts, handler, certFile, keyFile)
 		if err != nil {
 			utils.Fatalf("Could not start RPC api: %v", err)
 		}
-		extapiURL = fmt.Sprintf("http://%v/", addr)
+		scheme := "http"
+		if certFile != "" {
+			scheme = "https"
+		}
+		extapiURL = fmt.Sprintf("%s://%v/", scheme, addr)
 		log.Info("HTTP endpoint opened", "url", extapiURL)
 
 		defer func() {

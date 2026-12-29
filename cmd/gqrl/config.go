@@ -204,7 +204,7 @@ func makeFullNode(ctx *cli.Context) *node.Node {
 		if !common.IsHexEncodedHash512(target) {
 			utils.Fatalf("sync target hash is not a valid hex hash: %s", target)
 		}
-		utils.RegisterFullSyncTester(stack, qrl, common.HexToHash512(target))
+		utils.RegisterFullSyncTester(stack, qrl, common.HexToHash512(target), ctx.Bool(utils.ExitWhenSyncedFlag.Name))
 	}
 
 	// Start the dev mode if requested, or launch the engine API for

@@ -27,10 +27,13 @@ import (
 	"math"
 	"mime"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/theQRL/go-qrl/internal/pqtls"
 )
 
 const (
@@ -121,28 +124,53 @@ var DefaultHTTPTimeouts = HTTPTimeouts{
 	IdleTimeout:       120 * time.Second,
 }
 
-func newClientTransportHTTP(endpoint string, cfg *clientConfig) reconnectFunc {
+func newClientTransportHTTP(endpoint *url.URL, cfg *clientConfig) (reconnectFunc, error) {
+	if endpoint.Hostname() == "" || (endpoint.Scheme == "http" && !pqtls.IsLoopback(endpoint.Hostname())) {
+		return nil, errors.New("remote HTTP RPC requires an https:// endpoint")
+	}
+	if endpoint.Scheme == "http" {
+		pqtls.PinLocalhost(endpoint)
+	}
 	headers := make(http.Header, 2+len(cfg.httpHeaders))
 	headers.Set("accept", contentType)
 	headers.Set("content-type", contentType)
 	maps.Copy(headers, cfg.httpHeaders)
 
-	client := cfg.httpClient
-	if client == nil {
-		client = new(http.Client)
+	var client http.Client
+	if cfg.httpClient != nil {
+		client = *cfg.httpClient
+	}
+	client.CheckRedirect = pqtls.CheckRedirect
+	if client.Transport == nil {
+		client.Transport = http.DefaultTransport
+	}
+	if transport, ok := client.Transport.(*http.Transport); ok && transport != nil {
+		tr := transport.Clone()
+		if endpoint.Scheme == "https" {
+			// A custom TLS dialer would bypass TLSClientConfig.
+			if tr.DialTLSContext != nil || tr.DialTLS != nil {
+				return nil, errors.New("custom TLS dialers are unsupported for HTTPS RPC")
+			}
+			tr.TLSClientConfig = pqtls.ConfigureClient(tr.TLSClientConfig)
+		} else {
+			tr.Proxy = nil
+		}
+		client.Transport = tr
+	} else if endpoint.Scheme == "https" {
+		return nil, errors.New("HTTPS RPC requires an *http.Transport to enforce post-quantum TLS")
 	}
 
 	hc := &httpConn{
-		client:  client,
+		client:  &client,
 		headers: headers,
-		url:     endpoint,
+		url:     endpoint.String(),
 		auth:    cfg.httpAuth,
 		closeCh: make(chan any),
 	}
 
 	return func(ctx context.Context) (ServerCodec, error) {
 		return hc, nil
-	}
+	}, nil
 }
 
 // cleanlyCloseBody avoids sending unnecessary RST_STREAM and PING frames by

@@ -18,6 +18,7 @@ package qrl
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/theQRL/go-qrl/common"
@@ -75,7 +76,7 @@ func (ps *peerSet) registerSnapExtension(peer *snap.Peer) error {
 	// Reject the peer if it advertises `snap` without `qrl` as `snap` is only a
 	// satellite protocol meaningful with the chain selection of `qrl`
 	if !peer.RunningCap(qrl.ProtocolName, qrl.ProtocolVersions) {
-		return errSnapWithoutQRL
+		return fmt.Errorf("%w: have %v", errSnapWithoutQRL, peer.Caps())
 	}
 	// Ensure nobody can double connect
 	ps.lock.Lock()

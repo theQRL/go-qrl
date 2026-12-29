@@ -491,8 +491,9 @@ func newTestBackendMaxBlocks(blocks int, gen func(int, *core.BlockGen)) *testBac
 		config                  = params.MainnetChainConfig
 		engine consensus.Engine = beacon.NewFaker()
 	)
-	// Use a massive balance to sustain max-size blocks with rising EIP-1559 base fees.
-	balance := new(big.Int).Exp(big.NewInt(10), big.NewInt(76), nil)
+	// Use a large balance, within the genesis supply limit, to sustain max-size
+	// blocks with rising EIP-1559 base fees.
+	balance := new(big.Int).Mul(big.NewInt(100_000_000), big.NewInt(params.Quanta))
 	gspec := &core.Genesis{
 		Config:   config,
 		GasLimit: params.MaxGasLimit,

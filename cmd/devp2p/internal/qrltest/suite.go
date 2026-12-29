@@ -46,7 +46,10 @@ func NewSuite(dest *qnode.Node, chainDir, engineURL, jwt string) (*Suite, error)
 	if err != nil {
 		return nil, err
 	}
-	engine := NewEngineClient(engineURL, jwt, chain)
+	engine, err := NewEngineClient(engineURL, jwt, chain)
+	if err != nil {
+		return nil, err
+	}
 
 	return &Suite{
 		Dest:   dest,

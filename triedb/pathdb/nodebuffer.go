@@ -199,6 +199,19 @@ func (b *nodebuffer) setSize(size int, db qrldb.KeyValueStore, freezer *rawdb.Re
 	return b.flush(db, freezer, clean, id, false)
 }
 
+// allocBatch returns a database batch with pre-allocated buffer.
+func (b *nodebuffer) allocBatch(db qrldb.KeyValueStore) qrldb.Batch {
+	var metasize int
+	for owner, nodes := range b.nodes {
+		if owner == (common.Hash512{}) {
+			metasize += len(nodes) * len(rawdb.TrieNodeAccountPrefix) // database key prefix
+		} else {
+			metasize += len(nodes) * (len(rawdb.TrieNodeStoragePrefix) + common.Hash512Length) // database key prefix + owner
+		}
+	}
+	return db.NewBatchWithSize((metasize + int(b.size)) * 11 / 10) // extra 10% for potential pebble internal stuff
+}
+
 // flush persists the in-memory dirty trie node into the disk if the configured
 // memory threshold is reached. Note, all data must be written atomically.
 func (b *nodebuffer) flush(db qrldb.KeyValueStore, freezer *rawdb.ResettableFreezer, clean *fastcache.Cache, id uint64, force bool) error {
@@ -212,7 +225,7 @@ func (b *nodebuffer) flush(db qrldb.KeyValueStore, freezer *rawdb.ResettableFree
 	}
 	var (
 		start = time.Now()
-		batch = db.NewBatchWithSize(int(b.size))
+		batch = b.allocBatch(db)
 	)
 	// Explicitly sync the state freezer to ensure all written data is persisted to disk
 	// before updating the key-value store.

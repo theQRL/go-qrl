@@ -2,10 +2,12 @@ package influxdb
 
 import (
 	"fmt"
+	"net/http"
 	uurl "net/url"
 	"time"
 
 	client "github.com/influxdata/influxdb1-client/v2"
+	"github.com/theQRL/go-qrl/internal/pqtls"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/metrics"
 )
@@ -87,11 +89,23 @@ func InfluxDBWithTagsOnce(r metrics.Registry, url, database, username, password,
 }
 
 func (r *reporter) makeClient() (err error) {
+	if err := validateEndpoint(&r.url); err != nil {
+		return err
+	}
 	r.client, err = client.NewHTTPClient(client.HTTPConfig{
-		Addr:     r.url.String(),
-		Username: r.username,
-		Password: r.password,
-		Timeout:  10 * time.Second,
+		Addr:      r.url.String(),
+		Username:  r.username,
+		Password:  r.password,
+		Timeout:   10 * time.Second,
+		TLSConfig: pqtls.ClientConfig(),
+		// The v1 SDK builds its own http.Client without exposing CheckRedirect.
+		// Its transport calls Proxy before dialing, including on redirects.
+		Proxy: func(req *http.Request) (*uurl.URL, error) {
+			if req.Response != nil {
+				return nil, pqtls.CheckRedirect(req, nil)
+			}
+			return nil, nil
+		},
 	})
 
 	return

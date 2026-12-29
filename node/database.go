@@ -49,7 +49,7 @@ func openDatabase(o openOptions) (qrldb.Database, error) {
 		return nil, err
 	}
 	if len(o.AncientsDirectory) == 0 {
-		return kvdb, nil
+		return rawdb.NewDatabase(kvdb), nil
 	}
 	frdb, err := rawdb.NewDatabaseWithFreezer(kvdb, o.AncientsDirectory, o.Namespace, o.ReadOnly)
 	if err != nil {
@@ -65,7 +65,7 @@ func openDatabase(o openOptions) (qrldb.Database, error) {
 //	                   +----------------------------------------
 //	db is non-existent |  pebble default  |  specified type
 //	db is existent     |  from db         |  specified type (if compatible)
-func openKeyValueDatabase(o openOptions) (qrldb.Database, error) {
+func openKeyValueDatabase(o openOptions) (qrldb.KeyValueStore, error) {
 	// Reject any unsupported database type
 	if len(o.Type) != 0 && o.Type != rawdb.DBLeveldb && o.Type != rawdb.DBPebble {
 		return nil, fmt.Errorf("unknown db.engine %v", o.Type)
@@ -91,21 +91,21 @@ func openKeyValueDatabase(o openOptions) (qrldb.Database, error) {
 
 // newLevelDBDatabase creates a persistent key-value database without a freezer
 // moving immutable chain segments into cold storage.
-func newLevelDBDatabase(file string, cache int, handles int, namespace string, readonly bool) (qrldb.Database, error) {
+func newLevelDBDatabase(file string, cache int, handles int, namespace string, readonly bool) (qrldb.KeyValueStore, error) {
 	db, err := leveldb.New(file, cache, handles, namespace, readonly)
 	if err != nil {
 		return nil, err
 	}
 	log.Info("Using LevelDB as the backing database")
-	return rawdb.NewDatabase(db), nil
+	return db, nil
 }
 
 // newPebbleDBDatabase creates a persistent key-value database without a freezer
 // moving immutable chain segments into cold storage.
-func newPebbleDBDatabase(file string, cache int, handles int, namespace string, readonly bool) (qrldb.Database, error) {
+func newPebbleDBDatabase(file string, cache int, handles int, namespace string, readonly bool) (qrldb.KeyValueStore, error) {
 	db, err := pebble.New(file, cache, handles, namespace, readonly)
 	if err != nil {
 		return nil, err
 	}
-	return rawdb.NewDatabase(db), nil
+	return db, nil
 }

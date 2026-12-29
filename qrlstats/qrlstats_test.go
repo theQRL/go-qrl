@@ -17,8 +17,16 @@
 package qrlstats
 
 import (
+	"crypto/tls"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/gorilla/websocket"
+	"github.com/theQRL/go-qrl/internal/pqtls"
+	"github.com/theQRL/go-qrl/internal/pqtls/testcert"
 )
 
 func TestParseQRLstatsURL(t *testing.T) {
@@ -27,32 +35,40 @@ func TestParseQRLstatsURL(t *testing.T) {
 		node, pass, host string
 	}{
 		{
-			url:  `"debug meowsbits":mypass@ws://mordor.dash.fault.dev:3000`,
-			node: "debug meowsbits", pass: "mypass", host: "ws://mordor.dash.fault.dev:3000",
+			url:  "node:pass@stats.example:443",
+			node: "node", pass: "pass", host: "wss://stats.example:443",
 		},
 		{
-			url:  `"debug @meowsbits":mypass@ws://mordor.dash.fault.dev:3000`,
-			node: "debug @meowsbits", pass: "mypass", host: "ws://mordor.dash.fault.dev:3000",
+			url:  "node:pass@wss://[::1]:8443/report/",
+			node: "node", pass: "pass", host: "wss://[::1]:8443/report",
 		},
 		{
-			url:  `"debug: @meowsbits":mypass@ws://mordor.dash.fault.dev:3000`,
-			node: "debug: @meowsbits", pass: "mypass", host: "ws://mordor.dash.fault.dev:3000",
+			url:  `"debug meowsbits":mypass@wss://mordor.dash.fault.dev:3000`,
+			node: "debug meowsbits", pass: "mypass", host: "wss://mordor.dash.fault.dev:3000",
 		},
 		{
-			url:  `name:@ws://mordor.dash.fault.dev:3000`,
-			node: "name", pass: "", host: "ws://mordor.dash.fault.dev:3000",
+			url:  `"debug @meowsbits":mypass@wss://mordor.dash.fault.dev:3000`,
+			node: "debug @meowsbits", pass: "mypass", host: "wss://mordor.dash.fault.dev:3000",
 		},
 		{
-			url:  `name@ws://mordor.dash.fault.dev:3000`,
-			node: "name", pass: "", host: "ws://mordor.dash.fault.dev:3000",
+			url:  `"debug: @meowsbits":mypass@wss://mordor.dash.fault.dev:3000`,
+			node: "debug: @meowsbits", pass: "mypass", host: "wss://mordor.dash.fault.dev:3000",
 		},
 		{
-			url:  `:mypass@ws://mordor.dash.fault.dev:3000`,
-			node: "", pass: "mypass", host: "ws://mordor.dash.fault.dev:3000",
+			url:  `name:@wss://mordor.dash.fault.dev:3000`,
+			node: "name", pass: "", host: "wss://mordor.dash.fault.dev:3000",
 		},
 		{
-			url:  `:@ws://mordor.dash.fault.dev:3000`,
-			node: "", pass: "", host: "ws://mordor.dash.fault.dev:3000",
+			url:  `name@wss://mordor.dash.fault.dev:3000`,
+			node: "name", pass: "", host: "wss://mordor.dash.fault.dev:3000",
+		},
+		{
+			url:  `:mypass@wss://mordor.dash.fault.dev:3000`,
+			node: "", pass: "mypass", host: "wss://mordor.dash.fault.dev:3000",
+		},
+		{
+			url:  `:@wss://mordor.dash.fault.dev:3000`,
+			node: "", pass: "", host: "wss://mordor.dash.fault.dev:3000",
 		},
 	}
 
@@ -79,4 +95,50 @@ func TestParseQRLstatsURL(t *testing.T) {
 			t.Errorf("case=%d mismatch host value, got: %v ,want: %v", i, host, c.host)
 		}
 	}
+}
+
+func TestRejectInsecureQRLStatsURLs(t *testing.T) {
+	for _, host := range []string{"ws://localhost", "ws://stats.example", "https://stats.example", "wss://", "wss://:443", "bad host"} {
+		if _, err := parseQRLstatsURL("node:secret@" + host); err == nil {
+			t.Errorf("accepted %q", host)
+		} else if strings.Contains(err.Error(), "secret") {
+			t.Error("parse error exposed the reporting secret")
+		}
+	}
+}
+
+func TestStatsWSS(t *testing.T) {
+	cert, key, client := testcert.New(t)
+	cfg, err := pqtls.LoadServer(cert, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil || r.TLS.CurveID != tls.MLKEM1024 {
+			t.Error("missing ML-KEM-1024")
+			return
+		}
+		var upgrader websocket.Upgrader
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		conn.Close()
+	}))
+	srv.TLS = cfg
+	srv.StartTLS()
+	defer srv.Close()
+
+	parts, err := parseQRLstatsURL("node:secret@" + srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dialer := statsDialer()
+	dialer.TLSClientConfig.RootCAs = client.RootCAs
+	conn, _, err := dialer.Dial(parts[2]+"/api", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
 }

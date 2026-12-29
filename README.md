@@ -11,7 +11,7 @@ Official Golang execution layer implementation of the QRL protocol.
 
 For prerequisites and detailed build instructions please read the [Installation Instructions](https://test-zond.theqrl.org/install).
 
-Building `gqrl` requires both a Go (version 1.26.12 or later) and a C compiler. You can install
+Building `gqrl` requires both a Go (version 1.27.5 or later) and a C compiler. You can install
 them using your favourite package manager. Once the dependencies are installed, run
 
 ```shell
@@ -116,9 +116,9 @@ above command does.  It will also create a persistent volume in your home direct
 saving your blockchain as well as map the default ports. There is also an `alpine` tag
 available for a slim version of the image.
 
-Do not forget `--http.addr 0.0.0.0`, if you want to access RPC from other containers
-and/or hosts. By default, `gqrl` binds to the local interface and RPC endpoints are not
-accessible from the outside.
+By default, `gqrl` binds RPC to loopback. To serve other containers or hosts,
+mount your certificate and key read-only and configure TLS before binding
+to a network interface. Restrict the published port to trusted clients.
 
 ### Programmatically interfacing `gqrl` nodes
 
@@ -147,6 +147,8 @@ JSON-RPC API options:
   * `--ws.port` WS-RPC server listening port (default: `8546`)
   * `--ws.api` APIs offered over the WS-RPC interface (default: `net,qrl,web3`)
   * `--ws.origins` Origins from which to accept WebSocket requests
+  * `--rpc.tlscert` PEM certificate chain for HTTPS, WSS and Engine RPC
+  * `--rpc.tlskey` Matching ML-DSA-87 private key in PKCS#8 PEM format
   * `--ipcdisable` Disable the IPC-RPC server
   * `--ipcpath` Filename for IPC socket/pipe within the datadir (explicit paths escape it)
 
@@ -154,6 +156,43 @@ You'll need to use your own programming environments' capabilities (libraries, t
 connect via HTTP, WS or IPC to a `gqrl` node configured with the above flags and you'll
 need to speak [JSON-RPC](https://www.jsonrpc.org/specification) on all transports. You
 can reuse the same connection for multiple requests!
+
+#### Local and remote RPC
+
+Qrysm uses local IPC by default. On Linux the mainnet socket is
+`~/.qrl/execution/gqrl.ipc`. Pass the actual socket path to Qrysm with
+`--execution-endpoint` for other networks or custom data directories.
+Restrict access to trusted processes because IPC grants access to all RPC
+modules, including Engine, without a JWT.
+
+Plain HTTP and WS are limited to loopback. Providing both TLS flags enables
+TLS for **every** HTTP, WebSocket and Engine listener on that node, including
+loopback. Clef accepts the same flags for its HTTP listener. A remote Engine
+configuration could use the following options on a private network.
+
+```sh
+gqrl --authrpc.addr=10.0.0.5 --authrpc.vhosts=engine.example.org \
+     --authrpc.jwtsecret=/etc/qrl/jwt.hex \
+     --rpc.tlscert=/etc/qrl/engine-chain.pem --rpc.tlskey=/etc/qrl/engine-key.pem
+```
+
+Use `--execution-endpoint=https://engine.example.org:8551` in Qrysm with
+`--jwt-secret` pointing to the same secret and `--execution-tls-ca` pointing to
+the trusted CA file. TLS authenticates the server. Engine RPC still checks
+the client's JWT. Restrict access to the private key and JWT secret.
+
+Both peers must support TLS 1.3 with standalone ML-KEM-1024. Use an
+ML-DSA-87 certificate with the endpoint's DNS name or IP in its subject
+alternative names. Supply the leaf first, followed by its intermediates.
+Clients require ML-DSA-87 keys and signatures throughout the verified chain,
+including the trust anchor. Install that root in the client's trust store.
+Go negotiates the TLS 1.3 cipher suite, which may include AES-128-GCM.
+
+The same TLS requirements apply to outbound RPC, including `--signer` and
+`--remotedb`, and to remote InfluxDB reporting. Use the final endpoint URL
+because these clients reject redirects. QRL Stats always uses WSS, even
+on loopback. Services using classical certificates must migrate before
+these clients can connect.
 
 **Note: Please understand the security implications of opening up an HTTP/WS based
 transport before doing so! Hackers on the internet are actively trying to subvert

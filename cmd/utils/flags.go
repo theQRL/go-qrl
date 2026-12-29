@@ -19,11 +19,13 @@ package utils
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	godebug "runtime/debug"
@@ -193,8 +195,7 @@ var (
 		Value: 0,
 	}
 
-	defaultSyncMode = qrlconfig.Defaults.SyncMode
-	SnapshotFlag    = &cli.BoolFlag{
+	SnapshotFlag = &cli.BoolFlag{
 		Name:     "snapshot",
 		Usage:    `Enables snapshot-database mode (default = enable)`,
 		Value:    true,
@@ -216,10 +217,15 @@ var (
 		Value:    2048,
 		Category: flags.QRLCategory,
 	}
-	SyncModeFlag = &flags.TextMarshalerFlag{
+	OverrideGenesisFlag = &cli.StringFlag{
+		Name:     "override.genesis",
+		Usage:    "Load genesis block and configuration from file at this path",
+		Category: flags.QRLCategory,
+	}
+	SyncModeFlag = &cli.StringFlag{
 		Name:     "syncmode",
 		Usage:    `Blockchain sync mode ("snap" or "full")`,
-		Value:    &defaultSyncMode,
+		Value:    qrlconfig.Defaults.SyncMode.String(),
 		Category: flags.StateCategory,
 	}
 	GCModeFlag = &cli.StringFlag{
@@ -469,6 +475,16 @@ var (
 		Value:    qrlconfig.Defaults.EngineMaxReorgDepth,
 		Category: flags.APICategory,
 	}
+	RPCTLSCertFlag = &flags.DirectoryFlag{
+		Name:     "rpc.tlscert",
+		Usage:    "PEM certificate chain for post-quantum TLS on HTTP, WebSocket and Engine RPC (required off loopback)",
+		Category: flags.APICategory,
+	}
+	RPCTLSKeyFlag = &flags.DirectoryFlag{
+		Name:     "rpc.tlskey",
+		Usage:    "PEM ML-DSA-87 private key matching --rpc.tlscert",
+		Category: flags.APICategory,
+	}
 	// Authenticated RPC HTTP settings
 	AuthListenFlag = &cli.StringFlag{
 		Name:     "authrpc.addr",
@@ -497,7 +513,7 @@ var (
 	// Logging and debug settings
 	QRLStatsURLFlag = &cli.StringFlag{
 		Name:     "qrlstats",
-		Usage:    "Reporting URL of a qrlstats service (nodename:secret@host:port)",
+		Usage:    "QRL Stats reporting URL (nodename:secret@host:port, post-quantum WSS only)",
 		Category: flags.MetricsCategory,
 	}
 	NoCompactionFlag = &cli.BoolFlag{
@@ -797,7 +813,7 @@ Please note that --` + MetricsHTTPFlag.Name + ` must be set to start the server.
 	}
 	MetricsInfluxDBEndpointFlag = &cli.StringFlag{
 		Name:     "metrics.influxdb.endpoint",
-		Usage:    "InfluxDB API endpoint to report metrics to",
+		Usage:    "InfluxDB API endpoint (post-quantum HTTPS required off loopback)",
 		Value:    metrics.DefaultConfig.InfluxDBEndpoint,
 		Category: flags.MetricsCategory,
 	}
@@ -1016,6 +1032,13 @@ func setHTTP(ctx *cli.Context, cfg *node.Config) {
 
 	if ctx.IsSet(HTTPPortFlag.Name) {
 		cfg.HTTPPort = ctx.Int(HTTPPortFlag.Name)
+	}
+
+	if ctx.IsSet(RPCTLSCertFlag.Name) {
+		cfg.RPCTLSCert = ctx.String(RPCTLSCertFlag.Name)
+	}
+	if ctx.IsSet(RPCTLSKeyFlag.Name) {
+		cfg.RPCTLSKey = ctx.String(RPCTLSKeyFlag.Name)
 	}
 
 	if ctx.IsSet(AuthListenFlag.Name) {
@@ -1416,7 +1439,7 @@ func CheckExclusive(ctx *cli.Context, args ...any) {
 // SetQRLConfig applies qrl-related command line flags to the config.
 func SetQRLConfig(ctx *cli.Context, stack *node.Node, cfg *qrlconfig.Config) {
 	// Avoid conflicting network flags
-	CheckExclusive(ctx, MainnetFlag, DeveloperFlag, BetaNetFlag, TestnetFlag)
+	CheckExclusive(ctx, MainnetFlag, DeveloperFlag, BetaNetFlag, TestnetFlag, OverrideGenesisFlag)
 	CheckExclusive(ctx, DeveloperFlag, ExternalSignerFlag) // Can't use both ephemeral unlocked and external signer
 
 	// Set configurations from CLI flags
@@ -1447,7 +1470,9 @@ func SetQRLConfig(ctx *cli.Context, stack *node.Node, cfg *qrlconfig.Config) {
 	godebug.SetGCPercent(int(gogc))
 
 	if ctx.IsSet(SyncModeFlag.Name) {
-		cfg.SyncMode = *flags.GlobalTextMarshaler(ctx, SyncModeFlag.Name).(*downloader.SyncMode)
+		if err = cfg.SyncMode.UnmarshalText([]byte(ctx.String(SyncModeFlag.Name))); err != nil {
+			Fatalf("invalid --syncmode flag: %v", err)
+		}
 	}
 	if ctx.IsSet(NetworkIdFlag.Name) {
 		cfg.NetworkId = ctx.Uint64(NetworkIdFlag.Name)
@@ -1651,6 +1676,18 @@ func SetQRLConfig(ctx *cli.Context, stack *node.Node, cfg *qrlconfig.Config) {
 		if !ctx.IsSet(MinerGasPriceFlag.Name) {
 			cfg.Miner.GasPrice = big.NewInt(1)
 		}
+	case ctx.String(OverrideGenesisFlag.Name) != "":
+		f, err := os.Open(ctx.String(OverrideGenesisFlag.Name))
+		if err != nil {
+			Fatalf("Failed to read genesis file: %v", err)
+		}
+		defer f.Close()
+
+		genesis := new(core.Genesis)
+		if err := json.NewDecoder(f).Decode(genesis); err != nil {
+			Fatalf("Invalid genesis file: %v", err)
+		}
+		cfg.Genesis = genesis
 	default:
 		if cfg.NetworkId == 1 {
 			SetDNSDiscoveryDefaults(cfg, params.MainnetGenesisHash)
@@ -1714,9 +1751,9 @@ func RegisterFilterAPI(stack *node.Node, backend qrlapi.Backend, qrlcfg *qrlconf
 }
 
 // RegisterFullSyncTester adds the full-sync tester service into node.
-func RegisterFullSyncTester(stack *node.Node, qrl *qrl.QRL, target common.Hash512) {
-	catalyst.RegisterFullSyncTester(stack, qrl, target)
-	log.Info("Registered full-sync tester", "hash", target)
+func RegisterFullSyncTester(stack *node.Node, qrl *qrl.QRL, target common.Hash512, exitWhenSynced bool) {
+	catalyst.RegisterFullSyncTester(stack, qrl, target, exitWhenSynced)
+	log.Info("Registered full-sync tester", "hash", target, "exitWhenSynced", exitWhenSynced)
 }
 
 // SetupMetrics configures the metrics system.
@@ -1795,7 +1832,7 @@ func MakeChainDatabase(ctx *cli.Context, stack *node.Node, readonly bool) qrldb.
 	)
 	switch {
 	case ctx.IsSet(RemoteDBFlag.Name):
-		log.Info("Using remote db", "url", ctx.String(RemoteDBFlag.Name), "headers", len(ctx.StringSlice(HttpHeaderFlag.Name)))
+		log.Info("Using remote db", "url", redactURL(ctx.String(RemoteDBFlag.Name)), "headers", len(ctx.StringSlice(HttpHeaderFlag.Name)))
 		client, err := DialRPCWithHeaders(ctx.String(RemoteDBFlag.Name), ctx.StringSlice(HttpHeaderFlag.Name))
 		if err != nil {
 			break
@@ -1830,6 +1867,15 @@ func IsNetworkPreset(ctx *cli.Context) bool {
 		}
 	}
 	return false
+}
+
+// redactURL replaces the password in a URL, if any, so that it can be logged.
+func redactURL(rawurl string) string {
+	u, err := url.Parse(rawurl)
+	if err != nil {
+		return rawurl
+	}
+	return u.Redacted()
 }
 
 func DialRPCWithHeaders(endpoint string, headers []string) (*rpc.Client, error) {

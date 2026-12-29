@@ -19,6 +19,7 @@ package node
 import (
 	"compress/gzip"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -32,6 +33,7 @@ import (
 	"time"
 
 	"github.com/rs/cors"
+	"github.com/theQRL/go-qrl/internal/pqtls"
 	"github.com/theQRL/go-qrl/log"
 	"github.com/theQRL/go-qrl/rpc"
 )
@@ -67,9 +69,10 @@ type rpcHandler struct {
 }
 
 type httpServer struct {
-	log      log.Logger
-	timeouts rpc.HTTPTimeouts
-	mux      http.ServeMux // registered handlers go here
+	log       log.Logger
+	timeouts  rpc.HTTPTimeouts
+	tlsConfig *tls.Config
+	mux       http.ServeMux // registered handlers go here
 
 	mu       sync.Mutex
 	server   *http.Server
@@ -99,9 +102,15 @@ const (
 	shutdownTimeout = 5 * time.Second
 )
 
-func newHTTPServer(log log.Logger, timeouts rpc.HTTPTimeouts) *httpServer {
-	h := &httpServer{log: log, timeouts: timeouts, handlerNames: make(map[string]string)}
-	return h
+func newHTTPServer(log log.Logger, timeouts rpc.HTTPTimeouts, tlsConfig *tls.Config) *httpServer {
+	return &httpServer{log: log, timeouts: timeouts, tlsConfig: tlsConfig, handlerNames: make(map[string]string)}
+}
+
+func (h *httpServer) urlPrefix(protocol string) string {
+	if h.tlsConfig != nil {
+		return protocol + "s://"
+	}
+	return protocol + "://"
 }
 
 // setListenAddr configures the listening address of the server.
@@ -112,6 +121,9 @@ func (h *httpServer) setListenAddr(host string, port int) error {
 
 	if h.listener != nil && (host != h.host || port != h.port) {
 		return fmt.Errorf("HTTP server already running on %s", h.endpoint)
+	}
+	if h.tlsConfig == nil && !pqtls.IsLoopback(host) {
+		return fmt.Errorf("RPC listener on %q requires --rpc.tlscert and --rpc.tlskey", host)
 	}
 
 	h.host, h.port = host, port
@@ -143,7 +155,11 @@ func (h *httpServer) start() error {
 	h.server = &http.Server{Handler: h}
 	h.server.Protocols = new(http.Protocols)
 	h.server.Protocols.SetHTTP1(true)
-	if !h.disableHTTP2 {
+	if h.tlsConfig != nil {
+		// net/http configures ALPN per listener. Keep the node's shared policy immutable.
+		h.server.TLSConfig = h.tlsConfig.Clone()
+		h.server.Protocols.SetHTTP2(!h.disableHTTP2)
+	} else if !h.disableHTTP2 {
 		h.server.Protocols.SetUnencryptedHTTP2(true)
 	}
 	if h.timeouts != (rpc.HTTPTimeouts{}) {
@@ -156,6 +172,11 @@ func (h *httpServer) start() error {
 
 	// Start the server.
 	listener, err := net.Listen("tcp", h.endpoint)
+	// Even a configured localhost name must actually bind to loopback.
+	if err == nil && h.tlsConfig == nil && !listener.Addr().(*net.TCPAddr).IP.IsLoopback() {
+		listener.Close()
+		err = fmt.Errorf("refusing plaintext RPC outside loopback on %s", h.endpoint)
+	}
 	if err != nil {
 		// If the server fails to start, we need to clear out the RPC and WS
 		// configuration so they can be configured another time.
@@ -164,10 +185,14 @@ func (h *httpServer) start() error {
 		return err
 	}
 	h.listener = listener
-	go h.server.Serve(listener)
+	if h.tlsConfig != nil {
+		go h.server.ServeTLS(listener, "", "")
+	} else {
+		go h.server.Serve(listener)
+	}
 
 	if h.wsAllowed() {
-		url := fmt.Sprintf("ws://%v", listener.Addr())
+		url := h.urlPrefix("ws") + listener.Addr().String()
 		if h.wsConfig.prefix != "" {
 			url += h.wsConfig.prefix
 		}
@@ -179,7 +204,7 @@ func (h *httpServer) start() error {
 	}
 	// Log http endpoint.
 	h.log.Info("HTTP server started",
-		"endpoint", listener.Addr(), "auth", h.httpConfig.jwtSecret != nil,
+		"endpoint", h.urlPrefix("http")+listener.Addr().String(), "auth", h.httpConfig.jwtSecret != nil,
 		"prefix", h.httpConfig.prefix,
 		"cors", strings.Join(h.httpConfig.CorsAllowedOrigins, ","),
 		"vhosts", strings.Join(h.httpConfig.Vhosts, ","),
@@ -195,7 +220,7 @@ func (h *httpServer) start() error {
 	for _, path := range paths {
 		name := h.handlerNames[path]
 		if !logged[name] {
-			log.Info(name+" enabled", "url", "http://"+listener.Addr().String()+path)
+			log.Info(name+" enabled", "url", h.urlPrefix("http")+listener.Addr().String()+path)
 			logged[name] = true
 		}
 	}

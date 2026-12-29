@@ -1,10 +1,26 @@
 package influxdb
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
 
+	"github.com/theQRL/go-qrl/internal/pqtls"
 	"github.com/theQRL/go-qrl/metrics"
 )
+
+func validateEndpoint(u *url.URL) error {
+	if u.Hostname() == "" || u.User != nil {
+		return errors.New("invalid InfluxDB endpoint")
+	}
+	if u.Scheme != "https" && !(u.Scheme == "http" && pqtls.IsLoopback(u.Hostname())) {
+		return errors.New("InfluxDB requires HTTPS outside loopback")
+	}
+	if u.Scheme == "http" {
+		pqtls.PinLocalhost(u)
+	}
+	return nil
+}
 
 func readMeter(namespace, name string, i any) (string, map[string]any) {
 	switch metric := i.(type) {
